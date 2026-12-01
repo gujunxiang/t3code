@@ -102,7 +102,8 @@ const normalizeProviderInstances = (settings: ServerSettings): ServerSettings =>
   for (const [instanceId, stored] of Object.entries(settings.providerInstances)) {
     const hasOldDefaultName =
       (stored.driver === "cursor" && stored.displayName === "Cursor") ||
-      (stored.driver === "grok" && stored.displayName === "Grok");
+      (stored.driver === "grok" &&
+        (stored.displayName === "Grok" || stored.displayName === "Grok Build (legacy ACP)"));
     const instance = hasOldDefaultName
       ? { ...stored, displayName: PROVIDER_DISPLAY_NAMES[stored.driver] ?? stored.displayName }
       : stored;
@@ -614,7 +615,7 @@ function migrateLegacySourceControlSettings(
 }
 
 const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
+  ["cursor", "grok", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
 );
 
 function migrateLegacyProviderSettings(
@@ -1009,13 +1010,13 @@ const make = Effect.gen(function* () {
         provider_name AS "providerName",
         provider_instance_id AS "providerInstanceId"
       FROM projection_thread_sessions
-      WHERE provider_name IN ('cursor', 'opencode')
+      WHERE provider_name IN ('cursor', 'grok', 'opencode')
       UNION
       SELECT DISTINCT
         provider_name AS "providerName",
         provider_instance_id AS "providerInstanceId"
       FROM provider_session_runtime
-      WHERE provider_name IN ('cursor', 'opencode')
+      WHERE provider_name IN ('cursor', 'grok', 'opencode')
     `.pipe(
       NodeSqliteClient.readOnly,
       Effect.mapError(

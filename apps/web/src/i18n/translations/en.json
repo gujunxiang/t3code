@@ -13162,6 +13162,7 @@
   "c23c1f8ee3808edb": "Allow",
   "53d6f3510e1d2505": "Bring in your projects",
   "f38cfff76578bff1": "Find my projects",
+  "845c5d64893a2cd1": "Reads its session history, and its sign-in to ask xAI for your credits.",
   "693a46777fff9c2c": "Reads its usage database, and its Go key to ask OpenCode for your Go limits.",
   "53e3445f40979e50": "Reads its conversation history.",
   "c28218a21b0c1bc4": "Asks Grok Build for your account's usage, using the API key you gave T3 Code.",

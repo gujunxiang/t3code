@@ -13125,6 +13125,7 @@
   "c23c1f8ee3808edb": "Zezwól",
   "53d6f3510e1d2505": "Zaimportuj swoje projekty",
   "f38cfff76578bff1": "Znajdź moje projekty",
+  "845c5d64893a2cd1": "Odczytuje historię sesji oraz dane logowania, aby zapytać xAI o Twoje kredyty.",
   "693a46777fff9c2c": "Odczytuje bazę danych użycia oraz klucz Go, aby zapytać OpenCode o Twoje limity Go.",
   "53e3445f40979e50": "Odczytuje historię konwersacji.",
   "c28218a21b0c1bc4": "Pyta Grok Build o użycie Twojego konta przy użyciu klucza API podanego w T3 Code.",

@@ -15,7 +15,7 @@ import {
   projectionFor,
 } from "../shared.ts";
 
-export function assertSteeredMessageOutput(
+export function assertGrokMessageSteeringOutput(
   result: OrchestratorV2ScenarioResult,
   transcript: ProviderReplayTranscript,
 ) {

@@ -13161,6 +13161,7 @@
   "c23c1f8ee3808edb": "Tillåt",
   "53d6f3510e1d2505": "Ta med dina projekt",
   "f38cfff76578bff1": "Hitta mina projekt",
+  "845c5d64893a2cd1": "Läser sessionshistoriken och inloggningen för att fråga xAI om dina krediter.",
   "693a46777fff9c2c": "Läser användningsdatabasen och Go-nyckeln för att fråga OpenCode om dina Go-gränser.",
   "53e3445f40979e50": "Läser konversationshistoriken.",
   "c28218a21b0c1bc4": "Frågar Grok Build om kontots användning med API-nyckeln du gav T3 Code.",

@@ -513,6 +513,25 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
+  it.effect("tags prompt suggestions with their own thread source", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ suggestion: "Add tests for the new behavior" }),
+        cliVersion: "0.166.0",
+        requireArg: "--thread-source prompt_suggestion",
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generatePromptSuggestion({
+            cwd: process.cwd(),
+            transcript: "user: Remove default shapes\nassistant: Removed them",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.suggestion).toBe("Add tests for the new behavior");
+        }),
+    ),
+  );
+
   it.effect("still generates when Codex cannot list its MCP servers", () =>
     withFakeCodexEnv(
       {

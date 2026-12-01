@@ -140,6 +140,29 @@ jobs:
       T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ inputs.clerk_cli_oauth_client_id }}
       T3CODE_RELAY_URL: ${{ inputs.relay_url }}
     steps:
+      # The Apple Speech helper needs the macOS 26 SDK. The macos-15 image ships
+      # Xcode 26 alongside its Xcode 16 default, so select a 26 install first.
+      - name: Select Xcode 26 for macOS builds
+        if: inputs.platform == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(xcodebuild -version 2>/dev/null | head -n1 || true)"
+          if [[ "$current" != *"Xcode 26."* ]]; then
+            xcode_app=""
+            for candidate in /Applications/Xcode_26*.app; do
+              if [[ -d "$candidate" ]]; then
+                xcode_app="$candidate"
+              fi
+            done
+            if [[ -z "$xcode_app" ]]; then
+              echo "::error::No Xcode 26 installation found on the runner."
+              exit 1
+            fi
+            sudo xcode-select -s "$xcode_app/Contents/Developer"
+          fi
+          xcodebuild -version
+
       # The launch check and the CLI archive smoke test both run the bundle.
       - name: Reject running an untrusted bundle
         if: inputs.untrusted_bundle && (inputs.launch_check || inputs.cli_archive)

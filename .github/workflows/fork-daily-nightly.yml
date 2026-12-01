@@ -195,8 +195,9 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.build_bundle.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.build_bundle.outputs.relay_url }}
       label: macOS arm64
-      # Xcode 26 是编译 Apple Speech 助手的前提；macos-15 只有 Xcode 16，会失败。
-      runner: macos-26
+      # Xcode 26 是编译 Apple Speech 助手的前提；macos-15 镜像自带 Xcode 26，
+      # 构建前由 release-desktop 自动选择。macos-26 托管 runner 长期容量不足，故改用 macos-15。
+      runner: macos-15
       platform: mac
       target: dmg
       arch: arm64

@@ -419,7 +419,7 @@ jobs:
           # The executable bundles the server again, so it needs the same stamp
           # as release.yml's JS bundle.
           T3CODE_TELEMETRY_CHANNEL: ${{ github.repository == 'pingdotgg/t3code' && inputs.release_channel || 'dev' }}
-        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || '' }}
+        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || inputs.platform == 'mac' && format('--target darwin-{0}', inputs.arch) || '' }}
 
       - name: Import macOS signing certificate for the CLI archive
         if: inputs.cli_archive && inputs.platform == 'mac'
@@ -517,8 +517,10 @@ jobs:
             --output-dir release-cli \
             ${extra_args[@]+"${extra_args[@]}"}
 
+      # The Intel runner cross-builds the arm64 CLI; its smoke test would execute
+      # the arm64 binary on an x64 host, so that archive is smoke-tested separately.
       - name: Smoke-test CLI archive
-        if: inputs.cli_archive && inputs.verify_runner == ''
+        if: inputs.cli_archive && inputs.verify_runner == '' && inputs.runner != 'macos-15-intel'
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
 

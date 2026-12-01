@@ -184,7 +184,11 @@ jobs:
     with:
       version: ${{ needs.build_bundle.outputs.version }}
       ref: ${{ needs.build_bundle.outputs.ref }}
-      release_channel: preview
+      # Nightly builds carry electron-builder's publish config, so the macOS
+      # build emits nightly-mac.yml beside the installers. release-desktop only
+      # collects *.yml when the channel is not preview; without it the app's
+      # electron-updater finds no manifest and every check silently fails.
+      release_channel: nightly
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.build_bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.build_bundle.outputs.clerk_jwt_template }}
@@ -298,6 +302,17 @@ jobs:
           pattern: cli-*
           merge-multiple: true
           path: release-assets
+
+      - name: Verify macOS updater manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f release-assets/builder-debug.yml
+          if [[ ! -f release-assets/nightly-mac.yml ]]; then
+            echo "::error::nightly-mac.yml was not produced by the macOS build."
+            exit 1
+          fi
+          ls -l release-assets/nightly-mac.yml
 
       - name: Write SHA256SUMS
         shell: bash

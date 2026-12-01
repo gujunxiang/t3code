@@ -9016,7 +9016,6 @@
   "f0e853acd2006d53": "Länkade miljöer",
   "ef10c2dff987f3ea": "Kör arbetsflöden i flera steg från filer i mappen workflows i serverns T3-hemkatalog. Öppna dem från kommandopaletten. När det är av körs inget i mappen; körningar väntar tills det slås på igen.",
   "2dadb2359422121c": "Arbetsflöden",
-  "13e86eb5d8287a71": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
   "d4b2a2ec812aafb0": "Föreslå nästa prompt",
   "298c7150a7621c80": "Simlock-enhetsvärdar",
   "67937aa49179285e": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
@@ -13295,5 +13294,6 @@
   "5fa1bf9356566f49": "Öppna chatten som den här skärmbilden eller inspelningen kommer från och försök igen.",
   "fe58cbefbe807434": "Försök igen eller ta bort misslyckade filuppladdningar innan du sparar denna prompt",
   "987dc6b9898eff50": "Arbetsflödeskörning",
-  "cc33fdbe7deb587e": "Välj en körning först"
+  "cc33fdbe7deb587e": "Välj en körning först",
+  "13d47e7a25f93822": "Visar ett förslag på nästa meddelande i det tomma inmatningsfältet efter en avslutad tur. Tryck på Tab för att använda det. Claude och Codex använder inbyggda förslag (Codex 0.165+; Claude-trådar uppdateras vid omstart); övriga leverantörer använder din textgenereringsmodell."
 }

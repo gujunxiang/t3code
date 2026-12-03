@@ -164,3 +164,16 @@ it("clears relay tracing permission when the primary session ends", () => {
 
   expect(answers).toEqual([true, null, false]);
 });
+
+it("keeps relay tracing off when the server config predates the permission", () => {
+  const sessionConfig = Atom.make<ServerConfig | null>(config([]));
+  using _session = vi
+    .spyOn(environmentSession, "initialConfigValueAtom")
+    .mockReturnValue(sessionConfig);
+  const registry = AtomRegistry.make({
+    initialValues: [[primaryEnvironmentIdAtom, PRIMARY]],
+  });
+  registries.push(registry);
+
+  expect(registry.get(primaryRelayTracingAllowedAtom)).toBe(false);
+});

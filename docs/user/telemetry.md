@@ -1,21 +1,21 @@
 # Product usage data and diagnostics
 
-T3 Code sends lightweight product usage events and relay connection traces to keep the app reliable and fast. Prompts, responses, file contents, and credentials are never included (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
+T3 Code sends no product usage events, relay connection traces, or mobile crash reports by default. Every telemetry channel on this page is opt-in: nothing leaves your machine until you enable it and, for server telemetry, point it at an ingest endpoint. Prompts, responses, file contents, and credentials are never included (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
 
 ## Product usage events
 
-The server sends usage events to `ingest.t3.codes` under a hashed random install ID (plus a hashed T3 Connect account ID when signed in, and random client device IDs). Events contain provider, catalog model name (non-catalog models report as custom), reasoning effort, permission mode, turn/request outcome, duration, release channel, and token counts.
+When enabled, the server sends usage events to the ingest endpoint you configure (`T3CODE_TELEMETRY_HOST`) under a hashed random install ID (plus a hashed T3 Connect account ID when signed in, and random client device IDs). Events contain provider, catalog model name (non-catalog models report as custom), reasoning effort, permission mode, turn/request outcome, duration, release channel, and token counts.
 
-## Disable telemetry
+## Enable telemetry
 
-- **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` before starting (`DO_NOT_TRACK=1` takes precedence). CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`) disable telemetry by default unless `T3CODE_TELEMETRY_ENABLED=true`.
-- **Desktop app**: Export `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your shell profile (macOS/Linux) or user environment variables (Windows) and restart.
-- **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) for servers and desktop apps.
-- **Mobile app**: Toggle **Send crash reports** and **Send connection traces** separately in **Settings → About T3 Code → Diagnostics**.
+- **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=true`, `T3CODE_TELEMETRY_KEY`, and `T3CODE_TELEMETRY_HOST` before starting. All three are required; without credentials nothing is sent. `DO_NOT_TRACK=1` always wins over the enable switch.
+- **Desktop app**: Set the same variables in the environment that launches T3 Code (or your user environment variables on Windows) and restart. The opt-out switch alone is also read from your login shell profile.
+- **Managed policy**: Administrators can set `"telemetry": false` to lock telemetry off for servers and desktop apps. A policy cannot turn telemetry on.
+- **Mobile app**: **Send crash reports** and **Send connection traces** are off by default; enable them separately in **Settings → About T3 Code → Diagnostics**.
 
 ## Relay connection diagnostics
 
-T3 Connect sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to Axiom. Disabled by the server telemetry opt-outs above or by `T3CODE_OTEL_SDK_DISABLED` / `OTEL_SDK_DISABLED`.
+When enabled, T3 Connect sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to the relay tracing endpoint configured with `T3CODE_RELAY_CLIENT_OTLP_TRACES_URL`, `T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET`, and `T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN`. Off by default; `DO_NOT_TRACK=1`, `T3CODE_OTEL_SDK_DISABLED`, and `OTEL_SDK_DISABLED` always stop it.
 
 ## Agent feedback
 
@@ -25,7 +25,7 @@ Optional tool for agents to report T3 Code bugs or missing capabilities. Configu
 - **When I ask**: Agents submit a report only when you ask, shown as an interactive approval card before anything leaves your machine.
 - **Automatic**: Also sends minimal automated reports (problem kind + tool/command name only—no text or conversation) when an agent hits a T3 tool failure; enables `t3 feedback` CLI reporting (up to 10/hour).
 
-Approval cards show exact payloads (expected/actual/workaround, turn outline with no text, and optional **Include the conversation** up to 16 KB). File paths, usernames, hostnames, git remotes, and secret-like strings are scrubbed before saving, and reports use one-off random IDs. Inspect local reports with `t3 feedback list [--json]`.
+Feedback is sent only while product telemetry is enabled. With telemetry off, reports stay on this machine and are marked unsent. Approval cards show exact payloads (expected/actual/workaround, turn outline with no text, and optional **Include the conversation** up to 16 KB). File paths, usernames, hostnames, git remotes, and secret-like strings are scrubbed before saving, and reports use one-off random IDs. Inspect local reports with `t3 feedback list [--json]`.
 
 ## Agent activity for mobile notifications
 
@@ -35,4 +35,4 @@ Approval cards show exact payloads (expected/actual/workaround, turn outline wit
 
 Open **Settings → Maintenance → Diagnostics** (per environment) and enter OTLP HTTP endpoints (e.g. `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to verify connectivity.
 
-`T3CODE_OTLP_*_URL` and standard `OTEL_EXPORTER_OTLP_*` env vars override saved settings (use `T3CODE_OTLP_HEADERS` / `T3CODE_OTLP_PROTOCOL=http/protobuf` or the standard `OTEL_EXPORTER_OTLP_*` equivalents for auth and protobuf).
+`T3CODE_OTLP_*_URL` and standard `OTEL_EXPORTER_OTLP_*` env vars override saved settings (use `T3CODE_OTLP_HEADERS` / `T3CODE_OTLP_PROTOCOL=http/protobuf` or the standard `OTEL_EXPORTER_OTLP_*` equivalents for auth and protobuf). This export is separate from product telemetry and only sends where you point it.

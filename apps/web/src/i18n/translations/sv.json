@@ -12838,15 +12838,15 @@
   ],
   "216ab7514aea1d61": "Starta utan agent",
   "501ce2d99da8bfd1": "Konfigurera en agent för att starta.",
-  "b089e0792d542bed": [
-    "T3 Code samlar in pseudonyma produktanvändningsdata för att förbättra appen. Se",
+  "1442a61abd91c920": [
+    "T3 Code sends no product usage data by default. If you choose to enable it, see the",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "integritetspolicyn"
+      "c": "privacy policy"
     },
-    " för att välja bort det."
+    "."
   ],
   "b33f35083757b42c": [
     "Se",
@@ -18685,7 +18685,7 @@
   ],
   "f21837892a7c1322": "Se dina agenter, importera projekt och konfigurera din telefon.",
   "4caaafb5bd6e5556": "Juridiskt",
-  "3f03f3e80b3c8c28": "Hur vi hanterar dina data, inklusive de pseudonyma produktanvändningsdata som T3 Code samlar in.",
+  "0ee5c07b644acd7d": "How we handle your data, including the pseudonymous product usage data you can choose to send.",
   "839480a750be0623": ["Hur vi hanterar dina data. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Meddelanden för beroenden, resurser och valfria verktyg som T3 Code använder.",
   "e39a57514be028e9": "Granska",
@@ -20595,7 +20595,7 @@
   "85f5f7c3376675f8": "Välkomstsida",
   "52cc0414cbdbfbcf": "introduktion konfiguration första start kom igång agenter importera projekt",
   "c3bdc69d53bbc007": "Integritetspolicy",
-  "0c46d104588a93ed": "telemetri analys användningsdata spårning juridiskt avböj",
+  "d6fa765e78dec36f": "telemetry analytics usage data tracking legal opt in enable",
   "4a235d1b7925d25e": "OTel OTLP telemetri export slutpunkter loggar spår mätvärden Grafana",
   "ed563ada609c0b4a": "loggar spår processer resurshistorik fel spans cpu minne",
   "6d39b0ef101b8992": "rapport bugg problem t3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",

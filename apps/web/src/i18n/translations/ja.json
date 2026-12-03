@@ -12347,15 +12347,15 @@
   ],
   "216ab7514aea1d61": "エージェントなしで開始",
   "501ce2d99da8bfd1": "開始するにはエージェントを 1 つセットアップしてください。",
-  "b089e0792d542bed": [
-    "T3 Code はアプリの改善のために仮名化された製品の使用状況データを収集します。オプトアウトの方法は",
+  "1442a61abd91c920": [
+    "T3 Code sends no product usage data by default. If you choose to enable it, see the",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "プライバシーポリシー"
+      "c": "privacy policy"
     },
-    " をご覧ください。"
+    "."
   ],
   "b33f35083757b42c": [
     {
@@ -17935,7 +17935,7 @@
   ],
   "f21837892a7c1322": "エージェントの確認、プロジェクトのインポート、スマートフォンのセットアップができます。",
   "4caaafb5bd6e5556": "法的情報",
-  "3f03f3e80b3c8c28": "T3 Code が収集する仮名化された製品の使用状況データを含め、データの取り扱いについて。",
+  "0ee5c07b644acd7d": "How we handle your data, including the pseudonymous product usage data you can choose to send.",
   "839480a750be0623": ["データの取り扱いについて。", ["telemetryOff"]],
   "54519fa37a8ba2b2": "T3 Code が使用する依存関係、アセット、オプションのツールに関する通知。",
   "e39a57514be028e9": "レビュー",
@@ -19832,7 +19832,7 @@
   "85f5f7c3376675f8": "ようこそページ",
   "52cc0414cbdbfbcf": "オンボーディング セットアップ 初回起動 はじめに エージェント インポート プロジェクト onboarding",
   "c3bdc69d53bbc007": "プライバシーポリシー",
-  "0c46d104588a93ed": "テレメトリー 分析 使用状況データ トラッキング 法的事項 オプトアウト telemetry",
+  "d6fa765e78dec36f": "telemetry analytics usage data tracking legal opt in enable",
   "4a235d1b7925d25e": "OTel OTLP テレメトリー エクスポート エンドポイント ログ トレース メトリクス Grafana",
   "ed563ada609c0b4a": "ログ トレース プロセス リソース履歴 失敗 スパン CPU メモリ diagnostics",
   "6d39b0ef101b8992": "報告 不具合 問題 t3 チーム 送信 フィードバック エージェント ツール 自動 依頼したとき",

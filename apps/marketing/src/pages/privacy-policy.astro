@@ -82,12 +82,13 @@ const sections = [
               headline.
             </li>
             <li>
-              <strong>Product usage data.</strong> By default, T3 Code sends us pseudonymous product
-              usage data, such as which provider and model a turn used, whether it succeeded, and
-              your app version and operating system. Events are linked to a hashed random install
-              ID, hashed random IDs of the devices that connect to it, and, when you are signed in to
-              T3 Connect, a hashed account ID. We use this data to improve the product. You can turn
-              this off at any time; see “Product Usage Data” under Your Choices below.
+              <strong>Product usage data.</strong> T3 Code sends no product usage data by default.
+              If you enable it, we receive pseudonymous product usage data, such as which provider
+              and model a turn used, whether it succeeded, and your app version and operating
+              system. Events are linked to a hashed random install ID, hashed random IDs of the
+              devices that connect to it, and, when you are signed in to T3 Connect, a hashed account
+              ID. We use this data to improve the product. You can leave it off or turn it off at any
+              time; see “Product Usage Data” under Your Choices below.
             </li>
             <li>
               <strong>Agent feedback reports.</strong> If you turn on Agent feedback in Settings,
@@ -110,13 +111,14 @@ const sections = [
               verify the link and apply your T3 Chat plan to T3 Connect.
             </li>
             <li>
-              <strong>Mobile crash reports and diagnostics.</strong> By default, the mobile app
-              sends crash and error reports, which contain the error message, stack trace, app
-              version, and device model and operating-system version, along with startup timings,
-              under a random ID for the install. It also sends connection traces when it connects
-              through T3 Connect, which contain step timings, error types, an app-session ID, and
-              the app version. These never include your threads, prompts, or code. You can turn
-              each off; see “Product Usage Data” under Your Choices below.
+              <strong>Mobile crash reports and diagnostics.</strong> The mobile app sends crash and
+              error reports only after you enable them. They contain the error message, stack trace,
+              app version, and device model and operating-system version, along with startup timings,
+              under a random ID for the install. If you enable connection diagnostics, it also sends
+              connection traces when it connects through T3 Connect, which contain step timings,
+              error types, an app-session ID, and the app version. These never include your threads,
+              prompts, or code. Both are off by default; see “Product Usage Data” under Your Choices
+              below.
             </li>
             <li>
               <strong>Information you provide to us.</strong> We collect information that you choose
@@ -289,15 +291,15 @@ const sections = [
             </li>
             <li>
               <strong>PostHog</strong> <em>(PostHog, Inc.)</em>.<br />
-              We use PostHog to receive and analyze product usage data.<br />
+              When you enable product usage data, we use PostHog to receive and analyze it.<br />
               You can view PostHog's privacy policy here:{" "}<a href="https://posthog.com/privacy"
                 >https://posthog.com/privacy</a
               >.
             </li>
             <li>
               <strong>Axiom</strong> <em>(Axiom, Inc.)</em>.<br />
-              We use Axiom for operational diagnostics that help us maintain and troubleshoot the
-              Services.<br />
+              When you enable relay connection diagnostics or mobile crash reports, we use Axiom for
+              operational diagnostics that help us maintain and troubleshoot the Services.<br />
               You can view Axiom's privacy policy here:{" "}<a
                 href="https://axiom.co/docs/legal/privacy">https://axiom.co/docs/legal/privacy</a
               >.
@@ -386,15 +388,15 @@ const sections = [
 
           <h3>Product Usage Data</h3>
           <p>
-            To stop sending product usage data and T3 Connect diagnostic traces from the desktop app
-            or server, set the environment variable{" "}<code>T3CODE_TELEMETRY_ENABLED=false</code
-            >{" "}or{" "}<code>DO_NOT_TRACK=1</code>{" "}where T3 Code runs, for example in your
-            shell profile, and restart T3 Code. Administrators can also turn this off with a
-            managed policy.
+            Product usage data and T3 Connect diagnostic traces are off by default. To enable them
+            in the desktop app or server, set <code>T3CODE_TELEMETRY_ENABLED=true</code> and point
+            them at an ingest endpoint in the environment that launches T3 Code, then restart
+            T3 Code. <code>DO_NOT_TRACK=1</code> always disables them. Administrators can
+            lock them off with a managed policy.
           </p>
           <p>
-            In the mobile app, turn off <strong>Send crash reports</strong> and
-            {" "}<strong>Send connection traces</strong>{" "}under
+            In the mobile app, <strong>Send crash reports</strong> and
+            {" "}<strong>Send connection traces</strong>{" "}are off by default under
             {" "}<strong>Settings → About T3 Code → Diagnostics</strong>.
           </p>
           <p>
@@ -488,8 +490,9 @@ const sections = [
           <p>
             We currently do not respond to browser “Do Not Track” signals. The T3 Code desktop app
             and server honor the <code>DO_NOT_TRACK=1</code> environment variable, which turns off
-            product usage data and T3 Connect diagnostic traces. T3 Code does not use
-            personal information for cross-context behavioral or targeted advertising.
+            product usage data and T3 Connect diagnostic traces; both are off by default anyway.
+            T3 Code does not use personal information for cross-context behavioral or targeted
+            advertising.
           </p>
         </section>
 

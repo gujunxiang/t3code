@@ -12193,15 +12193,15 @@
   ],
   "216ab7514aea1d61": "에이전트 없이 시작",
   "501ce2d99da8bfd1": "시작하려면 에이전트를 하나 설정하세요.",
-  "b089e0792d542bed": [
-    "T3 Code는 앱 개선을 위해 가명 처리된 제품 사용 데이터를 수집합니다. 거부하려면",
+  "1442a61abd91c920": [
+    "T3 Code sends no product usage data by default. If you choose to enable it, see the",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "개인정보처리방침"
+      "c": "privacy policy"
     },
-    "을 확인하세요."
+    "."
   ],
   "b33f35083757b42c": [
     {
@@ -17829,7 +17829,7 @@
   ],
   "f21837892a7c1322": "에이전트를 확인하고, 프로젝트를 가져오고, 휴대폰을 설정하세요.",
   "4caaafb5bd6e5556": "법적 고지",
-  "3f03f3e80b3c8c28": "T3 Code가 수집하는 가명 처리된 제품 사용 데이터를 포함해 데이터를 처리하는 방법입니다.",
+  "0ee5c07b644acd7d": "How we handle your data, including the pseudonymous product usage data you can choose to send.",
   "839480a750be0623": ["데이터를 처리하는 방법입니다. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "T3 Code에서 사용하는 종속성, 에셋, 선택적 도구에 대한 고지입니다.",
   "e39a57514be028e9": "검토",
@@ -19701,7 +19701,7 @@
   "85f5f7c3376675f8": "시작 페이지",
   "52cc0414cbdbfbcf": "온보딩 설정 첫 실행 시작하기 에이전트 프로젝트 가져오기",
   "c3bdc69d53bbc007": "개인정보 처리방침",
-  "0c46d104588a93ed": "원격 분석 분석 사용 데이터 추적 법적 옵트아웃",
+  "d6fa765e78dec36f": "telemetry analytics usage data tracking legal opt in enable",
   "4a235d1b7925d25e": "OTel OTLP 원격 분석 내보내기 엔드포인트 로그 추적 메트릭 Grafana",
   "ed563ada609c0b4a": "로그 추적 프로세스 리소스 기록 실패 스팬 cpu 메모리",
   "6d39b0ef101b8992": "보고 버그 문제 t3 팀 보내기 피드백 에이전트 도구 자동 내가 요청할 때",

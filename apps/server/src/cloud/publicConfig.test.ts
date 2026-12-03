@@ -55,7 +55,7 @@ it.effect("derives direct Clerk OAuth endpoints from statically injected public 
   }),
 );
 
-it("product opt-out disables relay tracing with either built-in or runtime credentials", () => {
+it("returns relay tracing credentials independently of the product opt-out", () => {
   const fallback = {
     tracesUrl: "https://embedded.example.test/v1/traces",
     tracesDataset: "embedded-dataset",
@@ -66,8 +66,8 @@ it("product opt-out disables relay tracing with either built-in or runtime crede
     T3CODE_OTEL_SDK_DISABLED: "false",
   };
 
-  assert.equal(resolveRelayClientTracingConfig(env, fallback), null);
-  assert.equal(
+  assert.deepEqual(resolveRelayClientTracingConfig(env, fallback), fallback);
+  assert.deepEqual(
     resolveRelayClientTracingConfig(
       {
         ...env,
@@ -77,6 +77,14 @@ it("product opt-out disables relay tracing with either built-in or runtime crede
       },
       fallback,
     ),
+    {
+      tracesUrl: "https://runtime.example.test/v1/traces",
+      tracesDataset: "runtime-dataset",
+      tracesToken: "runtime-token",
+    },
+  );
+  assert.equal(
+    resolveRelayClientTracingConfig({}, { tracesUrl: "", tracesDataset: "", tracesToken: "" }),
     null,
   );
 });

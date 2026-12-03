@@ -121,20 +121,29 @@ const recordTwentyEvents = Effect.gen(function* () {
 const analyticsLayerWith = (
   client: HttpClient.HttpClient,
   policy?: ManagedPolicyDocument,
-  telemetryEnv: { readonly T3CODE_TELEMETRY_ENABLED?: boolean } = {
+  telemetryEnv: {
+    readonly T3CODE_TELEMETRY_ENABLED?: boolean;
+    readonly T3CODE_TELEMETRY_KEY?: string | null;
+    readonly T3CODE_TELEMETRY_HOST?: string | null;
+  } = {
     T3CODE_TELEMETRY_ENABLED: true,
   },
-) =>
-  AnalyticsService.layer.pipe(
+) => {
+  const {
+    T3CODE_TELEMETRY_KEY = "phc_test_key",
+    T3CODE_TELEMETRY_HOST = "http://localhost",
+    ...rest
+  } = telemetryEnv;
+  return AnalyticsService.layer.pipe(
     Layer.provideMerge(
       ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-retry-" }),
     ),
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
-          ...telemetryEnv,
-          T3CODE_TELEMETRY_KEY: "phc_test_key",
-          T3CODE_TELEMETRY_HOST: "http://localhost",
+          ...rest,
+          ...(T3CODE_TELEMETRY_KEY === null ? {} : { T3CODE_TELEMETRY_KEY }),
+          ...(T3CODE_TELEMETRY_HOST === null ? {} : { T3CODE_TELEMETRY_HOST }),
         }),
       ),
     ),
@@ -147,6 +156,7 @@ const analyticsLayerWith = (
       ),
     ),
   );
+};
 
 /**
  * Runs `record` (20 events by default), then lets `minutes` of background
@@ -234,6 +244,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         batches.flat().map((event) => event.event),
         ["test.allowed"],
       );
+    }),
+  );
+
+  it.effect("sends nothing by default and without ingest credentials", () =>
+    Effect.gen(function* () {
+      const byDefault = yield* sendFor(
+        1,
+        respondWithStatus(204),
+        recordTwentyEvents,
+        undefined,
+        {},
+      ).pipe(Effect.provideService(HostProcess.Environment, {}));
+      const missingKey = yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, undefined, {
+        T3CODE_TELEMETRY_ENABLED: true,
+        T3CODE_TELEMETRY_KEY: null,
+      });
+      const missingHost = yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, undefined, {
+        T3CODE_TELEMETRY_ENABLED: true,
+        T3CODE_TELEMETRY_HOST: null,
+      });
+
+      assert.deepEqual(byDefault, []);
+      assert.deepEqual(missingKey, []);
+      assert.deepEqual(missingHost, []);
     }),
   );
 

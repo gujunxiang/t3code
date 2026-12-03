@@ -61,7 +61,7 @@ describe("web runtime relay telemetry policy", () => {
       surface: "hosted app",
       desktopBridge: undefined,
       location: new URL("https://app.example.test/"),
-      exports: true,
+      exports: false,
     },
   ])("applies $surface before the first relay span", async (surface) => {
     const { desktopBridge, exports } = surface;

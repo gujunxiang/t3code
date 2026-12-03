@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { resolveRelayClientTracingConfig } from "./publicConfig.ts";
 
+// Credentials only; allowedFor gates each span, so a late shell-profile opt-in still works.
 const relayClientTracingConfig = resolveRelayClientTracingConfig();
 
 /**

@@ -21,7 +21,7 @@ Open **Settings → Maintenance → Diagnostics** (select an environment) to ins
 - Running child processes (with controls to signal or stop them)
 - **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](./telemetry.md#export-diagnostics-to-your-own-opentelemetry-receiver))
 
-On mobile, startup crashes from the last 7 days are recorded under **Settings → Diagnostics** for bug reports.
+On mobile, startup crashes from the last 7 days are recorded locally under **Settings → Diagnostics** for bug reports. Sending crash reports to T3 Code is a separate option, off by default.
 
 ## Inspect local trace files (`t3 trace`)
 

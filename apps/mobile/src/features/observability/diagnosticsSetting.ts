@@ -7,12 +7,15 @@ export function setConnectionTracesEnabled(enabled: boolean): void {
   changedSinceLoad = true;
   sending = enabled;
 }
+export const connectionTracesEnabledPreference = (value: boolean | undefined): boolean =>
+  value === true;
 
 // Imported lazily so the persistence graph never runs ahead of the imports `index.ts` orders first.
 void import("../../persistence/imperative")
   .then(({ loadPreferences }) => loadPreferences())
   .then((preferences) => {
-    if (!changedSinceLoad) sending = preferences.connectionTracesEnabled !== false;
+    if (!changedSinceLoad)
+      sending = connectionTracesEnabledPreference(preferences.connectionTracesEnabled);
   })
   .catch((error: unknown) => {
     console.warn("[tracing] could not read the connection traces setting", error);

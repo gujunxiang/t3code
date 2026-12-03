@@ -101,7 +101,6 @@ jobs:
       version: ${{ needs.build_bundle.outputs.version }}
       ref: ${{ needs.build_bundle.outputs.ref }}
       release_channel: preview
-      relay_client_tracing: false
       clerk_publishable_key: ${{ needs.build_bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.build_bundle.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.build_bundle.outputs.clerk_cli_oauth_client_id }}
@@ -125,7 +124,6 @@ jobs:
       version: ${{ needs.build_bundle.outputs.version }}
       ref: ${{ needs.build_bundle.outputs.ref }}
       release_channel: preview
-      relay_client_tracing: false
       clerk_publishable_key: ${{ needs.build_bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.build_bundle.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.build_bundle.outputs.clerk_cli_oauth_client_id }}
@@ -150,7 +148,6 @@ jobs:
       version: ${{ needs.build_bundle.outputs.version }}
       ref: ${{ needs.build_bundle.outputs.ref }}
       release_channel: preview
-      relay_client_tracing: false
       clerk_publishable_key: ${{ needs.build_bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.build_bundle.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.build_bundle.outputs.clerk_cli_oauth_client_id }}
@@ -175,7 +172,6 @@ jobs:
       version: ${{ needs.build_bundle.outputs.version }}
       ref: ${{ needs.build_bundle.outputs.ref }}
       release_channel: preview
-      relay_client_tracing: false
       clerk_publishable_key: ${{ needs.build_bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.build_bundle.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ needs.build_bundle.outputs.clerk_cli_oauth_client_id }}

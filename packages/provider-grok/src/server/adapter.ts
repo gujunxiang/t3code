@@ -373,6 +373,9 @@ export function makeGrokAcpAdapterFlavor(
     capabilities: GrokProviderCapabilitiesV2,
     // Grok advertises HTTP MCP, so use T3's endpoint directly instead of one stdio bridge per session.
     mcpOverHttp: true,
+    // Grok's MCP client does not re-list tools after tools/list_changed, so keep a fixed core set
+    // and route the rest through tool_search and tool_call.
+    deferMcpTools: "proxy",
     interruptPromptOnCancel: false,
     // User Stop restarts the process group; steering cancels softly to preserve background work.
     restartRuntimeAfterInterrupt: true,

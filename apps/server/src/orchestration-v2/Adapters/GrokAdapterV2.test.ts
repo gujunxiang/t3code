@@ -203,6 +203,7 @@ describe("Grok MCP transport", () => {
       "/home/ada",
     );
     assert.isTrue(flavor.mcpOverHttp);
+    assert.equal(flavor.deferMcpTools, "proxy");
   });
 });
 

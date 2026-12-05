@@ -10,6 +10,17 @@ Run the [Kiro CLI](https://kiro.dev/docs/cli/) (V3 engine) in T3 Code with your 
 2. Run `kiro-cli login` (or set `KIRO_API_KEY` in the instance's environment variables on Kiro Pro+).
 3. Open **Settings → Providers**, enable **Kiro**, and refresh. Set **Binary path** if `kiro-cli` (typically `~/.local/bin`) isn't on `PATH`.
 
+## Process modes
+
+Each Kiro instance has its own **Process mode** setting:
+
+- **Per-thread (default)**: each thread starts its own Kiro process. This keeps a crash or restart isolated to one thread, at the cost of repeating Kiro's process memory for every thread.
+- **Shared process**: all threads on that instance share one Kiro provider session and one Kiro process. This avoids keeping a separate idle Kiro process for every thread. Each thread still has its own conversation, model, permissions, working directory, and MCP credentials.
+
+Shared mode trades crash isolation for memory: if the shared process exits, every thread attached to that instance fails with the same error. The next turn can start a fresh process. Keep the default per-thread mode when process isolation matters more than memory.
+
+Kiro decides whether prompts from shared threads run concurrently or serialize; shared mode does not guarantee parallel prompts. Process modes apply per instance, so a shared instance and a per-thread instance can run alongside each other without sharing a process, including when they use different accounts.
+
 ## Models and custom agents
 
 - **Models**: Listed from your signed-in Kiro account (defaults to `auto` unless your account/org sets another). Supported models expose a **Reasoning** effort selector.

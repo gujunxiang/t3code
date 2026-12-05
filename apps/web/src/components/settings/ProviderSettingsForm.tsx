@@ -205,6 +205,15 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ],
   ["Path to the Grok CLI binary.", msg("Path to the Grok CLI binary.")],
   ["Path to the Kiro CLI binary.", msg("Path to the Kiro CLI binary.")],
+  ["Process mode", msg("Process mode")],
+  ["Per-thread (default)", msg("Per-thread (default)")],
+  ["Shared process", msg("Shared process")],
+  [
+    "Per-thread starts a Kiro process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Kiro decides whether shared prompts run concurrently.",
+    msg(
+      "Per-thread starts a Kiro process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Kiro decides whether shared prompts run concurrently.",
+    ),
+  ],
   [
     "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
     msg("Path to the Muse Code binary on this environment. Sign in with muse login on that host."),

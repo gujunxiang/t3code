@@ -933,13 +933,14 @@ export const makeKiroAdapterV2Driver = (
         configuredKiroHome && path.isAbsolute(configuredKiroHome)
           ? configuredKiroHome
           : path.join(yield* HostProcess.HomeDirectory, ".kiro");
+      const sharedProcess = input.config.processMode === "shared";
       return yield* makeKiroAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment,
         selfInvocation,
-        internalSharedConnection: hostEnvironment.T3_KIRO_SHARED_CONNECTION === "1",
-        internalSharedProviderSession: hostEnvironment.T3_KIRO_SHARED_PROVIDER_SESSION === "1",
+        internalSharedConnection: sharedProcess,
+        internalSharedProviderSession: sharedProcess,
         defaultModel,
         autoCompactionThreshold: (cwd) =>
           readKiroAutoCompactionThreshold({ cwd, kiroHome }).pipe(

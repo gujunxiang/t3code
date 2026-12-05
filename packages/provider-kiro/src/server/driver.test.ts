@@ -18,6 +18,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { KiroSettings } from "../settings.ts";
 import { buildKiroAcpSpawnInput } from "./acpSupport.ts";
+import { makeKiroAdapterV2Driver } from "./adapter.ts";
 import { KiroDriver } from "./driver.ts";
 import { kiroAuthFromWhoami } from "./status.ts";
 
@@ -144,5 +145,40 @@ it.layer(layerTest)("KiroDriver binary path", (it) => {
       );
       assert.isTrue(snapshot.installed);
     }),
+  );
+});
+
+it.layer(layerTest)("Kiro process mode", (it) => {
+  it.effect("keeps per-thread and shared capabilities independent in one environment", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const createAdapter = (
+          instanceId: string,
+          settings: Parameters<typeof decodeSettings>[0],
+        ) =>
+          makeKiroAdapterV2Driver(Effect.succeed("auto")).create({
+            instanceId: ProviderInstanceId.make(instanceId),
+            displayName: undefined,
+            enabled: true,
+            environment: [],
+            config: decodeSettings(settings),
+          });
+        const shared = yield* createAdapter("kiro-shared-instance", { processMode: "shared" });
+        const perThread = yield* createAdapter("kiro-per-thread-instance", {});
+        const sharedCapabilities = yield* shared.getCapabilities();
+        const perThreadCapabilities = yield* perThread.getCapabilities();
+
+        assert.isTrue(sharedCapabilities.sessions.supportsMultipleProviderThreadsPerSession);
+        assert.isFalse(perThreadCapabilities.sessions.supportsMultipleProviderThreadsPerSession);
+        assert.notStrictEqual(shared, perThread);
+        assert.equal(shared.instanceId, ProviderInstanceId.make("kiro-shared-instance"));
+        assert.equal(perThread.instanceId, ProviderInstanceId.make("kiro-per-thread-instance"));
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3_KIRO_SHARED_CONNECTION: "1",
+          T3_KIRO_SHARED_PROVIDER_SESSION: "1",
+        }),
+      ),
+    ),
   );
 });

@@ -87,6 +87,38 @@ describe("ProviderSettingsForm helpers", () => {
     expect(keysFor()).toEqual(["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"]);
   });
 
+  it("offers Kiro's per-thread and shared process modes with per-thread as the default", () => {
+    const kiro = providerClients.get(ProviderDriverKind.make("kiro"));
+    expect(kiro).toBeDefined();
+    const fields = deriveProviderSettingsFields(kiro!);
+    expect(fields.map((field) => field.key)).toEqual(["binaryPath", "processMode"]);
+
+    const processMode = fields.find((field) => field.key === "processMode");
+    expect(processMode).toMatchObject({
+      control: "select",
+      label: "Process mode",
+      clearWhenEmpty: "omit",
+      options: [
+        { value: "per-thread", label: "Per-thread (default)" },
+        { value: "shared", label: "Shared process" },
+      ],
+    });
+    expect(processMode?.description).toContain(
+      "Kiro decides whether shared prompts run concurrently",
+    );
+
+    expect(nextProviderConfigWithFieldValue({}, processMode!, "shared")).toEqual({
+      processMode: "shared",
+    });
+    expect(
+      nextProviderConfigWithFieldValue(
+        { binaryPath: "kiro-cli", processMode: "shared" },
+        processMode!,
+        "",
+      ),
+    ).toEqual({ binaryPath: "kiro-cli" });
+  });
+
   it("does not store a text value its field's schema rejects", () => {
     const claude = providerClients.get(ProviderDriverKind.make("claudeAgent"));
     expect(claude).toBeDefined();

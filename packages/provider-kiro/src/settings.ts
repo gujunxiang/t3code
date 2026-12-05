@@ -6,6 +6,12 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+const KIRO_PROCESS_MODES = [
+  { value: "per-thread", label: "Per-thread (default)" },
+  { value: "shared", label: "Shared process" },
+] as const;
+const KiroProcessMode = Schema.Literals(KIRO_PROCESS_MODES.map((mode) => mode.value));
+
 export const KiroSettings = makeProviderSettingsSchema(
   {
     // Off by default like Grok: users opt in from Settings.
@@ -20,13 +26,26 @@ export const KiroSettings = makeProviderSettingsSchema(
         providerSettingsForm: { placeholder: "kiro-cli", clearWhenEmpty: "omit" },
       }),
     ),
+    processMode: KiroProcessMode.pipe(
+      Schema.withDecodingDefault(Effect.succeed("per-thread" as const)),
+      Schema.annotateKey({
+        title: "Process mode",
+        description:
+          "Per-thread starts a Kiro process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Kiro decides whether shared prompts run concurrently.",
+        providerSettingsForm: {
+          control: "select",
+          options: KIRO_PROCESS_MODES,
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
   {
-    order: ["binaryPath"],
+    order: ["binaryPath", "processMode"],
   },
 );
 export type KiroSettings = typeof KiroSettings.Type;

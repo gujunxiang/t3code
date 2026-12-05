@@ -194,6 +194,18 @@ describe("GrokAdapterV2 capabilities", () => {
   });
 });
 
+describe("Grok MCP transport", () => {
+  it("opts into HTTP MCP so T3 does not launch a per-session bridge", () => {
+    const flavor = makeGrokAcpAdapterFlavor(
+      {
+        makeRuntime: () => Effect.never,
+      } as unknown as Parameters<typeof makeGrokAcpAdapterFlavor>[0],
+      "/home/ada",
+    );
+    assert.isTrue(flavor.mcpOverHttp);
+  });
+});
+
 describe("ACP permission policy", () => {
   it("rejects mutating escalation under a non-interactive read-only policy", () => {
     const policy = runtimePolicy({

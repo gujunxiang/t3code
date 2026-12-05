@@ -306,6 +306,8 @@ export interface ProviderOrchestratorReplayVariant {
 
 export interface OrchestratorReplayFixture {
   readonly name: string;
+  /** Live-only captures that the generic recorder cannot reproduce, such as an HTTP MCP handshake. */
+  readonly recordable?: boolean;
   readonly buildInput: () => OrchestratorFixtureInput;
   readonly providers: ReadonlyArray<ProviderOrchestratorReplayVariant>;
 }

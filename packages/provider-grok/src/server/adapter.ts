@@ -371,6 +371,8 @@ export function makeGrokAcpAdapterFlavor(
     driver: GROK_PROVIDER,
     runtimeHarness: "Grok",
     capabilities: GrokProviderCapabilitiesV2,
+    // Grok advertises HTTP MCP, so use T3's endpoint directly instead of one stdio bridge per session.
+    mcpOverHttp: true,
     interruptPromptOnCancel: false,
     // User Stop restarts the process group; steering cancels softly to preserve background work.
     restartRuntimeAfterInterrupt: true,

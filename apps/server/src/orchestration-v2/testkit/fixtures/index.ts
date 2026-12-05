@@ -69,6 +69,8 @@ import { grokBackgroundBashFastWakeInput } from "./grok_background_bash_fast_wak
 import { assertGrokBackgroundBashFastWakeOutput } from "./grok_background_bash_fast_wake/output.ts";
 import { grokBackgroundSubagentInput } from "./grok_background_subagent/input.ts";
 import { assertGrokBackgroundSubagentOutput } from "./grok_background_subagent/output.ts";
+import { grokHttpMcpToolCallInput } from "./grok_http_mcp_tool_call/input.ts";
+import { assertGrokHttpMcpToolCallOutput } from "./grok_http_mcp_tool_call/output.ts";
 import { grokMonitorInput } from "./grok_monitor/input.ts";
 import { assertGrokMonitorOutput } from "./grok_monitor/output.ts";
 import { grokPromptErrorInput } from "./grok_prompt_error/input.ts";
@@ -768,6 +770,22 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: GROK_MODEL_SELECTION,
         runContinuationWorker: true,
         assertOutput: assertGrokBackgroundSubagentOutput,
+      },
+    ],
+  },
+  {
+    name: "grok_http_mcp_tool_call",
+    recordable: false,
+    buildInput: grokHttpMcpToolCallInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("grok"),
+        transcriptFile: new URL(
+          "./grok_http_mcp_tool_call/grok_transcript.ndjson",
+          import.meta.url,
+        ),
+        modelSelection: { ...GROK_MODEL_SELECTION, model: "auto/deepseek-v4.1-flash" },
+        assertOutput: assertGrokHttpMcpToolCallOutput,
       },
     ],
   },

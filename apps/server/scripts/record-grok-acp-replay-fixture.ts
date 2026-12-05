@@ -386,6 +386,13 @@ const recordScenario = Effect.fn("recordGrokScenario")(function* (fixtureName: s
   if (fixture === undefined || variant === undefined) {
     return yield* Effect.die(new Error(`No Grok replay fixture named '${fixtureName}'.`));
   }
+  if (fixture.recordable === false) {
+    return yield* Effect.die(
+      new Error(
+        `The Grok replay fixture '${fixtureName}' is a live-only capture; do not re-record it with the generic recorder.`,
+      ),
+    );
+  }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const fixtureInput = fixture.buildInput();

@@ -674,6 +674,12 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
 
   const handleMessage = (message: JsonRpcMessage): void => {
     if (stopped) return;
+    if (
+      message.method === "session/prompt" &&
+      process.env.T3_ACP_REPLAY_EXIT_ON_PROMPT !== undefined
+    ) {
+      process.exit(Number(process.env.T3_ACP_REPLAY_EXIT_ON_PROMPT));
+    }
     if (typeof message.method !== "string") {
       const pending =
         message.id === undefined ? undefined : pendingAgentRequests.get(String(message.id));

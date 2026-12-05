@@ -575,6 +575,8 @@ export interface ProviderAdapterV2OpenSessionInput {
   readonly promptSuggestions?: Effect.Effect<boolean>;
   readonly resumeFromSession?: OrchestrationV2ProviderSession;
   readonly initialNativeThreadId?: string;
+  /** Shared adapters must fail a reopen instead of starting a fresh native session when its load fails. */
+  readonly requireInitialNativeThreadLoad?: boolean;
   readonly initialProviderItemIdentityVersion?: 2;
 }
 

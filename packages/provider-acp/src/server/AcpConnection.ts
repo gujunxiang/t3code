@@ -1,0 +1,618 @@
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as EffectAcpClient from "effect-acp/client";
+import * as EffectAcpErrors from "effect-acp/errors";
+import type * as EffectAcpSchema from "effect-acp/compat";
+
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { appendAcpStderrTail, sanitizeAcpStderrExcerpt } from "./stderr.ts";
+import type { AcpSessionRequestLogEvent, AcpSpawnInput } from "./AcpSessionRuntime.ts";
+
+type AcpClientService = EffectAcpClient.AcpClient["Service"];
+type RequestPermissionHandler = Parameters<AcpClientService["handleRequestPermission"]>[0];
+type ElicitationHandler = Parameters<AcpClientService["handleElicitation"]>[0];
+type McpConnectHandler = Parameters<AcpClientService["handleMcpConnect"]>[0];
+type McpMessageHandler = Parameters<AcpClientService["handleMcpMessage"]>[0];
+type McpDisconnectHandler = Parameters<AcpClientService["handleMcpDisconnect"]>[0];
+type McpNotificationHandler = Parameters<AcpClientService["handleMcpNotification"]>[0];
+type ReadTextFileHandler = Parameters<AcpClientService["handleReadTextFile"]>[0];
+type WriteTextFileHandler = Parameters<AcpClientService["handleWriteTextFile"]>[0];
+type CreateTerminalHandler = Parameters<AcpClientService["handleCreateTerminal"]>[0];
+type TerminalOutputHandler = Parameters<AcpClientService["handleTerminalOutput"]>[0];
+type TerminalWaitForExitHandler = Parameters<AcpClientService["handleTerminalWaitForExit"]>[0];
+type TerminalKillHandler = Parameters<AcpClientService["handleTerminalKill"]>[0];
+type TerminalReleaseHandler = Parameters<AcpClientService["handleTerminalRelease"]>[0];
+type SessionUpdateHandler = Parameters<Parameters<AcpClientService["handleSessionUpdate"]>[0]>[0];
+type ElicitationCompleteHandler = Parameters<AcpClientService["handleElicitationComplete"]>[0];
+type UnknownExtRequestHandler = Parameters<AcpClientService["handleUnknownExtRequest"]>[0];
+type UnknownExtNotificationHandler = Parameters<
+  AcpClientService["handleUnknownExtNotification"]
+>[0];
+
+/**
+ * Per-provider-thread client handlers. The connection registers one raw ACP
+ * handler per method and dispatches by native session id, so two sessions can
+ * share one child process without leaking permissions or updates.
+ */
+export interface AcpConnectionSessionHandlers {
+  readonly onSessionUpdate?: (
+    notification: SessionUpdateHandler,
+  ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+  readonly onRequestPermission?: RequestPermissionHandler;
+  readonly onElicitation?: ElicitationHandler;
+  readonly onMcpConnect?: McpConnectHandler;
+  readonly onMcpMessage?: McpMessageHandler;
+  readonly onMcpDisconnect?: McpDisconnectHandler;
+  readonly onMcpNotification?: McpNotificationHandler;
+  readonly onReadTextFile?: ReadTextFileHandler;
+  readonly onWriteTextFile?: WriteTextFileHandler;
+  readonly onCreateTerminal?: CreateTerminalHandler;
+  readonly onTerminalOutput?: TerminalOutputHandler;
+  readonly onTerminalWaitForExit?: TerminalWaitForExitHandler;
+  readonly onTerminalKill?: TerminalKillHandler;
+  readonly onTerminalRelease?: TerminalReleaseHandler;
+  readonly onElicitationComplete?: ElicitationCompleteHandler;
+  readonly onUnknownExtRequest?: UnknownExtRequestHandler;
+  readonly onUnknownExtNotification?: UnknownExtNotificationHandler;
+  /** Called once when the shared process ends; every attached session receives the same error. */
+  readonly onTermination?: (error: EffectAcpErrors.AcpError) => Effect.Effect<void>;
+}
+
+export interface AcpConnectionOptions {
+  readonly spawn: AcpSpawnInput;
+  readonly clientInfo: {
+    readonly name: string;
+    readonly title?: string;
+    readonly version: string;
+  };
+  readonly clientCapabilities?: EffectAcpSchema.InitializeRequest["clientCapabilities"];
+  readonly initializeMeta?: EffectAcpSchema.InitializeRequest["_meta"];
+  readonly transformStdout?: EffectAcpClient.AcpClientOptions["transformStdout"];
+  readonly transformSessionUpdate?: EffectAcpClient.AcpClientOptions["transformSessionUpdate"];
+  readonly protocolLogging?: {
+    readonly logIncoming?: boolean;
+    readonly logOutgoing?: boolean;
+    readonly logger?: (
+      event: import("effect-acp/protocol").AcpProtocolLogEvent,
+    ) => Effect.Effect<void, never>;
+  };
+  readonly onStderr?: (text: string) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+  readonly onTermination?: (error: EffectAcpErrors.AcpError) => Effect.Effect<void>;
+  readonly onIncomingRequest?: EffectAcpClient.AcpClientOptions["onIncomingRequest"];
+  readonly onOutgoingResponseFailure?: EffectAcpClient.AcpClientOptions["onOutgoingResponseFailure"];
+  readonly onOutgoingResponse?: EffectAcpClient.AcpClientOptions["onOutgoingResponse"];
+  readonly onUndecodableNotification?: EffectAcpClient.AcpClientOptions["onUndecodableNotification"];
+  readonly requestLogger?: (event: AcpSessionRequestLogEvent) => Effect.Effect<void, never>;
+}
+
+const maxStderrChunkLength = 32_768;
+
+const unknownSessionError = (sessionId: string) =>
+  new EffectAcpErrors.AcpRequestError({
+    code: -32602,
+    errorMessage: `Unknown ACP session ${sessionId}`,
+  });
+
+const requestSessionId = (params: unknown): string | undefined => {
+  if (typeof params !== "object" || params === null || !("sessionId" in params)) return undefined;
+  const sessionId = Reflect.get(params, "sessionId");
+  return typeof sessionId === "string" ? sessionId : undefined;
+};
+
+export class AcpConnection extends Context.Service<
+  AcpConnection,
+  {
+    readonly initialize: () => Effect.Effect<
+      EffectAcpSchema.InitializeResponse,
+      EffectAcpErrors.AcpError
+    >;
+    readonly agent: AcpClientService["agent"];
+    readonly request: (
+      method: string,
+      payload: unknown,
+    ) => Effect.Effect<unknown, EffectAcpErrors.AcpError>;
+    readonly notify: (
+      method: string,
+      payload: unknown,
+    ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+    readonly registerSession: (
+      sessionId: string,
+      handlers: AcpConnectionSessionHandlers,
+    ) => Effect.Effect<void>;
+    readonly unregisterSession: (sessionId: string) => Effect.Effect<void>;
+    readonly terminate: () => Effect.Effect<void>;
+    /** Resolves with the first termination error, including for late waiters. */
+    readonly termination: Effect.Effect<EffectAcpErrors.AcpError>;
+  }
+>()("@t3tools/provider-acp/server/AcpConnection") {}
+
+const make = Effect.fn("AcpConnection.make")(function* (
+  options: AcpConnectionOptions,
+): Effect.fn.Return<
+  AcpConnection["Service"],
+  EffectAcpErrors.AcpError,
+  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+> {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
+  const sessions = yield* Ref.make(new Map<string, AcpConnectionSessionHandlers>());
+  const elicitationSessions = yield* Ref.make(new Map<string, string | null>());
+  const stderrTail = yield* Ref.make("");
+  const stderrDrained = yield* Deferred.make<void>();
+  const stderrFailure = yield* Deferred.make<never, EffectAcpErrors.AcpError>();
+  const termination = yield* Deferred.make<EffectAcpErrors.AcpError>();
+  const terminationError = yield* Ref.make<Option.Option<EffectAcpErrors.AcpError>>(Option.none());
+
+  const spawnCommand =
+    options.spawn.shell === false
+      ? { command: options.spawn.command, args: options.spawn.args, shell: false }
+      : yield* resolveSpawnCommand(options.spawn.command, options.spawn.args, {
+          ...(options.spawn.env ? { env: options.spawn.env } : {}),
+          extendEnv: options.spawn.extendEnv ?? options.spawn.env === undefined,
+        });
+  const child = yield* spawner
+    .spawn(
+      ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+        ...(options.spawn.cwd ? { cwd: options.spawn.cwd } : {}),
+        ...(options.spawn.env ? { env: options.spawn.env } : {}),
+        extendEnv: options.spawn.extendEnv ?? options.spawn.env === undefined,
+        shell: spawnCommand.shell,
+      }),
+    )
+    .pipe(
+      Effect.provideService(Scope.Scope, runtimeScope),
+      Effect.mapError(
+        (cause) =>
+          new EffectAcpErrors.AcpSpawnError({
+            command: options.spawn.command,
+            cause,
+          }),
+      ),
+    );
+
+  const closeChild = Effect.uninterruptible(
+    child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore),
+  );
+  yield* Scope.addFinalizer(runtimeScope, closeChild);
+
+  const logRequest = (event: AcpSessionRequestLogEvent) =>
+    options.requestLogger ? options.requestLogger(event) : Effect.void;
+
+  const runLoggedRequest = <A>(
+    method: string,
+    payload: unknown,
+    effect: Effect.Effect<A, EffectAcpErrors.AcpError>,
+  ): Effect.Effect<A, EffectAcpErrors.AcpError> =>
+    logRequest({ method, payload, status: "started" }).pipe(
+      Effect.flatMap(() =>
+        (options.onStderr ? Effect.raceFirst(effect, Deferred.await(stderrFailure)) : effect).pipe(
+          Effect.tap((result) => logRequest({ method, payload, status: "succeeded", result })),
+          Effect.onError((cause) => logRequest({ method, payload, status: "failed", cause })),
+        ),
+      ),
+    );
+
+  const enrichProcessExitWithStderr = (
+    error: EffectAcpErrors.AcpError,
+  ): Effect.Effect<EffectAcpErrors.AcpError> =>
+    error._tag !== "AcpProcessExitedError" || (error.stderr?.trim().length ?? 0) > 0
+      ? Effect.succeed(error)
+      : Deferred.await(stderrDrained).pipe(
+          Effect.timeout("250 millis"),
+          Effect.ignore,
+          Effect.andThen(Ref.get(stderrTail)),
+          Effect.map((tail) => {
+            const stderr = sanitizeAcpStderrExcerpt(tail, homeDirectory);
+            return stderr.length === 0
+              ? error
+              : new EffectAcpErrors.AcpProcessExitedError({
+                  ...(error.code !== undefined ? { code: error.code } : {}),
+                  ...(error.signal !== undefined ? { signal: error.signal } : {}),
+                  ...(error.pid !== undefined ? { pid: error.pid } : {}),
+                  stderr,
+                  ...(error.cause !== undefined ? { cause: error.cause } : {}),
+                });
+          }),
+        );
+
+  const recordTermination = Effect.fn("AcpConnection.recordTermination")(function* (
+    error: EffectAcpErrors.AcpError,
+  ) {
+    const recorded = yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        const first = yield* Ref.modify(terminationError, (current) =>
+          Option.isSome(current)
+            ? ([false, current] as const)
+            : ([true, Option.some(error)] as const),
+        );
+        if (!first) {
+          return { first: false as const, error: yield* Deferred.await(termination) };
+        }
+        const enriched = yield* enrichProcessExitWithStderr(error);
+        yield* Deferred.succeed(termination, enriched);
+        return { first: true as const, error: enriched };
+      }),
+    );
+    if (!recorded.first) return;
+
+    yield* (options.onTermination?.(recorded.error) ?? Effect.void).pipe(
+      Effect.ignoreCause({ log: true }),
+    );
+    const attached = [...(yield* Ref.get(sessions)).values()];
+    yield* Effect.forEach(
+      attached,
+      (handlers) =>
+        (handlers.onTermination?.(recorded.error) ?? Effect.void).pipe(
+          Effect.ignoreCause({ log: true }),
+        ),
+      { discard: true },
+    );
+  });
+
+  yield* child.stderr.pipe(
+    Stream.decodeText(),
+    Stream.runForEach((chunk) =>
+      Ref.update(stderrTail, (current) => appendAcpStderrTail(current, chunk)).pipe(
+        Effect.andThen(
+          options.onStderr ? options.onStderr(chunk.slice(-maxStderrChunkLength)) : Effect.void,
+        ),
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            yield* recordTermination(error);
+            yield* Deferred.fail(stderrFailure, error);
+            yield* child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore);
+          }),
+        ),
+      ),
+    ),
+    Effect.ensuring(Deferred.succeed(stderrDrained, undefined)),
+    Effect.ignore,
+    Effect.forkIn(runtimeScope),
+  );
+
+  const clientContext = yield* Layer.build(
+    EffectAcpClient.layerChildProcess(child, {
+      ...(options.transformStdout ? { transformStdout: options.transformStdout } : {}),
+      ...(options.transformSessionUpdate
+        ? { transformSessionUpdate: options.transformSessionUpdate }
+        : {}),
+      ...(options.protocolLogging?.logIncoming !== undefined
+        ? { logIncoming: options.protocolLogging.logIncoming }
+        : {}),
+      ...(options.protocolLogging?.logOutgoing !== undefined
+        ? { logOutgoing: options.protocolLogging.logOutgoing }
+        : {}),
+      ...(options.protocolLogging?.logger ? { logger: options.protocolLogging.logger } : {}),
+      ...(options.onIncomingRequest ? { onIncomingRequest: options.onIncomingRequest } : {}),
+      onTermination: (error) =>
+        recordTermination(error).pipe(
+          Effect.ensuring(
+            Scope.close(runtimeScope, Exit.fail(error)).pipe(Effect.forkDetach, Effect.asVoid),
+          ),
+        ),
+      ...(options.onOutgoingResponseFailure
+        ? { onOutgoingResponseFailure: options.onOutgoingResponseFailure }
+        : {}),
+      ...(options.onOutgoingResponse ? { onOutgoingResponse: options.onOutgoingResponse } : {}),
+      ...(options.onUndecodableNotification
+        ? { onUndecodableNotification: options.onUndecodableNotification }
+        : {}),
+    }),
+  ).pipe(Effect.provideService(Scope.Scope, runtimeScope));
+  const client = yield* Effect.service(EffectAcpClient.AcpClient).pipe(
+    Effect.provide(clientContext),
+  );
+
+  const handlersFor = (sessionId: string) =>
+    Ref.get(sessions).pipe(
+      Effect.flatMap((current) => {
+        const handlers = current.get(sessionId);
+        return handlers === undefined
+          ? Effect.fail(unknownSessionError(sessionId))
+          : Effect.succeed(handlers);
+      }),
+    );
+
+  const onlySessionEntry = Ref.get(sessions).pipe(
+    Effect.flatMap((current) => {
+      const entries = [...current];
+      return entries.length === 1
+        ? Effect.succeed(entries[0]!)
+        : Effect.fail(
+            new EffectAcpErrors.AcpRequestError({
+              code: -32602,
+              errorMessage: `ACP connection-scoped request requires exactly one session, found ${entries.length}`,
+            }),
+          );
+    }),
+  );
+  const onlySession = onlySessionEntry.pipe(Effect.map(([, handlers]) => handlers));
+
+  const routeSession = <A>(
+    sessionId: string,
+    run: (handlers: AcpConnectionSessionHandlers) => Effect.Effect<A, EffectAcpErrors.AcpError>,
+  ) => handlersFor(sessionId).pipe(Effect.flatMap(run));
+
+  const routeMaybeSession = <A>(
+    params: unknown,
+    run: (handlers: AcpConnectionSessionHandlers) => Effect.Effect<A, EffectAcpErrors.AcpError>,
+  ) => {
+    const sessionId = requestSessionId(params);
+    return sessionId === undefined
+      ? onlySession.pipe(Effect.flatMap(run))
+      : routeSession(sessionId, run);
+  };
+
+  yield* client.handleSessionUpdate((notification) =>
+    Ref.get(sessions).pipe(
+      Effect.flatMap((current) => {
+        const handlers = current.get(notification.sessionId);
+        return handlers?.onSessionUpdate?.(notification) ?? Effect.void;
+      }),
+    ),
+  );
+  yield* client.handleRequestPermission((request, context) =>
+    Ref.get(sessions).pipe(
+      Effect.flatMap((current) => {
+        const handlers = current.get(request.sessionId);
+        return handlers?.onRequestPermission
+          ? handlers.onRequestPermission(request, context)
+          : Effect.succeed({ outcome: { outcome: "cancelled" } } as const);
+      }),
+    ),
+  );
+  yield* client.handleElicitation((request, context) => {
+    const explicitSessionId =
+      "sessionId" in request && typeof request.sessionId === "string"
+        ? request.sessionId
+        : undefined;
+    return (
+      explicitSessionId === undefined
+        ? onlySessionEntry
+        : handlersFor(explicitSessionId).pipe(
+            Effect.map((handlers) => [explicitSessionId, handlers] as const),
+          )
+    ).pipe(
+      Effect.tap(([sessionId]) =>
+        Ref.update(elicitationSessions, (current) => {
+          const next = new Map(current);
+          if ("elicitationId" in request && typeof request.elicitationId === "string") {
+            next.set(request.elicitationId, sessionId);
+          }
+          return next;
+        }),
+      ),
+      Effect.flatMap(([sessionId, handlers]) =>
+        handlers.onElicitation
+          ? handlers.onElicitation(request, context)
+          : Effect.fail(unknownSessionError(sessionId)),
+      ),
+    );
+  });
+  yield* client.handleReadTextFile((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onReadTextFile
+        ? handlers.onReadTextFile(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleWriteTextFile((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onWriteTextFile
+        ? handlers.onWriteTextFile(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleCreateTerminal((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onCreateTerminal
+        ? handlers.onCreateTerminal(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleTerminalOutput((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onTerminalOutput
+        ? handlers.onTerminalOutput(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleTerminalWaitForExit((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onTerminalWaitForExit
+        ? handlers.onTerminalWaitForExit(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleTerminalKill((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onTerminalKill
+        ? handlers.onTerminalKill(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleTerminalRelease((request, context) =>
+    routeSession(request.sessionId, (handlers) =>
+      handlers.onTerminalRelease
+        ? handlers.onTerminalRelease(request, context)
+        : Effect.fail(unknownSessionError(request.sessionId)),
+    ),
+  );
+  yield* client.handleElicitationComplete((notification) =>
+    Ref.get(elicitationSessions).pipe(
+      Effect.flatMap((current) => {
+        const owner = current.get(notification.elicitationId);
+        if (owner === undefined) return onlySession.pipe(Effect.asSome);
+        return owner === null ? Effect.succeedNone : handlersFor(owner).pipe(Effect.asSome);
+      }),
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: (handlers) =>
+            handlers.onElicitationComplete
+              ? handlers.onElicitationComplete(notification)
+              : Effect.void,
+        }),
+      ),
+    ),
+  );
+  yield* client.handleMcpConnect((request, context) =>
+    onlySession.pipe(
+      Effect.flatMap((handlers) =>
+        handlers.onMcpConnect
+          ? handlers.onMcpConnect(request, context)
+          : Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32601,
+                errorMessage: "The ACP session does not handle MCP connections",
+              }),
+            ),
+      ),
+    ),
+  );
+  yield* client.handleMcpMessage((request, context) =>
+    onlySession.pipe(
+      Effect.flatMap((handlers) =>
+        handlers.onMcpMessage
+          ? handlers.onMcpMessage(request, context)
+          : Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32601,
+                errorMessage: "The ACP session does not handle MCP messages",
+              }),
+            ),
+      ),
+    ),
+  );
+  yield* client.handleMcpDisconnect((request, context) =>
+    onlySession.pipe(
+      Effect.flatMap((handlers) =>
+        handlers.onMcpDisconnect
+          ? handlers.onMcpDisconnect(request, context)
+          : Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32601,
+                errorMessage: "The ACP session does not handle MCP disconnects",
+              }),
+            ),
+      ),
+    ),
+  );
+  yield* client.handleMcpNotification((notification) =>
+    onlySession.pipe(
+      Effect.flatMap((handlers) =>
+        handlers.onMcpNotification
+          ? handlers.onMcpNotification(notification)
+          : Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32601,
+                errorMessage: "The ACP session does not handle MCP notifications",
+              }),
+            ),
+      ),
+    ),
+  );
+  yield* client.handleUnknownExtRequest((method, params, context) =>
+    routeMaybeSession(params, (handlers) =>
+      handlers.onUnknownExtRequest
+        ? handlers.onUnknownExtRequest(method, params, context)
+        : Effect.fail(EffectAcpErrors.AcpRequestError.methodNotFound(method)),
+    ),
+  );
+  yield* client.handleUnknownExtNotification((method, params) =>
+    routeMaybeSession(params, (handlers) =>
+      handlers.onUnknownExtNotification
+        ? handlers.onUnknownExtNotification(method, params)
+        : Effect.fail(EffectAcpErrors.AcpRequestError.methodNotFound(method)),
+    ),
+  );
+
+  const initializeClientCapabilities = {
+    fs: {
+      readTextFile: false,
+      writeTextFile: false,
+      ...options.clientCapabilities?.fs,
+    },
+    terminal: options.clientCapabilities?.terminal ?? false,
+    session: { ...options.clientCapabilities?.session, notices: {}, compaction: {} },
+    ...(options.clientCapabilities?.auth ? { auth: options.clientCapabilities.auth } : {}),
+    ...(options.clientCapabilities?.elicitation
+      ? { elicitation: options.clientCapabilities.elicitation }
+      : {}),
+    ...(options.clientCapabilities?._meta ? { _meta: options.clientCapabilities._meta } : {}),
+  } satisfies NonNullable<EffectAcpSchema.InitializeRequest["clientCapabilities"]>;
+  const initializePayload = {
+    protocolVersion: 2,
+    clientCapabilities: initializeClientCapabilities,
+    clientInfo: options.clientInfo,
+    ...(options.initializeMeta === undefined ? {} : { _meta: options.initializeMeta }),
+  } satisfies EffectAcpSchema.InitializeRequest;
+  const cachedInitialize = yield* Effect.cached(
+    runLoggedRequest("initialize", initializePayload, client.agent.initialize(initializePayload)),
+  );
+
+  const terminate = Effect.fn("AcpConnection.terminate")(function* () {
+    yield* child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore);
+    yield* recordTermination(
+      new EffectAcpErrors.AcpTransportError({
+        detail: "The ACP connection was closed.",
+        cause: undefined,
+      }),
+    );
+  });
+
+  return {
+    initialize: Effect.fn("AcpConnection.initialize")(function* () {
+      return yield* cachedInitialize;
+    }),
+    agent: client.agent,
+    request: Effect.fn("AcpConnection.request")(function* (method, payload) {
+      return yield* runLoggedRequest(method, payload, client.raw.request(method, payload));
+    }),
+    notify: Effect.fn("AcpConnection.notify")(function* (method, payload) {
+      return yield* client.raw.notify(method, payload);
+    }),
+    registerSession: Effect.fn("AcpConnection.registerSession")(function* (sessionId, handlers) {
+      yield* Ref.update(sessions, (current) => {
+        const next = new Map(current);
+        next.set(sessionId, handlers);
+        return next;
+      });
+    }),
+    unregisterSession: Effect.fn("AcpConnection.unregisterSession")(function* (sessionId) {
+      yield* Ref.update(sessions, (current) => {
+        const next = new Map(current);
+        next.delete(sessionId);
+        return next;
+      });
+      yield* Ref.update(elicitationSessions, (current) => {
+        const next = new Map(current);
+        for (const [elicitationId, owner] of next) {
+          if (owner === sessionId) next.set(elicitationId, null);
+        }
+        return next;
+      });
+    }),
+    terminate,
+    termination: Deferred.await(termination),
+  } satisfies AcpConnection["Service"];
+});
+
+export const layer = (
+  options: AcpConnectionOptions,
+): Layer.Layer<
+  AcpConnection,
+  EffectAcpErrors.AcpError,
+  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+> => Layer.effect(AcpConnection, make(options));

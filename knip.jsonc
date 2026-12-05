@@ -181,6 +181,10 @@
       "entry": ["test/fixtures/*.ts"],
       "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
     },
+    "packages/provider-acp": {
+      // The connection test spawns this ACP peer by path.
+      "entry": ["test/fixtures/*.ts"],
+    },
     "packages/issue-tracker-linear": {
       // graphqlgen reads its config; the generated operations export every selection's class.
       "entry": ["graphql.config.ts"],

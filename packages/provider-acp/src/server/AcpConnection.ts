@@ -33,6 +33,9 @@ type TerminalWaitForExitHandler = Parameters<AcpClientService["handleTerminalWai
 type TerminalKillHandler = Parameters<AcpClientService["handleTerminalKill"]>[0];
 type TerminalReleaseHandler = Parameters<AcpClientService["handleTerminalRelease"]>[0];
 type SessionUpdateHandler = Parameters<Parameters<AcpClientService["handleSessionUpdate"]>[0]>[0];
+type SessionUpdateCallback = (
+  notification: SessionUpdateHandler,
+) => Effect.Effect<void, EffectAcpErrors.AcpError>;
 type ElicitationCompleteHandler = Parameters<AcpClientService["handleElicitationComplete"]>[0];
 type UnknownExtRequestHandler = Parameters<AcpClientService["handleUnknownExtRequest"]>[0];
 type UnknownExtNotificationHandler = Parameters<
@@ -96,6 +99,7 @@ export interface AcpConnectionOptions {
 }
 
 const maxStderrChunkLength = 32_768;
+const maxBufferedSessionUpdates = 32;
 
 const unknownSessionError = (sessionId: string) =>
   new EffectAcpErrors.AcpRequestError({
@@ -136,6 +140,13 @@ export class AcpConnection extends Context.Service<
   }
 >()("@t3tools/provider-acp/server/AcpConnection") {}
 
+/** A per-provider-session view of a shared connection. */
+export interface AcpConnectionSessionTransport {
+  readonly client: AcpClientService;
+  readonly termination: Effect.Effect<EffectAcpErrors.AcpError>;
+  readonly release: Effect.Effect<void>;
+}
+
 const make = Effect.fn("AcpConnection.make")(function* (
   options: AcpConnectionOptions,
 ): Effect.fn.Return<
@@ -147,6 +158,9 @@ const make = Effect.fn("AcpConnection.make")(function* (
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
   const sessions = yield* Ref.make(new Map<string, AcpConnectionSessionHandlers>());
+  const bufferedSessionUpdates = yield* Ref.make(
+    new Map<string, ReadonlyArray<SessionUpdateHandler>>(),
+  );
   const elicitationSessions = yield* Ref.make(new Map<string, string | null>());
   const stderrTail = yield* Ref.make("");
   const stderrDrained = yield* Deferred.make<void>();
@@ -358,7 +372,19 @@ const make = Effect.fn("AcpConnection.make")(function* (
     Ref.get(sessions).pipe(
       Effect.flatMap((current) => {
         const handlers = current.get(notification.sessionId);
-        return handlers?.onSessionUpdate?.(notification) ?? Effect.void;
+        if (handlers !== undefined) {
+          return handlers.onSessionUpdate?.(notification) ?? Effect.void;
+        }
+        return Ref.update(bufferedSessionUpdates, (buffered) => {
+          const next = new Map(buffered);
+          next.set(
+            notification.sessionId,
+            [...(buffered.get(notification.sessionId) ?? []), notification].slice(
+              -maxBufferedSessionUpdates,
+            ),
+          );
+          return next;
+        });
       }),
     ),
   );
@@ -589,6 +615,21 @@ const make = Effect.fn("AcpConnection.make")(function* (
         next.set(sessionId, handlers);
         return next;
       });
+      const pending = yield* Ref.modify(bufferedSessionUpdates, (current) => {
+        const updates = current.get(sessionId);
+        if (updates === undefined) return [[] as ReadonlyArray<SessionUpdateHandler>, current];
+        const next = new Map(current);
+        next.delete(sessionId);
+        return [updates, next] as const;
+      });
+      if (handlers.onSessionUpdate !== undefined) {
+        yield* Effect.forEach(
+          pending,
+          (notification) =>
+            handlers.onSessionUpdate!(notification).pipe(Effect.ignoreCause({ log: true })),
+          { discard: true },
+        );
+      }
     }),
     unregisterSession: Effect.fn("AcpConnection.unregisterSession")(function* (sessionId) {
       yield* Ref.update(sessions, (current) => {
@@ -616,3 +657,276 @@ export const layer = (
   EffectAcpErrors.AcpError,
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > => Layer.effect(AcpConnection, make(options));
+
+export const makeSessionTransport = (
+  connection: AcpConnection["Service"],
+): AcpConnectionSessionTransport => {
+  const sessionUpdateHandlers: Array<SessionUpdateCallback> = [];
+  const elicitationCompleteHandlers: Array<ElicitationCompleteHandler> = [];
+  let requestPermission: RequestPermissionHandler | undefined;
+  let elicitation: ElicitationHandler | undefined;
+  let mcpConnect: McpConnectHandler | undefined;
+  let mcpMessage: McpMessageHandler | undefined;
+  let mcpDisconnect: McpDisconnectHandler | undefined;
+  let mcpNotification: McpNotificationHandler | undefined;
+  let readTextFile: ReadTextFileHandler | undefined;
+  let writeTextFile: WriteTextFileHandler | undefined;
+  let createTerminal: CreateTerminalHandler | undefined;
+  let terminalOutput: TerminalOutputHandler | undefined;
+  let terminalWaitForExit: TerminalWaitForExitHandler | undefined;
+  let terminalKill: TerminalKillHandler | undefined;
+  let terminalRelease: TerminalReleaseHandler | undefined;
+  let unknownExtRequest: UnknownExtRequestHandler | undefined;
+  let unknownExtNotification: UnknownExtNotificationHandler | undefined;
+  let boundSessionId: string | undefined;
+
+  const methodNotHandled = (method: string) =>
+    Effect.fail(EffectAcpErrors.AcpRequestError.methodNotFound(method));
+
+  const sessionHandlers: AcpConnectionSessionHandlers = {
+    onSessionUpdate: (notification) =>
+      Effect.forEach(sessionUpdateHandlers, (handler) => handler(notification), {
+        discard: true,
+      }),
+    onRequestPermission: (request, context) =>
+      requestPermission === undefined
+        ? Effect.succeed({ outcome: { outcome: "cancelled" } } as const)
+        : requestPermission(request, context),
+    onElicitation: (request, context) =>
+      elicitation === undefined
+        ? methodNotHandled("session/elicitation")
+        : elicitation(request, context),
+    onMcpConnect: (request, context) =>
+      mcpConnect === undefined ? methodNotHandled("mcp/connect") : mcpConnect(request, context),
+    onMcpMessage: (request, context) =>
+      mcpMessage === undefined ? methodNotHandled("mcp/message") : mcpMessage(request, context),
+    onMcpDisconnect: (request, context) =>
+      mcpDisconnect === undefined
+        ? methodNotHandled("mcp/disconnect")
+        : mcpDisconnect(request, context),
+    onMcpNotification: (notification) =>
+      mcpNotification === undefined
+        ? methodNotHandled("mcp/notification")
+        : mcpNotification(notification),
+    onReadTextFile: (request, context) =>
+      readTextFile === undefined
+        ? methodNotHandled("fs/read_text_file")
+        : readTextFile(request, context),
+    onWriteTextFile: (request, context) =>
+      writeTextFile === undefined
+        ? methodNotHandled("fs/write_text_file")
+        : writeTextFile(request, context),
+    onCreateTerminal: (request, context) =>
+      createTerminal === undefined
+        ? methodNotHandled("terminal/create")
+        : createTerminal(request, context),
+    onTerminalOutput: (request, context) =>
+      terminalOutput === undefined
+        ? methodNotHandled("terminal/output")
+        : terminalOutput(request, context),
+    onTerminalWaitForExit: (request, context) =>
+      terminalWaitForExit === undefined
+        ? methodNotHandled("terminal/wait_for_exit")
+        : terminalWaitForExit(request, context),
+    onTerminalKill: (request, context) =>
+      terminalKill === undefined
+        ? methodNotHandled("terminal/kill")
+        : terminalKill(request, context),
+    onTerminalRelease: (request, context) =>
+      terminalRelease === undefined
+        ? methodNotHandled("terminal/release")
+        : terminalRelease(request, context),
+    onElicitationComplete: (notification) =>
+      Effect.forEach(elicitationCompleteHandlers, (handler) => handler(notification), {
+        discard: true,
+      }),
+    onUnknownExtRequest: (method, params, context) =>
+      unknownExtRequest === undefined
+        ? methodNotHandled(method)
+        : unknownExtRequest(method, params, context),
+    onUnknownExtNotification: (method, params) =>
+      unknownExtNotification === undefined
+        ? methodNotHandled(method)
+        : unknownExtNotification(method, params),
+  };
+
+  const bindSession = Effect.fn("AcpConnectionSessionTransport.bindSession")(function* (
+    sessionId: string,
+  ) {
+    if (boundSessionId === sessionId) return;
+    const previous = boundSessionId;
+    boundSessionId = sessionId;
+    yield* connection.registerSession(sessionId, sessionHandlers);
+    if (previous !== undefined) {
+      yield* connection.unregisterSession(previous);
+    }
+  });
+
+  const unbindSession = Effect.fn("AcpConnectionSessionTransport.unbindSession")(function* (
+    sessionId?: string,
+  ) {
+    if (boundSessionId === undefined) return;
+    if (sessionId !== undefined && boundSessionId !== sessionId) return;
+    const previous = boundSessionId;
+    boundSessionId = undefined;
+    yield* connection.unregisterSession(previous);
+  });
+
+  const setHandler = <A>(name: string, apply: (value: A) => void) =>
+    Effect.fn(name)(function* (value: A) {
+      yield* Effect.sync(() => apply(value));
+    });
+
+  const client = EffectAcpClient.AcpClient.of({
+    raw: {
+      notifications: Stream.empty,
+      request: connection.request,
+      notify: connection.notify,
+    },
+    agent: {
+      ...connection.agent,
+      initialize: () => connection.initialize(),
+      createSession: (payload) =>
+        connection.agent
+          .createSession(payload)
+          .pipe(Effect.tap((response) => bindSession(response.sessionId))),
+      loadSession: (payload) => {
+        const previous = boundSessionId;
+        return bindSession(payload.sessionId).pipe(
+          Effect.andThen(connection.agent.loadSession(payload)),
+          Effect.onError(() =>
+            previous === undefined ? unbindSession(payload.sessionId) : bindSession(previous),
+          ),
+        );
+      },
+      resumeSession: (payload) => {
+        const previous = boundSessionId;
+        return bindSession(payload.sessionId).pipe(
+          Effect.andThen(connection.agent.resumeSession(payload)),
+          Effect.onError(() =>
+            previous === undefined ? unbindSession(payload.sessionId) : bindSession(previous),
+          ),
+        );
+      },
+      forkSession: (payload) =>
+        connection.agent
+          .forkSession(payload)
+          .pipe(Effect.tap((response) => bindSession(response.sessionId))),
+      closeSession: (payload) =>
+        connection.agent
+          .closeSession(payload)
+          .pipe(Effect.tap(() => unbindSession(payload.sessionId))),
+      deleteSession: (payload) =>
+        connection.agent
+          .deleteSession(payload)
+          .pipe(Effect.tap(() => unbindSession(payload.sessionId))),
+    },
+    handleRequestPermission: setHandler(
+      "AcpConnectionSessionTransport.handleRequestPermission",
+      (handler) => {
+        requestPermission = handler;
+      },
+    ),
+    handleElicitation: setHandler("AcpConnectionSessionTransport.handleElicitation", (handler) => {
+      elicitation = handler;
+    }),
+    handleMcpConnect: setHandler("AcpConnectionSessionTransport.handleMcpConnect", (handler) => {
+      mcpConnect = handler;
+    }),
+    handleMcpMessage: setHandler("AcpConnectionSessionTransport.handleMcpMessage", (handler) => {
+      mcpMessage = handler;
+    }),
+    handleMcpDisconnect: setHandler(
+      "AcpConnectionSessionTransport.handleMcpDisconnect",
+      (handler) => {
+        mcpDisconnect = handler;
+      },
+    ),
+    handleMcpNotification: setHandler(
+      "AcpConnectionSessionTransport.handleMcpNotification",
+      (handler) => {
+        mcpNotification = handler;
+      },
+    ),
+    handleReadTextFile: setHandler(
+      "AcpConnectionSessionTransport.handleReadTextFile",
+      (handler) => {
+        readTextFile = handler;
+      },
+    ),
+    handleWriteTextFile: setHandler(
+      "AcpConnectionSessionTransport.handleWriteTextFile",
+      (handler) => {
+        writeTextFile = handler;
+      },
+    ),
+    handleCreateTerminal: setHandler(
+      "AcpConnectionSessionTransport.handleCreateTerminal",
+      (handler) => {
+        createTerminal = handler;
+      },
+    ),
+    handleTerminalOutput: setHandler(
+      "AcpConnectionSessionTransport.handleTerminalOutput",
+      (handler) => {
+        terminalOutput = handler;
+      },
+    ),
+    handleTerminalWaitForExit: setHandler(
+      "AcpConnectionSessionTransport.handleTerminalWaitForExit",
+      (handler) => {
+        terminalWaitForExit = handler;
+      },
+    ),
+    handleTerminalKill: setHandler(
+      "AcpConnectionSessionTransport.handleTerminalKill",
+      (handler) => {
+        terminalKill = handler;
+      },
+    ),
+    handleTerminalRelease: setHandler(
+      "AcpConnectionSessionTransport.handleTerminalRelease",
+      (handler) => {
+        terminalRelease = handler;
+      },
+    ),
+    handleSessionUpdate: setHandler(
+      "AcpConnectionSessionTransport.handleSessionUpdate",
+      (handler) => {
+        sessionUpdateHandlers.push(handler);
+      },
+    ),
+    handleElicitationComplete: setHandler(
+      "AcpConnectionSessionTransport.handleElicitationComplete",
+      (handler) => {
+        elicitationCompleteHandlers.push(handler);
+      },
+    ),
+    handleUnknownExtRequest: setHandler(
+      "AcpConnectionSessionTransport.handleUnknownExtRequest",
+      (handler) => {
+        unknownExtRequest = handler;
+      },
+    ),
+    handleUnknownExtNotification: setHandler(
+      "AcpConnectionSessionTransport.handleUnknownExtNotification",
+      (handler) => {
+        unknownExtNotification = handler;
+      },
+    ),
+    handleExtRequest: Effect.fn("AcpConnectionSessionTransport.handleExtRequest")(function* () {
+      yield* Effect.void;
+    }),
+    handleExtNotification: Effect.fn("AcpConnectionSessionTransport.handleExtNotification")(
+      function* () {
+        yield* Effect.void;
+      },
+    ),
+  });
+
+  return {
+    client,
+    termination: connection.termination,
+    release: unbindSession(),
+  };
+};

@@ -10,16 +10,20 @@ import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import * as AcpConnection from "@t3tools/provider-acp/server/AcpConnection";
+import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   AcpProviderCapabilitiesV2,
   makeAcpAdapterV2,
@@ -48,6 +52,7 @@ import {
   kiroApprovalOptions,
   kiroAutopilotValue,
   kiroPermissionDisposition,
+  buildKiroAcpSpawnInput,
   makeKiroAcpRuntime,
 } from "./acpSupport.ts";
 import {
@@ -219,6 +224,12 @@ export interface KiroAdapterV2Options {
     EffectAcpErrors.AcpError,
     ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
   >;
+  /** Stage-one internal switch: one kiro-cli process hosts several ACP sessions. */
+  readonly internalSharedConnection?: boolean;
+  /** Replaces the shared process launch for stage-one replay tests. */
+  readonly internalSharedSpawn?: (
+    input: AcpAdapterV2RuntimeInput,
+  ) => AcpSessionRuntime.AcpSpawnInput;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
   readonly testHooks?: Parameters<typeof makeAcpAdapterV2>[0]["testHooks"];
 }
@@ -564,8 +575,87 @@ function kiroPromptFailure(cause: unknown) {
   });
 }
 
-function makeKiroAcpAdapterFlavor(options: KiroAdapterV2Options): AcpAdapterV2Flavor {
+const makeKiroSharedConnectionAccess = Effect.fn("KiroAdapterV2.makeSharedConnectionAccess")(
+  function* (options: KiroAdapterV2Options) {
+    const sharedScope = yield* Scope.fork(yield* Scope.Scope);
+    const connectionRef = yield* Ref.make<Option.Option<AcpConnection.AcpConnection["Service"]>>(
+      Option.none(),
+    );
+    const buildPermit = yield* Semaphore.make(1);
+
+    const getConnection = (input: AcpAdapterV2RuntimeInput) =>
+      buildPermit.withPermit(
+        Effect.gen(function* () {
+          const existing = yield* Ref.get(connectionRef);
+          if (Option.isSome(existing)) return existing.value;
+          const environment = { ...options.environment, ...input.processEnvironment };
+          const context = yield* Layer.buildWithScope(
+            AcpConnection.layer({
+              spawn:
+                options.internalSharedSpawn?.(input) ??
+                buildKiroAcpSpawnInput(options.settings, input.cwd, environment),
+              clientInfo: input.clientInfo,
+              clientCapabilities: input.clientCapabilities,
+              protocolLogging: input.protocolLogging,
+              ...(input.requestLogger === undefined ? {} : { requestLogger: input.requestLogger }),
+              ...(input.onIncomingRequest === undefined
+                ? {}
+                : { onIncomingRequest: input.onIncomingRequest }),
+              ...(input.onOutgoingResponseFailure === undefined
+                ? {}
+                : { onOutgoingResponseFailure: input.onOutgoingResponseFailure }),
+              ...(input.onOutgoingResponse === undefined
+                ? {}
+                : { onOutgoingResponse: input.onOutgoingResponse }),
+              ...(input.onUndecodableNotification === undefined
+                ? {}
+                : { onUndecodableNotification: input.onUndecodableNotification }),
+            }),
+            sharedScope,
+          );
+          const connection = yield* Effect.service(AcpConnection.AcpConnection).pipe(
+            Effect.provide(context),
+          );
+          yield* Ref.set(connectionRef, Option.some(connection));
+          return connection;
+        }),
+      );
+
+    const makeRuntime = (input: AcpAdapterV2RuntimeInput) =>
+      getConnection(input).pipe(
+        Effect.flatMap((connection) => {
+          const {
+            runtimePolicy: _runtimePolicy,
+            processEnvironment: _processEnvironment,
+            ...runtimeInput
+          } = input;
+          return AcpSessionRuntime.make({
+            ...runtimeInput,
+            spawn: buildKiroAcpSpawnInput(options.settings, input.cwd, {
+              ...options.environment,
+              ...input.processEnvironment,
+            }),
+            transport: AcpConnection.makeSessionTransport(connection),
+          });
+        }),
+      );
+
+    return { makeRuntime };
+  },
+);
+
+function makeKiroAcpAdapterFlavor(
+  options: KiroAdapterV2Options,
+  sharedMakeRuntime?: (
+    input: AcpAdapterV2RuntimeInput,
+  ) => Effect.Effect<
+    AcpSessionRuntime.AcpSessionRuntime["Service"],
+    EffectAcpErrors.AcpError,
+    ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
+  >,
+): AcpAdapterV2Flavor {
   const makeRuntime =
+    sharedMakeRuntime ??
     options.makeRuntime ??
     ((input: AcpAdapterV2RuntimeInput) => {
       const { runtimePolicy: _runtimePolicy, processEnvironment, ...runtimeInput } = input;
@@ -635,9 +725,13 @@ function makeKiroAcpAdapterFlavor(options: KiroAdapterV2Options): AcpAdapterV2Fl
 export const makeKiroAdapterV2 = Effect.fn("makeKiroAdapterV2")(function* (
   options: KiroAdapterV2Options,
 ) {
+  const sharedConnection =
+    options.internalSharedConnection === true
+      ? yield* makeKiroSharedConnectionAccess(options)
+      : undefined;
   return yield* makeAcpAdapterV2({
     instanceId: options.instanceId,
-    flavor: makeKiroAcpAdapterFlavor(options),
+    flavor: makeKiroAcpAdapterFlavor(options, sharedConnection?.makeRuntime),
     selfInvocation: options.selfInvocation,
     ...(options.nativeLogging === undefined ? {} : { nativeLogging: options.nativeLogging }),
     ...(options.testHooks === undefined ? {} : { testHooks: options.testHooks }),
@@ -683,6 +777,7 @@ export const makeKiroAdapterV2Driver = (
         settings: { ...input.config, enabled: input.enabled },
         environment,
         selfInvocation,
+        internalSharedConnection: hostEnvironment.T3_KIRO_SHARED_CONNECTION === "1",
         defaultModel,
         autoCompactionThreshold: (cwd) =>
           readKiroAutoCompactionThreshold({ cwd, kiroHome }).pipe(

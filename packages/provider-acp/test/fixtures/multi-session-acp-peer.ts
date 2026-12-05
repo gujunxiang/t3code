@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Deferred from "effect/Deferred";
 import * as Layer from "effect/Layer";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -7,6 +8,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as AcpAgent from "../../../effect-acp/src/agent.ts";
 
 const sessions = new Map<string, { readonly cwd: string }>();
+const heldPrompts = new Map<string, Deferred.Deferred<void>>();
 let nextSession = 1;
 const exitOnPrompt = process.env.T3_ACP_EXIT_ON_PROMPT;
 const elicitOnPrompt = process.env.T3_ACP_ELICIT_ON_PROMPT === "1";
@@ -39,10 +41,42 @@ const program = Effect.gen(function* () {
     return Effect.succeed({});
   });
 
+  yield* agent.handleCancel((request) =>
+    Effect.gen(function* () {
+      const held = heldPrompts.get(request.sessionId);
+      if (held === undefined) return;
+      yield* agent.client.sessionUpdate({
+        sessionId: request.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: `cancelled:${request.sessionId}` },
+        },
+      });
+      yield* Deferred.succeed(held, undefined);
+    }),
+  );
+
   yield* agent.handlePrompt((request) =>
     Effect.gen(function* () {
       if (exitOnPrompt !== undefined) {
         process.exit(Number(exitOnPrompt));
+      }
+      const promptText = request.prompt.flatMap((block) =>
+        block.type === "text" ? [block.text] : [],
+      );
+      if (promptText.some((text) => text.includes("hold"))) {
+        const released = yield* Deferred.make<void>();
+        heldPrompts.set(request.sessionId, released);
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: `holding:${request.sessionId}` },
+          },
+        });
+        yield* Deferred.await(released);
+        heldPrompts.delete(request.sessionId);
+        return { stopReason: "cancelled" };
       }
       if (elicitOnPrompt) {
         yield* agent.raw.request("elicitation/create", {

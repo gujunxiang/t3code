@@ -1594,3 +1594,218 @@ describe("Kiro permission policy", () => {
     );
   });
 });
+
+interface KiroMultiSessionTranscript {
+  readonly scenario: string;
+  readonly mode: "multi-session";
+  readonly initialize: unknown;
+  readonly sessions: ReadonlyArray<{
+    readonly sessionId: string;
+    readonly entries: ReadonlyArray<Frame>;
+  }>;
+}
+
+describe("KiroAdapterV2 shared connection", () => {
+  const sharedPrompt = (sessionId: string): Frame =>
+    outbound("session/prompt", { sessionId, prompt: "<any>" });
+  const sharedUpdate = (sessionId: string, text: string): Frame => ({
+    type: "emit_inbound",
+    frame: {
+      kind: "notification",
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text },
+        },
+      },
+    },
+  });
+  const sharedPromptResult = (): Frame => answer("session/prompt", { stopReason: "end_turn" });
+
+  it.effect("hosts two provider sessions on one Kiro process behind the internal switch", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const replayDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-kiro-shared-",
+        });
+        const statusPath = path.join(replayDir, "status.json");
+        const transcriptPath = path.join(replayDir, "transcript.json");
+        const scriptPath = yield* path.fromFileUrl(
+          new URL("../../../scripts/acp-replay-agent.ts", import.meta.url),
+        );
+        const transcript: KiroMultiSessionTranscript = {
+          scenario: "kiro-shared-two-sessions",
+          mode: "multi-session",
+          initialize: KIRO_V3_INITIALIZE,
+          sessions: [
+            {
+              sessionId: "sess-kiro-alpha",
+              entries: [
+                sharedPrompt("sess-kiro-alpha"),
+                sharedUpdate("sess-kiro-alpha", "alpha reply"),
+                sharedPromptResult(),
+              ],
+            },
+            {
+              sessionId: "sess-kiro-beta",
+              entries: [
+                sharedPrompt("sess-kiro-beta"),
+                sharedUpdate("sess-kiro-beta", "beta reply"),
+                sharedPromptResult(),
+              ],
+            },
+          ],
+        };
+        yield* fileSystem
+          .writeFileString(transcriptPath, JSON.stringify(transcript))
+          .pipe(Effect.orDie);
+
+        const instanceId = ProviderInstanceId.make("kiro-shared");
+        let spawnCount = 0;
+        const adapter = yield* makeKiroAdapterV2({
+          instanceId,
+          settings: ENABLED_KIRO_SETTINGS,
+          environment: {},
+          selfInvocation: yield* resolveSelfInvocation(),
+          internalSharedConnection: true,
+          internalSharedSpawn: () => {
+            spawnCount += 1;
+            return {
+              command: process.execPath,
+              args: ["--experimental-strip-types", scriptPath],
+              cwd: replayDir,
+              env: {
+                ...process.env,
+                T3_ACP_REPLAY_TRANSCRIPT_PATH: transcriptPath,
+                T3_ACP_REPLAY_STATUS_PATH: statusPath,
+                T3_ACP_REPLAY_WORKSPACE: replayDir,
+              },
+            };
+          },
+        });
+        const capabilities = yield* adapter.getCapabilities();
+        assert.isFalse(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
+
+        const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          cwd: replayDir,
+        });
+        const modelSelection = { instanceId, model: "default" };
+        const threadA = ThreadId.make("thread-kiro-shared-alpha");
+        const threadB = ThreadId.make("thread-kiro-shared-beta");
+        const sessionA = yield* adapter.openSession({
+          threadId: threadA,
+          providerSessionId: ProviderSessionId.make("provider-session-alpha"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const sessionB = yield* adapter.openSession({
+          threadId: threadB,
+          providerSessionId: ProviderSessionId.make("provider-session-beta"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThreadA = yield* sessionA.ensureThread({
+          threadId: threadA,
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThreadB = yield* sessionB.ensureThread({
+          threadId: threadB,
+          modelSelection,
+          runtimePolicy,
+        });
+        assert.notEqual(providerThreadA.providerSessionId, providerThreadB.providerSessionId);
+        assert.notEqual(
+          providerThreadA.nativeThreadRef?.nativeId,
+          providerThreadB.nativeThreadRef?.nativeId,
+        );
+        assert.equal(spawnCount, 1);
+
+        const now = yield* DateTime.now;
+        const turnFor = (
+          threadId: ThreadId,
+          providerThread: typeof providerThreadA,
+          suffix: string,
+          text: string,
+        ): ProviderAdapterV2TurnInput => ({
+          appThread: {
+            createdBy: "user",
+            creationSource: "web",
+            id: threadId,
+            projectId: ProjectId.make(`project:${threadId}`),
+            title: "Kiro shared adapter test",
+            providerInstanceId: instanceId,
+            modelSelection,
+            runtimeMode: runtimePolicy.runtimeMode,
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            activeProviderThreadId: providerThread.id,
+            lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+            archivedAt: null,
+            settledOverride: null,
+            settledAt: null,
+            lastVisitedAt: null,
+            deletedAt: null,
+          },
+          threadId,
+          runId: RunId.make(`run:${suffix}`),
+          runOrdinal: 1,
+          providerTurnOrdinal: 1,
+          attemptId: RunAttemptId.make(`attempt:${suffix}`),
+          rootNodeId: NodeId.make(`node:${suffix}`),
+          providerThread,
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make(`message:${suffix}`),
+            text,
+            attachments: [],
+          },
+          modelSelection,
+          runtimePolicy,
+        });
+
+        const eventsA = yield* collectTurn(sessionA.events).pipe(Effect.forkChild);
+        const eventsB = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
+        yield* Effect.all(
+          [
+            sessionA.startTurn(turnFor(threadA, providerThreadA, "shared-alpha", "alpha")),
+            sessionB.startTurn(turnFor(threadB, providerThreadB, "shared-beta", "beta")),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const collectedA = yield* Fiber.join(eventsA);
+        const collectedB = yield* Fiber.join(eventsB);
+        assert.equal(terminalStatus(collectedA), "completed");
+        assert.equal(terminalStatus(collectedB), "completed");
+        const textA = JSON.stringify(collectedA);
+        const textB = JSON.stringify(collectedB);
+        assert.include(textA, "alpha reply");
+        assert.notInclude(textA, "beta reply");
+        assert.include(textB, "beta reply");
+        assert.notInclude(textB, "alpha reply");
+
+        const status = JSON.parse(
+          yield* fileSystem.readFileString(statusPath).pipe(Effect.orDie),
+        ) as { cursor: number; total: number; failure?: unknown };
+        const total = transcript.sessions.reduce(
+          (count, session) => count + session.entries.length,
+          0,
+        );
+        assert.equal(status.failure, undefined);
+        assert.equal(status.total, total);
+        assert.equal(status.cursor, total);
+      }).pipe(Effect.provide(testLayer)),
+    ),
+  );
+});

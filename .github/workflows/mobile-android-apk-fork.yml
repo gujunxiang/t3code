@@ -129,3 +129,44 @@ jobs:
           path: artifacts/*.apk
           retention-days: 14
           if-no-files-found: error
+
+  publish:
+    name: Publish APK
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: t3code-android-${{ inputs.variant }}-${{ inputs.arch }}
+          path: artifacts
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: android-${{ inputs.variant }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          set -euo pipefail
+          apk="$(find artifacts -name '*.apk' -type f | head -1)"
+          test -n "$apk"
+          notes="Automated build for ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$apk" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
+          else
+            gh release create "$TAG" "$apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "Android ${VARIANT} APK" \
+              --notes "$notes"
+          fi
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$apk")"
+          {
+            echo "### Direct APK"
+            echo "$url"
+          } >> "$GITHUB_STEP_SUMMARY"

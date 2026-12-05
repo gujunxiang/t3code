@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  EnvironmentId,
   MessageId,
   type ModelSelection,
   NodeId,
@@ -37,6 +38,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   ProviderAdapterTurnStartError,
@@ -76,6 +78,8 @@ const testLayer = Layer.mergeAll(
 );
 
 const SESSION_ID = "sess_abb5e0cf-d4a2-4360-9f03-2f8f0889a707";
+const KIRO_HTTP_MCP_ENDPOINT = "http://127.0.0.1:3773/mcp";
+const KIRO_HTTP_MCP_AUTHORIZATION = "Bearer kiro-test-token";
 const ENABLED_KIRO_SETTINGS = Schema.decodeSync(KiroSettings)({ enabled: true });
 
 type Frame = Record<string, unknown>;
@@ -278,10 +282,14 @@ const turnPrompt = outbound("session/prompt", {
 const openSessionFrames = (input: {
   readonly initialize: unknown;
   readonly configOptions: ReadonlyArray<unknown>;
+  readonly mcpServers?: unknown;
 }): ReadonlyArray<Frame> => [
   outbound("initialize"),
   answer("initialize", input.initialize),
-  outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+  outbound("session/new", {
+    cwd: "<workspace>",
+    mcpServers: input.mcpServers ?? "<any>",
+  }),
   ...kiroSessionNoise,
   answer("session/new", sessionSetup(input.configOptions)),
   // Supervised threads run Kiro with Autopilot off, its native ask-first posture.
@@ -307,6 +315,8 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   /** Holds the script's inbound frames at labels the test releases. */
   readonly replayGate?: ProviderReplayGate;
   readonly testHooks?: Parameters<typeof makeKiroAdapterV2>[0]["testHooks"];
+  /** Seeds T3's MCP provider session before the adapter opens the Kiro session. */
+  readonly mcpSessionConfig?: Pick<McpProviderSessionConfig, "endpoint" | "authorizationHeader">;
   /** The threshold read from the user's Kiro `cli.json`. */
   readonly autoCompactionThreshold?: number;
   /** Wraps the runtime's `session/cancel` send. */
@@ -336,6 +346,7 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const replayDir = yield* fileSystem.makeTempDirectoryScoped({
     prefix: `t3-kiro-${input.scenario}-`,
   });
@@ -393,6 +404,17 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
     cwd: replayDir,
   });
   yield* Effect.gen(function* () {
+    if (input.mcpSessionConfig !== undefined) {
+      yield* mcpSessions.set({
+        environmentId: EnvironmentId.make(`env-kiro-${input.scenario}`),
+        threadId,
+        providerSessionId: ProviderSessionId.make(`provider-session-kiro-mcp-${input.scenario}`),
+        providerInstanceId: instanceId,
+        endpoint: input.mcpSessionConfig.endpoint,
+        authorizationHeader: input.mcpSessionConfig.authorizationHeader,
+        browserToolsAvailable: true,
+      });
+    }
     const session = yield* adapter.openSession({
       threadId,
       providerSessionId: ProviderSessionId.make(`provider-session-kiro-${input.scenario}`),
@@ -1375,10 +1397,22 @@ describe("KiroAdapterV2 MCP tools", () => {
       const page = { attachmentId: "kiro-mcp-html-render-page", title: "Probe", height: 120 };
       yield* runKiroScript({
         scenario: "mcp-html-render",
+        mcpSessionConfig: {
+          endpoint: KIRO_HTTP_MCP_ENDPOINT,
+          authorizationHeader: KIRO_HTTP_MCP_AUTHORIZATION,
+        },
         frames: [
           ...openSessionFrames({
             initialize: KIRO_V3_INITIALIZE,
             configOptions: [modeOption, autopilotOption("on")],
+            mcpServers: [
+              {
+                type: "http",
+                name: "t3-code",
+                url: KIRO_HTTP_MCP_ENDPOINT,
+                headers: [{ name: "Authorization", value: KIRO_HTTP_MCP_AUTHORIZATION }],
+              },
+            ],
           }),
           turnPrompt,
           update({

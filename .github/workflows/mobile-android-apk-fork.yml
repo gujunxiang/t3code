@@ -73,6 +73,18 @@ jobs:
             args:
               - --filter=@t3tools/mobile...
 
+      - name: Load T3 Connect public config
+        run: |
+          set -euo pipefail
+          for key in T3CODE_CLERK_PUBLISHABLE_KEY T3CODE_CLERK_JWT_TEMPLATE T3CODE_RELAY_URL; do
+            value="$(sed -n "s|^${key}=||p" .env.example | head -1)"
+            if [ -z "$value" ]; then
+              echo "::error::$key is missing from .env.example"
+              exit 1
+            fi
+            echo "${key}=${value}" >> "$GITHUB_ENV"
+          done
+
       - name: Prebuild Android project
         working-directory: apps/mobile
         run: npx expo prebuild --clean --platform android --no-install

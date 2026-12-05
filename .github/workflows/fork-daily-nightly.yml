@@ -1,6 +1,7 @@
-# Fork 每日凌晨：同步上游 main → 构建四个平台 → 发 nightly Tag/Release
+# Fork 每日凌晨：构建当前 fork ref（默认 main）→ 打包四个平台 → 发 nightly Tag/Release
 #
-# - 同步：把上游 pingdotgg/t3code 的 main 合并进本 fork 的 main 并 push（保留 fork 自有提交）。
+# - 构建：默认直接构建 workflow_dispatch 指定的 ref（默认 main）；只有显式勾选
+#   sync_upstream 时才先把上游 pingdotgg/t3code 的 main 合并进本 fork 的 main 并 push。
 # - 版本：apps/desktop/package.json 的版本 patch +1，再加 -nightly.<UTC 日期>.<run_number>，
 #   与上游 nightly 规则一致（见 scripts/resolve-nightly-release.ts）。
 # - 产物：复用 .github/workflows/release-desktop.yml 打包 macOS arm64 / Linux x64 / Linux arm64 / Windows x64。
@@ -15,6 +16,17 @@ on:
     # UTC 19:00 = 北京时间 03:00（凌晨），每天一次
     - cron: "0 19 * * *"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, or commit to build
+        required: false
+        default: main
+        type: string
+      sync_upstream:
+        description: Merge upstream/main into the fork before building (requires ref=main)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -26,7 +38,7 @@ concurrency:
 
 jobs:
   sync:
-    name: Sync upstream
+    name: Prepare build ref
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -36,10 +48,10 @@ jobs:
       changed: ${{ steps.merge.outputs.changed }}
       conflict: ${{ steps.merge.outputs.conflict }}
     steps:
-      - name: Checkout fork main
+      - name: Checkout build ref
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: main
+          ref: ${{ inputs.ref || 'main' }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -50,12 +62,27 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Merge upstream/main
+      - name: Prepare build ref
         id: merge
         shell: bash
+        env:
+          REQUESTED_REF: ${{ inputs.ref || 'main' }}
+          SYNC_UPSTREAM: ${{ inputs.sync_upstream || 'false' }}
         run: |
           set -euo pipefail
           echo "conflict=false" >> "$GITHUB_OUTPUT"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+
+          if [ "${SYNC_UPSTREAM}" != "true" ]; then
+            echo "Building ${REQUESTED_REF} without syncing upstream."
+            echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${REQUESTED_REF}" != "main" ]; then
+            echo "::error::sync_upstream=true only supports ref=main."
+            exit 1
+          fi
 
           git remote add upstream https://github.com/pingdotgg/t3code.git
           git fetch --no-tags upstream main:refs/remotes/upstream/main
@@ -65,7 +92,6 @@ jobs:
 
           if [ "${behind}" -eq 0 ]; then
             echo "No new upstream commits; building today's nightly from current main."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -108,7 +134,7 @@ jobs:
       clerk_cli_oauth_client_id: ${{ steps.config.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ steps.config.outputs.relay_url }}
     steps:
-      - name: Checkout merged ref
+      - name: Checkout build ref
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.sync.outputs.ref }}

@@ -59,6 +59,7 @@ import {
   kiroCompactionSessionMeta,
   readKiroAutoCompactionThreshold,
 } from "./compactionSettings.ts";
+import { makeKiroSharedProviderSessionAdapter } from "./sharedProviderSession.ts";
 
 export const KIRO_PROVIDER = ProviderDriverKind.make("kiro");
 /** T3's slug for "Kiro default", and Kiro's documented default model id. */
@@ -226,6 +227,8 @@ export interface KiroAdapterV2Options {
   >;
   /** Stage-one internal switch: one kiro-cli process hosts several ACP sessions. */
   readonly internalSharedConnection?: boolean;
+  /** Internal switch: one outer provider session hosts several provider threads. */
+  readonly internalSharedProviderSession?: boolean;
   /** Replaces the shared process launch for stage-one replay tests. */
   readonly internalSharedSpawn?: (
     input: AcpAdapterV2RuntimeInput,
@@ -641,7 +644,7 @@ const makeKiroSharedConnectionAccess = Effect.fn("KiroAdapterV2.makeSharedConnec
         }),
       );
 
-    return { makeRuntime };
+    return { makeRuntime, connection: Ref.get(connectionRef) };
   },
 );
 
@@ -730,12 +733,19 @@ export const makeKiroAdapterV2 = Effect.fn("makeKiroAdapterV2")(function* (
     options.internalSharedConnection === true
       ? yield* makeKiroSharedConnectionAccess(options)
       : undefined;
-  return yield* makeAcpAdapterV2({
+  const adapter = yield* makeAcpAdapterV2({
     instanceId: options.instanceId,
     flavor: makeKiroAcpAdapterFlavor(options, sharedConnection?.makeRuntime),
     selfInvocation: options.selfInvocation,
     ...(options.nativeLogging === undefined ? {} : { nativeLogging: options.nativeLogging }),
     ...(options.testHooks === undefined ? {} : { testHooks: options.testHooks }),
+  });
+  if (sharedConnection === undefined || options.internalSharedProviderSession !== true) {
+    return adapter;
+  }
+  return yield* makeKiroSharedProviderSessionAdapter({
+    base: adapter,
+    connection: sharedConnection.connection,
   });
 });
 
@@ -779,6 +789,7 @@ export const makeKiroAdapterV2Driver = (
         environment,
         selfInvocation,
         internalSharedConnection: hostEnvironment.T3_KIRO_SHARED_CONNECTION === "1",
+        internalSharedProviderSession: hostEnvironment.T3_KIRO_SHARED_PROVIDER_SESSION === "1",
         defaultModel,
         autoCompactionThreshold: (cwd) =>
           readKiroAutoCompactionThreshold({ cwd, kiroHome }).pipe(

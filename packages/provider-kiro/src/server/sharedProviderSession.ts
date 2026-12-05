@@ -1,0 +1,724 @@
+import {
+  type ModelSelection,
+  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2ProviderSession,
+  type OrchestrationV2ProviderThread,
+  type OrchestrationV2RuntimeRequest,
+  type ProviderDriverKind,
+  ProviderSessionId,
+  type ProviderThreadId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import * as AcpConnection from "@t3tools/provider-acp/server/AcpConnection";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type * as EffectAcpSchema from "effect-acp/compat";
+import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+
+interface SharedLane {
+  readonly appThreadId: ThreadId;
+  readonly providerSessionId: ProviderSessionId;
+  readonly runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly modelSelection: ModelSelection;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+}
+
+interface LaneSeed {
+  readonly appThreadId: ThreadId;
+  readonly modelSelection: ModelSelection;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly initialNativeThreadId?: string;
+  readonly initialProviderItemIdentityVersion?: 2;
+}
+
+interface LaneLookup {
+  readonly lane: SharedLane;
+  readonly created: boolean;
+}
+
+function sharedCapabilities(
+  capabilities: OrchestrationV2ProviderCapabilities,
+): OrchestrationV2ProviderCapabilities {
+  return {
+    ...capabilities,
+    sessions: {
+      ...capabilities.sessions,
+      supportsMultipleProviderThreadsPerSession: true,
+    },
+  };
+}
+
+function laneProviderSessionId(
+  providerSessionId: ProviderSessionId,
+  appThreadId: ThreadId,
+): ProviderSessionId {
+  return ProviderSessionId.make(`${providerSessionId}:thread:${encodeURIComponent(appThreadId)}`);
+}
+
+function rewriteProviderThread(
+  providerThread: OrchestrationV2ProviderThread,
+  providerSessionId: ProviderSessionId,
+): OrchestrationV2ProviderThread {
+  return { ...providerThread, providerSessionId };
+}
+
+function rewriteRuntimeRequest(
+  runtimeRequest: OrchestrationV2RuntimeRequest,
+  providerSessionId: ProviderSessionId,
+): OrchestrationV2RuntimeRequest {
+  if (runtimeRequest.responseCapability.type !== "live") return runtimeRequest;
+  return {
+    ...runtimeRequest,
+    responseCapability: {
+      ...runtimeRequest.responseCapability,
+      providerSessionId,
+    },
+  };
+}
+
+function rewriteError(
+  error: ProviderAdapter.ProviderAdapterV2Error,
+  providerSessionId: ProviderSessionId,
+): ProviderAdapter.ProviderAdapterV2Error {
+  switch (error._tag) {
+    case "ProviderAdapterEventStreamError":
+      return new ProviderAdapter.ProviderAdapterEventStreamError({
+        ...error,
+        providerSessionId,
+      });
+    case "ProviderAdapterOpenSessionError":
+      return new ProviderAdapter.ProviderAdapterOpenSessionError({
+        ...error,
+        providerSessionId,
+      });
+    case "ProviderAdapterResumeThreadError":
+      return new ProviderAdapter.ProviderAdapterResumeThreadError({
+        ...error,
+        providerSessionId,
+      });
+    default:
+      return error;
+  }
+}
+
+function forkFromTurnMeta(input: {
+  readonly driver: ProviderDriverKind;
+  readonly forkInput: ProviderAdapter.ProviderAdapterV2ForkThreadInput;
+}): NonNullable<EffectAcpSchema.ForkSessionRequest["_meta"]> | undefined | null {
+  const { forkInput } = input;
+  if (forkInput.providerTurnId === undefined) return undefined;
+  const turns = (forkInput.sourceProviderTurns ?? []).filter(
+    (turn) => turn.providerThreadId === forkInput.sourceProviderThread.id,
+  );
+  const target = turns.find((turn) => turn.id === forkInput.providerTurnId);
+  if (target === undefined) return null;
+  if (turns.every((turn) => turn.ordinal <= target.ordinal)) return undefined;
+  const ref = target.nativeTurnRef;
+  if (
+    ref === null ||
+    ref.driver !== input.driver ||
+    ref.strength !== "strong" ||
+    ref.nativeId === null
+  ) {
+    return null;
+  }
+  return { kiro: { messageId: ref.nativeId } };
+}
+
+export const makeKiroSharedProviderSessionAdapter = Effect.fn(
+  "KiroSharedProviderSession.makeAdapter",
+)(function* (input: {
+  readonly base: ProviderAdapter.ProviderAdapterV2["Service"];
+  readonly connection: Effect.Effect<Option.Option<AcpConnection.AcpConnection["Service"]>>;
+}) {
+  const { base, connection } = input;
+  const driver = base.driver;
+  const providerInstanceId = base.instanceId;
+  const baseCapabilities = yield* base.getCapabilities().pipe(Effect.orDie);
+  const capabilities = sharedCapabilities(baseCapabilities);
+
+  return {
+    ...base,
+    getCapabilities: () => base.getCapabilities().pipe(Effect.map(sharedCapabilities)),
+    openSession: Effect.fn("KiroSharedProviderSession.openSession")(function* (
+      sessionInput: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+    ) {
+      const sessionScope = yield* Effect.scope;
+      const providerSessionId = sessionInput.providerSessionId;
+      const events = yield* Queue.unbounded<
+        ProviderAdapter.ProviderAdapterV2Event,
+        ProviderAdapter.ProviderAdapterV2Error
+      >();
+      const lanes = yield* Ref.make<ReadonlyMap<ThreadId, SharedLane>>(new Map());
+      const lanesByProviderThread = yield* Ref.make<ReadonlyMap<ProviderThreadId, SharedLane>>(
+        new Map(),
+      );
+      const runtimeRequestLanes = yield* Ref.make<ReadonlyMap<string, SharedLane>>(new Map());
+      const laneCreation = yield* Semaphore.make(1);
+      const createdAt = yield* DateTime.now;
+      let providerSession: OrchestrationV2ProviderSession = {
+        id: providerSessionId,
+        driver,
+        providerInstanceId,
+        status: "ready",
+        cwd: sessionInput.runtimePolicy.cwd ?? process.cwd(),
+        model: sessionInput.modelSelection.model,
+        capabilities,
+        createdAt,
+        updatedAt: createdAt,
+        lastError: null,
+      };
+
+      const registerProviderThread = (lane: SharedLane, threadId: ProviderThreadId) =>
+        Ref.update(lanesByProviderThread, (current) => new Map(current).set(threadId, lane));
+
+      const rememberRuntimeRequests = (
+        lane: SharedLane,
+        requests: ReadonlyArray<OrchestrationV2RuntimeRequest>,
+      ) =>
+        Ref.update(runtimeRequestLanes, (current) => {
+          const updated = new Map(current);
+          for (const request of requests) {
+            if (request.status === "pending") {
+              updated.set(String(request.id), lane);
+            } else {
+              updated.delete(String(request.id));
+            }
+          }
+          return updated;
+        });
+
+      const translateEvent = (
+        lane: SharedLane,
+        event: ProviderAdapter.ProviderAdapterV2Event,
+      ): Effect.Effect<Option.Option<ProviderAdapter.ProviderAdapterV2Event>> => {
+        switch (event.type) {
+          case "provider_session.updated":
+            return Effect.succeedNone;
+          case "provider_thread.updated": {
+            const providerThread = rewriteProviderThread(event.providerThread, providerSessionId);
+            return registerProviderThread(lane, providerThread.id).pipe(
+              Effect.as(Option.some({ ...event, providerThread })),
+            );
+          }
+          case "runtime_request.updated":
+            return rememberRuntimeRequests(lane, [event.runtimeRequest]).pipe(
+              Effect.as(
+                Option.some({
+                  ...event,
+                  runtimeRequest: rewriteRuntimeRequest(event.runtimeRequest, providerSessionId),
+                }),
+              ),
+            );
+          default:
+            return Effect.succeedSome(event);
+        }
+      };
+
+      const startLanePump = (lane: SharedLane, scope: Scope.Scope) =>
+        lane.runtime.events.pipe(
+          Stream.runForEach((event) =>
+            translateEvent(lane, event).pipe(
+              Effect.flatMap(
+                Option.match({
+                  onNone: () => Effect.void,
+                  onSome: (translated) => Queue.offer(events, translated).pipe(Effect.asVoid),
+                }),
+              ),
+            ),
+          ),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : Queue.fail(
+                  events,
+                  Option.match(Cause.findErrorOption(cause), {
+                    onNone: () =>
+                      new ProviderAdapter.ProviderAdapterEventStreamError({
+                        driver,
+                        providerSessionId,
+                        cause: Cause.squash(cause),
+                      }),
+                    onSome: (error) => rewriteError(error, providerSessionId),
+                  }),
+                ).pipe(Effect.asVoid),
+          ),
+          Effect.forkIn(scope),
+          Effect.asVoid,
+        );
+
+      const createLane = Effect.fn("KiroSharedProviderSession.createLane")(function* (
+        seed: LaneSeed,
+      ) {
+        const laneScope = yield* Scope.make();
+        yield* Scope.addFinalizer(
+          sessionScope,
+          Scope.close(laneScope, Exit.void).pipe(Effect.ignore),
+        );
+        const laneProviderId = laneProviderSessionId(providerSessionId, seed.appThreadId);
+        const runtime = yield* base
+          .openSession({
+            threadId: seed.appThreadId,
+            providerSessionId: laneProviderId,
+            modelSelection: seed.modelSelection,
+            runtimePolicy: seed.runtimePolicy,
+            ...(seed.initialNativeThreadId === undefined
+              ? {}
+              : { initialNativeThreadId: seed.initialNativeThreadId }),
+            ...(seed.initialProviderItemIdentityVersion === undefined
+              ? {}
+              : {
+                  initialProviderItemIdentityVersion: seed.initialProviderItemIdentityVersion,
+                }),
+          })
+          .pipe(
+            Effect.provideService(Scope.Scope, laneScope),
+            Effect.mapError((error) => rewriteError(error, providerSessionId)),
+            Effect.onError(() => Scope.close(laneScope, Exit.void).pipe(Effect.ignore)),
+          );
+        const lane: SharedLane = {
+          appThreadId: seed.appThreadId,
+          providerSessionId: laneProviderId,
+          runtime,
+          modelSelection: seed.modelSelection,
+          runtimePolicy: seed.runtimePolicy,
+        };
+        yield* Ref.update(lanes, (current) => new Map(current).set(seed.appThreadId, lane));
+        yield* startLanePump(lane, laneScope);
+        return lane;
+      });
+
+      const ensureLane = (
+        seed: LaneSeed,
+      ): Effect.Effect<LaneLookup, ProviderAdapter.ProviderAdapterV2Error> =>
+        laneCreation.withPermit(
+          Effect.gen(function* () {
+            const existing = (yield* Ref.get(lanes)).get(seed.appThreadId);
+            if (existing !== undefined) return { lane: existing, created: false };
+            return { lane: yield* createLane(seed), created: true };
+          }),
+        );
+
+      const findLaneByAppThread = (threadId: ThreadId) =>
+        Ref.get(lanes).pipe(Effect.map((current) => current.get(threadId)));
+
+      const findLaneByProviderThread = Effect.fn(
+        "KiroSharedProviderSession.findLaneByProviderThread",
+      )(function* (providerThread: OrchestrationV2ProviderThread) {
+        const byProviderThread = (yield* Ref.get(lanesByProviderThread)).get(providerThread.id);
+        if (byProviderThread !== undefined) return byProviderThread;
+        if (providerThread.appThreadId === null) return undefined;
+        return yield* findLaneByAppThread(providerThread.appThreadId);
+      });
+
+      const laneSeedForProviderThread = (input: {
+        readonly providerThread: OrchestrationV2ProviderThread;
+        readonly modelSelection?: ModelSelection;
+        readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+        readonly initialNativeThreadId?: string;
+      }): LaneSeed | undefined => {
+        const appThreadId = input.providerThread.appThreadId;
+        if (appThreadId === null) return undefined;
+        return {
+          appThreadId,
+          modelSelection: input.modelSelection ?? sessionInput.modelSelection,
+          runtimePolicy: input.runtimePolicy ?? sessionInput.runtimePolicy,
+          ...(input.initialNativeThreadId === undefined
+            ? {}
+            : { initialNativeThreadId: input.initialNativeThreadId }),
+        };
+      };
+
+      const laneForProviderThread = Effect.fn("KiroSharedProviderSession.laneForProviderThread")(
+        function* (input: {
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly modelSelection?: ModelSelection;
+          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+          readonly initialNativeThreadId?: string;
+        }) {
+          const existing = yield* findLaneByProviderThread(input.providerThread);
+          if (existing !== undefined) return { lane: existing, created: false };
+          const seed = laneSeedForProviderThread(input);
+          if (seed === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `Provider thread ${input.providerThread.id} has no app thread`,
+            });
+          }
+          return yield* ensureLane(seed);
+        },
+      );
+
+      const providerThreadForLane = (
+        providerThread: OrchestrationV2ProviderThread,
+        lane: SharedLane,
+      ) => ({
+        ...providerThread,
+        providerSessionId: lane.providerSessionId,
+      });
+
+      const sharedThread = (
+        providerThread: OrchestrationV2ProviderThread,
+        preserveId?: ProviderThreadId,
+      ) => ({
+        ...rewriteProviderThread(providerThread, providerSessionId),
+        ...(preserveId === undefined ? {} : { id: preserveId }),
+      });
+
+      const sessionRuntime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        instanceId: providerInstanceId,
+        driver,
+        providerSessionId,
+        get providerSession() {
+          return providerSession;
+        },
+        canResumeAfterRestart: baseCapabilities.threads.canReadThreadSnapshot,
+        events: Stream.fromQueue(events),
+        hasPendingBackgroundWork: Effect.gen(function* () {
+          const current = yield* Ref.get(lanes);
+          for (const lane of current.values()) {
+            if (lane.runtime.hasPendingBackgroundWork === undefined) continue;
+            const pending = yield* lane.runtime.hasPendingBackgroundWork.pipe(
+              Effect.catchCause(() => Effect.succeed(false)),
+            );
+            if (pending) return true;
+          }
+          return false;
+        }),
+        hasPendingBackgroundWorkForThread: (providerThread) =>
+          findLaneByProviderThread(providerThread).pipe(
+            Effect.flatMap((lane) =>
+              lane?.runtime.hasPendingBackgroundWorkForThread === undefined
+                ? Effect.succeed(false)
+                : lane.runtime
+                    .hasPendingBackgroundWorkForThread(providerThread)
+                    .pipe(Effect.catchCause(() => Effect.succeed(false))),
+            ),
+          ),
+        ensureThread: Effect.fn("KiroSharedProviderSession.ensureThread")(function* (
+          threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
+        ) {
+          const initialNativeThreadId =
+            threadInput.forceNewNativeThread === true
+              ? undefined
+              : (threadInput.existingProviderThread?.nativeThreadRef?.nativeId ??
+                (threadInput.threadId === sessionInput.threadId
+                  ? sessionInput.initialNativeThreadId
+                  : undefined));
+          const lookup = yield* ensureLane({
+            appThreadId: threadInput.threadId,
+            modelSelection: threadInput.modelSelection,
+            runtimePolicy: threadInput.runtimePolicy,
+            ...(initialNativeThreadId === undefined ? {} : { initialNativeThreadId }),
+            ...(threadInput.threadId === sessionInput.threadId &&
+            sessionInput.initialProviderItemIdentityVersion !== undefined
+              ? {
+                  initialProviderItemIdentityVersion:
+                    sessionInput.initialProviderItemIdentityVersion,
+                }
+              : {}),
+          });
+          const forceNewNativeThread = threadInput.forceNewNativeThread === true && !lookup.created;
+          const providerThread = yield* lookup.lane.runtime
+            .ensureThread({
+              ...threadInput,
+              ...(threadInput.existingProviderThread === undefined
+                ? {}
+                : {
+                    existingProviderThread: providerThreadForLane(
+                      threadInput.existingProviderThread,
+                      lookup.lane,
+                    ),
+                  }),
+              ...(threadInput.providerSessionId === undefined
+                ? {}
+                : { providerSessionId: lookup.lane.providerSessionId }),
+              forceNewNativeThread,
+            })
+            .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+          const rewritten = sharedThread(providerThread, threadInput.existingProviderThread?.id);
+          yield* registerProviderThread(lookup.lane, rewritten.id);
+          return rewritten;
+        }),
+        resumeThread: Effect.fn("KiroSharedProviderSession.resumeThread")(function* (threadInput: {
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly threadId?: ThreadId;
+          readonly modelSelection?: ModelSelection;
+          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+          readonly importedNativeSession?: boolean;
+        }) {
+          const appThreadId =
+            threadInput.threadId ?? threadInput.providerThread.appThreadId ?? undefined;
+          if (appThreadId === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `Provider thread ${threadInput.providerThread.id} has no app thread`,
+            });
+          }
+          const lookup = yield* ensureLane({
+            appThreadId,
+            modelSelection: threadInput.modelSelection ?? sessionInput.modelSelection,
+            runtimePolicy: threadInput.runtimePolicy ?? sessionInput.runtimePolicy,
+            ...(threadInput.providerThread.nativeThreadRef?.nativeId === null ||
+            threadInput.providerThread.nativeThreadRef?.nativeId === undefined
+              ? {}
+              : {
+                  initialNativeThreadId: threadInput.providerThread.nativeThreadRef.nativeId,
+                }),
+          });
+          const providerThread = yield* lookup.lane.runtime
+            .resumeThread({
+              ...threadInput,
+              providerThread: providerThreadForLane(threadInput.providerThread, lookup.lane),
+            })
+            .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+          const rewritten = sharedThread(providerThread);
+          yield* registerProviderThread(lookup.lane, rewritten.id);
+          return rewritten;
+        }),
+        startTurn: Effect.fn("KiroSharedProviderSession.startTurn")(function* (
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        ) {
+          const lookup = yield* laneForProviderThread({
+            providerThread: turnInput.providerThread,
+            modelSelection: turnInput.modelSelection,
+            runtimePolicy: turnInput.runtimePolicy,
+            ...(turnInput.providerThread.nativeThreadRef?.nativeId === null ||
+            turnInput.providerThread.nativeThreadRef?.nativeId === undefined
+              ? {}
+              : {
+                  initialNativeThreadId: turnInput.providerThread.nativeThreadRef.nativeId,
+                }),
+          });
+          yield* lookup.lane.runtime
+            .startTurn({
+              ...turnInput,
+              providerThread: providerThreadForLane(turnInput.providerThread, lookup.lane),
+            })
+            .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+        }),
+        compactThread: Effect.fn("KiroSharedProviderSession.compactThread")(function* (
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        ) {
+          const lookup = yield* laneForProviderThread({
+            providerThread: turnInput.providerThread,
+            modelSelection: turnInput.modelSelection,
+            runtimePolicy: turnInput.runtimePolicy,
+          });
+          const compactThread = lookup.lane.runtime.compactThread;
+          if (compactThread === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: "The Kiro lane does not support compaction.",
+            });
+          }
+          yield* compactThread({
+            ...turnInput,
+            providerThread: providerThreadForLane(turnInput.providerThread, lookup.lane),
+          }).pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+        }),
+        steerTurn: Effect.fn("KiroSharedProviderSession.steerTurn")(function* (steerInput) {
+          const lane = yield* findLaneByProviderThread(steerInput.providerThread);
+          if (lane === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `No Kiro lane owns provider thread ${steerInput.providerThread.id}`,
+            });
+          }
+          yield* lane.runtime.steerTurn({
+            ...steerInput,
+            providerThread: providerThreadForLane(steerInput.providerThread, lane),
+          });
+        }),
+        interruptTurn: Effect.fn("KiroSharedProviderSession.interruptTurn")(
+          function* (interruptInput) {
+            const lane = yield* findLaneByProviderThread(interruptInput.providerThread);
+            if (lane === undefined) {
+              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                driver,
+                detail: `No Kiro lane owns provider thread ${interruptInput.providerThread.id}`,
+              });
+            }
+            yield* lane.runtime.interruptTurn({
+              ...interruptInput,
+              providerThread: providerThreadForLane(interruptInput.providerThread, lane),
+            });
+          },
+        ),
+        respondToRuntimeRequest: (requestInput) =>
+          Ref.get(runtimeRequestLanes).pipe(
+            Effect.flatMap((current) => {
+              const lane = current.get(String(requestInput.requestId));
+              return lane === undefined
+                ? Effect.fail(
+                    new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
+                      driver,
+                      requestId: requestInput.requestId,
+                      cause: "No Kiro lane owns this runtime request.",
+                    }),
+                  )
+                : lane.runtime
+                    .respondToRuntimeRequest(requestInput)
+                    .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+            }),
+          ),
+        readThreadSnapshot: Effect.fn("KiroSharedProviderSession.readThreadSnapshot")(
+          function* (snapshotInput) {
+            const lookup = yield* laneForProviderThread({
+              providerThread: snapshotInput.providerThread,
+              ...(snapshotInput.providerThread.nativeThreadRef?.nativeId === null ||
+              snapshotInput.providerThread.nativeThreadRef?.nativeId === undefined
+                ? {}
+                : {
+                    initialNativeThreadId: snapshotInput.providerThread.nativeThreadRef.nativeId,
+                  }),
+            });
+            const snapshot = yield* lookup.lane.runtime
+              .readThreadSnapshot({
+                ...snapshotInput,
+                providerThread: providerThreadForLane(snapshotInput.providerThread, lookup.lane),
+              })
+              .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+            const providerThread = sharedThread(snapshot.providerThread);
+            yield* registerProviderThread(lookup.lane, providerThread.id);
+            yield* rememberRuntimeRequests(lookup.lane, snapshot.runtimeRequests);
+            return {
+              ...snapshot,
+              providerThread,
+              runtimeRequests: snapshot.runtimeRequests.map((request) =>
+                rewriteRuntimeRequest(request, providerSessionId),
+              ),
+            };
+          },
+        ),
+        rollbackThread: Effect.fn("KiroSharedProviderSession.rollbackThread")(
+          function* (rollbackInput) {
+            const lookup = yield* laneForProviderThread({
+              providerThread: rollbackInput.providerThread,
+              ...(rollbackInput.providerThread.nativeThreadRef?.nativeId === null ||
+              rollbackInput.providerThread.nativeThreadRef?.nativeId === undefined
+                ? {}
+                : {
+                    initialNativeThreadId: rollbackInput.providerThread.nativeThreadRef.nativeId,
+                  }),
+            });
+            const snapshot = yield* lookup.lane.runtime
+              .rollbackThread({
+                ...rollbackInput,
+                providerThread: providerThreadForLane(rollbackInput.providerThread, lookup.lane),
+              })
+              .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+            const providerThread = sharedThread(snapshot.providerThread);
+            yield* registerProviderThread(lookup.lane, providerThread.id);
+            yield* rememberRuntimeRequests(lookup.lane, snapshot.runtimeRequests);
+            return {
+              ...snapshot,
+              providerThread,
+              runtimeRequests: snapshot.runtimeRequests.map((request) =>
+                rewriteRuntimeRequest(request, providerSessionId),
+              ),
+            };
+          },
+        ),
+        forkThread: Effect.fn("KiroSharedProviderSession.forkThread")(function* (forkInput) {
+          const sourceLane = yield* findLaneByProviderThread(forkInput.sourceProviderThread);
+          if (sourceLane === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `No Kiro lane owns provider thread ${forkInput.sourceProviderThread.id}`,
+            });
+          }
+          const sourceNativeThreadId = forkInput.sourceProviderThread.nativeThreadRef?.nativeId;
+          if (
+            sourceNativeThreadId === null ||
+            sourceNativeThreadId === undefined ||
+            sourceNativeThreadId.trim().length === 0
+          ) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `Provider thread ${forkInput.sourceProviderThread.id} has no native session`,
+            });
+          }
+          const forkMeta = forkFromTurnMeta({
+            driver,
+            forkInput,
+          });
+          if (forkMeta === null) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: "Kiro can only fork the current session head",
+            });
+          }
+          const currentConnection = yield* connection;
+          if (Option.isNone(currentConnection)) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: "The shared Kiro process is not running.",
+            });
+          }
+          const modelSelection = forkInput.modelSelection ?? sourceLane.modelSelection;
+          const runtimePolicy = forkInput.runtimePolicy ?? sourceLane.runtimePolicy;
+          const forked = yield* currentConnection.value.initialize().pipe(
+            Effect.andThen(
+              currentConnection.value.agent.forkSession({
+                sessionId: sourceNativeThreadId,
+                cwd: runtimePolicy.cwd ?? process.cwd(),
+                mcpServers: [],
+                ...(forkMeta === undefined ? {} : { _meta: forkMeta }),
+              }),
+            ),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterForkThreadError({
+                  driver,
+                  providerThreadId: forkInput.sourceProviderThread.id,
+                  cause,
+                }),
+            ),
+          );
+          const targetLane = yield* createLane({
+            appThreadId: forkInput.targetThreadId,
+            modelSelection,
+            runtimePolicy,
+            initialNativeThreadId: forked.sessionId,
+          });
+          const created = yield* targetLane.runtime
+            .ensureThread({
+              threadId: forkInput.targetThreadId,
+              modelSelection,
+              runtimePolicy,
+            })
+            .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+          if (created.nativeThreadRef?.nativeId !== forked.sessionId) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: "Kiro forked session was not loaded into the target lane.",
+            });
+          }
+          const providerThread: OrchestrationV2ProviderThread = {
+            ...sharedThread(created),
+            ownerNodeId: forkInput.ownerNodeId ?? null,
+            forkedFrom: {
+              providerThreadId: forkInput.sourceProviderThread.id,
+              ...(forkInput.providerTurnId === undefined
+                ? {}
+                : { providerTurnId: forkInput.providerTurnId }),
+            },
+          };
+          yield* registerProviderThread(targetLane, providerThread.id);
+          return providerThread;
+        }),
+      };
+
+      return sessionRuntime;
+    }),
+  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+});

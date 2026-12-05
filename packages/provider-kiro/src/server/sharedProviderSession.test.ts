@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import {
   type ModelSelection,
+  type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -12,6 +13,7 @@ import { AcpProviderCapabilitiesV2 } from "@t3tools/provider-acp/server/adapter"
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
@@ -24,6 +26,14 @@ const NOW = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
 const selection = (model: string): ModelSelection => ({
   instanceId: INSTANCE_ID,
   model,
+});
+const driver = DRIVER;
+const instanceId = INSTANCE_ID;
+const modelSelection = selection("default");
+const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  runtimeMode: "approval-required",
+  interactionMode: "default",
+  cwd: "/workspace",
 });
 
 const providerThread = (
@@ -246,4 +256,112 @@ it.effect(
       assert.isUndefined(session.applyModelSelection);
       assert.isUndefined(session.applyThreadTitle);
     }),
+);
+
+it.effect("attributes startup phases to the lane that reported them", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const laneEvents = new Map<ThreadId, Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>>();
+      const base = {
+        driver,
+        instanceId,
+        getCapabilities: () => Effect.succeed(AcpProviderCapabilitiesV2),
+        openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+          Effect.gen(function* () {
+            const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+            laneEvents.set(input.threadId, events);
+            const runtime = {
+              events: Stream.fromQueue(events),
+              ensureThread: (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) =>
+                Effect.succeed({
+                  id: ProviderThreadId.make(`provider-thread-${threadInput.threadId}`),
+                  appThreadId: threadInput.threadId,
+                  providerSessionId: input.providerSessionId,
+                  nativeThreadRef: {
+                    driver,
+                    nativeId: `native-${threadInput.threadId}`,
+                    strength: "strong",
+                  },
+                  status: "idle",
+                  createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+                  updatedAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+                } as unknown as OrchestrationV2ProviderThread),
+            } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+            return runtime;
+          }),
+      } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+
+      const adapter = yield* makeKiroSharedProviderSessionAdapter({
+        base,
+        connection: Effect.succeedNone,
+        onActive: Effect.void,
+        onIdle: Effect.void,
+      });
+      const providerSessionId = ProviderSessionId.make("provider-session");
+      const threadA = ThreadId.make("thread-a");
+      const threadB = ThreadId.make("thread-b");
+      const session = yield* adapter.openSession({
+        threadId: threadA,
+        providerSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* session.ensureThread({ threadId: threadA, modelSelection, runtimePolicy });
+      yield* session.ensureThread({ threadId: threadB, modelSelection, runtimePolicy });
+
+      const observed = yield* session.events.pipe(Stream.toQueue({ capacity: "unbounded" }));
+      const emitPhase = (threadId: ThreadId, phase?: string) => {
+        const events = laneEvents.get(threadId);
+        if (events === undefined) {
+          throw new Error(`Missing lane ${threadId}; lanes: ${[...laneEvents.keys()].join(", ")}`);
+        }
+        const {
+          startupPhase: _startupPhase,
+          startupPhaseThreadId: _startupPhaseThreadId,
+          ...stable
+        } = session.providerSession;
+        const providerSession: OrchestrationV2ProviderSession = {
+          ...stable,
+          updatedAt: DateTime.makeUnsafe("2026-01-01T00:00:01Z"),
+          ...(phase === undefined ? {} : { startupPhase: phase }),
+        };
+        return Queue.offer(events, {
+          type: "provider_session.updated",
+          driver,
+          providerSession,
+        }).pipe(Effect.asVoid);
+      };
+      const takeProviderSession = () =>
+        Queue.take(observed).pipe(
+          Effect.map((event) => {
+            assert.equal(event.type, "provider_session.updated");
+            return event.type === "provider_session.updated"
+              ? event.providerSession
+              : session.providerSession;
+          }),
+        );
+
+      yield* emitPhase(threadA, "mcp");
+      const alphaPhase = yield* takeProviderSession();
+      assert.equal(alphaPhase.startupPhase, "mcp");
+      assert.equal(alphaPhase.startupPhaseThreadId, threadA);
+
+      yield* emitPhase(threadB);
+      yield* emitPhase(threadB, "launch");
+      const betaPhase = yield* takeProviderSession();
+      assert.equal(betaPhase.startupPhase, "launch");
+      assert.equal(betaPhase.startupPhaseThreadId, threadB);
+
+      yield* emitPhase(threadA);
+      yield* emitPhase(threadB);
+      const cleared = yield* takeProviderSession();
+      assert.isUndefined(cleared.startupPhase);
+      assert.isUndefined(cleared.startupPhaseThreadId);
+
+      assert.equal(session.providerSession.cwd, "/workspace");
+      assert.equal(session.providerSession.model, "default");
+      assert.isUndefined(session.providerSession.startupPhase);
+      assert.isUndefined(session.providerSession.startupPhaseThreadId);
+    }),
+  ),
 );

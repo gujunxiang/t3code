@@ -166,11 +166,13 @@ it.layer(NodeServices.layer)("AcpConnection", (it) => {
               }),
           });
 
-          const result = yield* connection.agent.prompt({
-            sessionId: "sess-missing",
-            prompt: [{ type: "text", text: "unknown" }],
-          });
-          assert.equal(result.stopReason, "cancelled");
+          const result = yield* connection.agent
+            .prompt({
+              sessionId: "sess-missing",
+              prompt: [{ type: "text", text: "unknown" }],
+            })
+            .pipe(Effect.exit);
+          assert.isTrue(Exit.isFailure(result));
           assert.equal(permissionCalls, 0);
         }).pipe(Effect.provide(layer));
       }),

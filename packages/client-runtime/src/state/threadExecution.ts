@@ -114,9 +114,10 @@ export function deriveProviderExtensionStatuses(
       session.providerInstanceId === instanceId &&
       (activeThread === undefined || session.id === activeThread.providerSessionId),
   );
-  return session === undefined || session.status === "stopped"
-    ? EMPTY_EXTENSION_STATUSES
-    : (session.extensionStatuses ?? EMPTY_EXTENSION_STATUSES);
+  if (session === undefined || session.status === "stopped") return EMPTY_EXTENSION_STATUSES;
+  return (session.extensionStatuses ?? EMPTY_EXTENSION_STATUSES).filter(
+    (status) => status.threadId === undefined || status.threadId === projection.thread.id,
+  );
 }
 
 function latestMatchingRun(

@@ -454,6 +454,8 @@ type AcpPromptOutcomeCheck = (
   options?: { readonly retired?: boolean },
 ) => Effect.Effect<AcpPromptOutcomeFailure | "completed" | undefined>;
 
+type AcpExtensionStatus = NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>[number];
+
 export interface AcpAdapterV2Flavor {
   readonly buildAttachmentPrompt?: (input: {
     readonly text: string;
@@ -498,6 +500,11 @@ export interface AcpAdapterV2Flavor {
   readonly normalizeSessionUpdate?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => EffectAcpSchema.SessionNotification;
+  /** Translates an unknown ACP notification into transient provider-session statuses. */
+  readonly extensionStatusesForNotification?: (
+    method: string,
+    params: unknown,
+  ) => ReadonlyArray<Pick<AcpExtensionStatus, "key" | "text">> | undefined;
   /** Extract provider-specific context usage while preserving the original session update. */
   readonly extractContextUsage?: (
     notification: EffectAcpSchema.SessionNotification,
@@ -2881,6 +2888,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         let latestRuntimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy =
           input.runtimePolicy;
         const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const extensionStatuses = yield* Ref.make<ReadonlyArray<AcpExtensionStatus>>([]);
+        let publishExtensionStatuses: (
+          statuses: ReadonlyArray<AcpExtensionStatus>,
+        ) => Effect.Effect<void> = () => Effect.void;
         const activeTurn = yield* Ref.make<ActiveAcpTurn | null>(null);
         // Keyed by the agent's steer id; an injection can arrive before its send returns.
         const steerInjections = new Map<string, Deferred.Deferred<void>>();
@@ -9078,6 +9089,21 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               projectAcpRuntimeSessionUpdate(handlerGeneration, rawNotification),
             );
           }
+          if (flavor.extensionStatusesForNotification !== undefined) {
+            yield* targetRuntime.handleUnknownExtNotification((method, params) =>
+              Effect.suspend(() => {
+                const statuses = flavor.extensionStatusesForNotification?.(method, params);
+                if (statuses === undefined) return Effect.void;
+                const attributed = statuses.map((status) => ({
+                  ...status,
+                  threadId: input.threadId,
+                }));
+                return Ref.set(extensionStatuses, attributed).pipe(
+                  Effect.andThen(Effect.suspend(() => publishExtensionStatuses(attributed))),
+                );
+              }),
+            );
+          }
           yield* targetRuntime.handleRequestPermission((nativeParams, requestContext) =>
             Effect.gen(function* () {
               if (
@@ -10205,6 +10231,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         yield* Ref.set(activeSelection, input.modelSelection);
         yield* Ref.set(activeInteractionMode, input.runtimePolicy.interactionMode);
         const createdAt = yield* DateTime.now;
+        const initialExtensionStatuses = yield* Ref.get(extensionStatuses);
         let providerSession: OrchestrationV2ProviderSession = {
           id: input.providerSessionId,
           driver,
@@ -10224,10 +10251,25 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 ),
             },
           },
+          ...(initialExtensionStatuses.length === 0
+            ? {}
+            : { extensionStatuses: initialExtensionStatuses }),
           createdAt,
           updatedAt: createdAt,
           lastError: null,
         };
+        publishExtensionStatuses = Effect.fn("AcpAdapterV2.publishExtensionStatuses")(function* (
+          statuses: ReadonlyArray<AcpExtensionStatus>,
+        ) {
+          if (Equal.equals(providerSession.extensionStatuses ?? [], statuses)) return;
+          const updatedAt = yield* DateTime.now;
+          providerSession = { ...providerSession, extensionStatuses: statuses, updatedAt };
+          yield* emitProviderEvent({
+            type: "provider_session.updated",
+            driver,
+            providerSession,
+          });
+        });
         // Config options can first offer a model after setup, e.g. when a
         // session/load response arrives after replay idle. Upgrade-only: a
         // later partial config update must not revoke the switch mid-session.

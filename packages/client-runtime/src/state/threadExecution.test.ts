@@ -105,6 +105,16 @@ describe("thread execution presentation", () => {
       ],
     };
     expect(deriveProviderExtensionStatuses(projection)).toEqual(statuses);
+    const attributed = [
+      { key: "kiro-mcp-0", text: "Sign in to alpha-mcp.", threadId: v2Projection.thread.id },
+      { key: "kiro-mcp-0", text: "Sign in to beta-mcp.", threadId: ThreadId.make("sibling") },
+    ];
+    expect(
+      deriveProviderExtensionStatuses({
+        ...projection,
+        providerSessions: [{ ...projection.providerSessions[0]!, extensionStatuses: attributed }],
+      }),
+    ).toEqual([attributed[0]]);
     expect(
       deriveProviderExtensionStatuses({
         ...projection,

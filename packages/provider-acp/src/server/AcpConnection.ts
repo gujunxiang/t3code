@@ -79,6 +79,13 @@ export interface AcpConnectionSessionHandlers {
   readonly onTermination?: (error: EffectAcpErrors.AcpError) => Effect.Effect<void>;
 }
 
+export interface AcpConnectionMcpServerBinding {
+  /** The unique id sent to the agent for this session. */
+  readonly serverId: string;
+  /** The id the session's MCP bridge expects. */
+  readonly upstreamServerId: string;
+}
+
 export interface AcpConnectionOptions {
   readonly spawn: AcpSpawnInput;
   readonly clientInfo: {
@@ -142,6 +149,12 @@ export class AcpConnection extends Context.Service<
       handlers: AcpConnectionSessionHandlers,
     ) => Effect.Effect<void>;
     readonly unregisterSession: (sessionId: string) => Effect.Effect<void>;
+    readonly registerSessionMcpServers: (
+      bindings: ReadonlyArray<AcpConnectionMcpServerBinding>,
+      handlers: AcpConnectionSessionHandlers,
+      sessionId?: string,
+    ) => Effect.Effect<void>;
+    readonly unregisterSessionMcpServers: (serverIds: ReadonlyArray<string>) => Effect.Effect<void>;
     readonly terminate: () => Effect.Effect<void>;
     /** Resolves with the first termination error, including for late waiters. */
     readonly termination: Effect.Effect<EffectAcpErrors.AcpError>;
@@ -173,6 +186,28 @@ const make = Effect.fn("AcpConnection.make")(function* (
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
   const sessions = yield* Ref.make(new Map<string, AcpConnectionSessionHandlers>());
+  const mcpServerHandlers = yield* Ref.make(
+    new Map<
+      string,
+      {
+        readonly upstreamServerId: string;
+        readonly handlers: AcpConnectionSessionHandlers;
+        readonly sessionId?: string;
+      }
+    >(),
+  );
+  const mcpConnectionHandlers = yield* Ref.make(
+    new Map<
+      string,
+      {
+        readonly handlers: AcpConnectionSessionHandlers;
+        readonly sessionId: string;
+        readonly serverId: string;
+      }
+    >(),
+  );
+  const seenSessionIds = yield* Ref.make<ReadonlySet<string>>(new Set());
+  const sharedSessionsSeen = yield* Ref.make(false);
   const bufferedSessionUpdates = yield* Ref.make(
     new Map<string, ReadonlyArray<SessionUpdateHandler>>(),
   );
@@ -352,20 +387,68 @@ const make = Effect.fn("AcpConnection.make")(function* (
       }),
     );
 
-  const onlySessionEntry = Ref.get(sessions).pipe(
-    Effect.flatMap((current) => {
-      const entries = [...current];
-      return entries.length === 1
-        ? Effect.succeed(entries[0]!)
-        : Effect.fail(
-            new EffectAcpErrors.AcpRequestError({
-              code: -32602,
-              errorMessage: `ACP connection-scoped request requires exactly one session, found ${entries.length}`,
-            }),
-          );
-    }),
-  );
+  const onlySessionEntry = Effect.gen(function* () {
+    const current = yield* Ref.get(sessions);
+    const shared = yield* Ref.get(sharedSessionsSeen);
+    const entries = [...current];
+    if (shared) {
+      return yield* new EffectAcpErrors.AcpRequestError({
+        code: -32602,
+        errorMessage:
+          "ACP request without a session id cannot be routed after the connection served multiple sessions",
+      });
+    }
+    if (entries.length === 1) return entries[0]!;
+    return yield* new EffectAcpErrors.AcpRequestError({
+      code: -32602,
+      errorMessage: `ACP connection-scoped request requires exactly one session, found ${entries.length}`,
+    });
+  });
   const onlySession = onlySessionEntry.pipe(Effect.map(([, handlers]) => handlers));
+
+  const mcpServerFor = (serverId: string) =>
+    Ref.get(mcpServerHandlers).pipe(
+      Effect.flatMap((current) => {
+        const entry = current.get(serverId);
+        return entry === undefined
+          ? Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32602,
+                errorMessage: `Unknown ACP MCP server ${serverId}`,
+              }),
+            )
+          : Effect.succeed(entry);
+      }),
+    );
+
+  const mcpSessionFor = (serverId: string) =>
+    mcpServerFor(serverId).pipe(
+      Effect.flatMap((entry) =>
+        entry.sessionId === undefined
+          ? Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32602,
+                errorMessage: `ACP MCP server ${serverId} is not bound to a session`,
+              }),
+            )
+          : Effect.succeed({ ...entry, sessionId: entry.sessionId }),
+      ),
+    );
+
+  const mcpConnectionFor = (connectionId: string) =>
+    Ref.get(mcpConnectionHandlers).pipe(
+      Effect.flatMap((current) => {
+        const entry = current.get(connectionId);
+        return entry === undefined
+          ? Effect.fail(
+              new EffectAcpErrors.AcpRequestError({
+                code: -32602,
+                errorMessage: `Unknown MCP connection ${connectionId}`,
+              }),
+            )
+          : Effect.succeed(entry);
+      }),
+    );
 
   // Responses carry only their request id, so remember which session sent the request.
   const observeSessionRequest = (
@@ -477,19 +560,15 @@ const make = Effect.fn("AcpConnection.make")(function* (
     ),
   );
   yield* client.handleRequestPermission((request, context) =>
-    Ref.get(sessions).pipe(
-      Effect.flatMap((current) => {
-        const handlers = current.get(request.sessionId);
-        if (handlers === undefined) {
-          return Effect.succeed({ outcome: { outcome: "cancelled" } } as const);
-        }
-        return observeSessionRequest(request.sessionId, handlers, context, request).pipe(
+    handlersFor(request.sessionId).pipe(
+      Effect.flatMap((handlers) =>
+        observeSessionRequest(request.sessionId, handlers, context, request).pipe(
           Effect.andThen(
             handlers.onRequestPermission?.(request, context) ??
               Effect.succeed({ outcome: { outcome: "cancelled" } } as const),
           ),
-        );
-      }),
+        ),
+      ),
     ),
   );
   yield* client.handleElicitation((request, context) => {
@@ -577,7 +656,7 @@ const make = Effect.fn("AcpConnection.make")(function* (
     Ref.get(elicitationSessions).pipe(
       Effect.flatMap((current) => {
         const owner = current.get(notification.elicitationId);
-        if (owner === undefined) return onlySession.pipe(Effect.asSome);
+        if (owner === undefined) return Effect.succeedNone;
         return owner === null ? Effect.succeedNone : handlersFor(owner).pipe(Effect.asSome);
       }),
       Effect.flatMap(
@@ -592,50 +671,78 @@ const make = Effect.fn("AcpConnection.make")(function* (
     ),
   );
   yield* client.handleMcpConnect((request, context) =>
-    onlySession.pipe(
-      Effect.flatMap((handlers) =>
-        handlers.onMcpConnect
-          ? handlers.onMcpConnect(request, context)
-          : Effect.fail(
-              new EffectAcpErrors.AcpRequestError({
-                code: -32601,
-                errorMessage: "The ACP session does not handle MCP connections",
+    mcpSessionFor(request.serverId).pipe(
+      Effect.flatMap(({ upstreamServerId, handlers, sessionId }) =>
+        observeSessionRequest(sessionId, handlers, context, request).pipe(
+          Effect.andThen(
+            handlers.onMcpConnect
+              ? handlers.onMcpConnect({ ...request, serverId: upstreamServerId }, context)
+              : Effect.fail(
+                  new EffectAcpErrors.AcpRequestError({
+                    code: -32601,
+                    errorMessage: "The ACP session does not handle MCP connections",
+                  }),
+                ),
+          ),
+          Effect.tap((response) =>
+            Ref.update(mcpConnectionHandlers, (current) =>
+              new Map(current).set(response.connectionId, {
+                handlers,
+                sessionId,
+                serverId: request.serverId,
               }),
             ),
+          ),
+        ),
       ),
     ),
   );
   yield* client.handleMcpMessage((request, context) =>
-    onlySession.pipe(
-      Effect.flatMap((handlers) =>
-        handlers.onMcpMessage
-          ? handlers.onMcpMessage(request, context)
-          : Effect.fail(
-              new EffectAcpErrors.AcpRequestError({
-                code: -32601,
-                errorMessage: "The ACP session does not handle MCP messages",
-              }),
-            ),
+    mcpConnectionFor(request.connectionId).pipe(
+      Effect.flatMap(({ handlers, sessionId }) =>
+        observeSessionRequest(sessionId, handlers, context, request).pipe(
+          Effect.andThen(
+            handlers.onMcpMessage
+              ? handlers.onMcpMessage(request, context)
+              : Effect.fail(
+                  new EffectAcpErrors.AcpRequestError({
+                    code: -32601,
+                    errorMessage: "The ACP session does not handle MCP messages",
+                  }),
+                ),
+          ),
+        ),
       ),
     ),
   );
   yield* client.handleMcpDisconnect((request, context) =>
-    onlySession.pipe(
-      Effect.flatMap((handlers) =>
-        handlers.onMcpDisconnect
-          ? handlers.onMcpDisconnect(request, context)
-          : Effect.fail(
-              new EffectAcpErrors.AcpRequestError({
-                code: -32601,
-                errorMessage: "The ACP session does not handle MCP disconnects",
-              }),
-            ),
+    mcpConnectionFor(request.connectionId).pipe(
+      Effect.flatMap(({ handlers, sessionId }) =>
+        observeSessionRequest(sessionId, handlers, context, request).pipe(
+          Effect.andThen(
+            handlers.onMcpDisconnect
+              ? handlers.onMcpDisconnect(request, context)
+              : Effect.fail(
+                  new EffectAcpErrors.AcpRequestError({
+                    code: -32601,
+                    errorMessage: "The ACP session does not handle MCP disconnects",
+                  }),
+                ),
+          ),
+          Effect.tap(() =>
+            Ref.update(mcpConnectionHandlers, (current) => {
+              const next = new Map(current);
+              next.delete(request.connectionId);
+              return next;
+            }),
+          ),
+        ),
       ),
     ),
   );
   yield* client.handleMcpNotification((notification) =>
-    onlySession.pipe(
-      Effect.flatMap((handlers) =>
+    mcpConnectionFor(notification.connectionId).pipe(
+      Effect.flatMap(({ handlers }) =>
         handlers.onMcpNotification
           ? handlers.onMcpNotification(notification)
           : Effect.fail(
@@ -708,10 +815,22 @@ const make = Effect.fn("AcpConnection.make")(function* (
       return yield* client.raw.notify(method, payload);
     }),
     registerSession: Effect.fn("AcpConnection.registerSession")(function* (sessionId, handlers) {
-      yield* Ref.update(sessions, (current) => {
-        const next = new Map(current);
-        next.set(sessionId, handlers);
-        return next;
+      yield* Effect.gen(function* () {
+        const firstOfSeveral = yield* Ref.modify(seenSessionIds, (seen) => {
+          const alreadySeen = seen.has(sessionId);
+          return [
+            seen.size > 0 && !alreadySeen,
+            alreadySeen ? seen : new Set(seen).add(sessionId),
+          ] as const;
+        });
+        if (firstOfSeveral) {
+          yield* Ref.set(sharedSessionsSeen, true);
+        }
+        yield* Ref.update(sessions, (sessions) => {
+          const next = new Map(sessions);
+          next.set(sessionId, handlers);
+          return next;
+        });
       });
       const pending = yield* Ref.modify(bufferedSessionUpdates, (current) => {
         const updates = current.get(sessionId);
@@ -729,6 +848,40 @@ const make = Effect.fn("AcpConnection.make")(function* (
         );
       }
     }),
+    registerSessionMcpServers: Effect.fn("AcpConnection.registerSessionMcpServers")(
+      function* (bindings, handlers, sessionId) {
+        yield* Ref.update(mcpServerHandlers, (current) => {
+          const next = new Map(current);
+          for (const binding of bindings) {
+            next.set(binding.serverId, {
+              upstreamServerId: binding.upstreamServerId,
+              handlers,
+              ...(sessionId === undefined ? {} : { sessionId }),
+            });
+          }
+          return next;
+        });
+      },
+    ),
+    unregisterSessionMcpServers: Effect.fn("AcpConnection.unregisterSessionMcpServers")(
+      function* (serverIds) {
+        const removed = new Set<string>();
+        yield* Ref.update(mcpServerHandlers, (current) => {
+          const next = new Map(current);
+          for (const serverId of serverIds) {
+            if (next.delete(serverId)) removed.add(serverId);
+          }
+          return next;
+        });
+        yield* Ref.update(mcpConnectionHandlers, (current) => {
+          const next = new Map(current);
+          for (const [connectionId, entry] of next) {
+            if (removed.has(entry.serverId)) next.delete(connectionId);
+          }
+          return next;
+        });
+      },
+    ),
     unregisterSession: Effect.fn("AcpConnection.unregisterSession")(function* (sessionId) {
       yield* Ref.update(sessions, (current) => {
         const next = new Map(current);
@@ -739,6 +892,13 @@ const make = Effect.fn("AcpConnection.make")(function* (
         const next = new Map(current);
         for (const [requestId, ownerSessionId] of next) {
           if (ownerSessionId === sessionId) next.delete(requestId);
+        }
+        return next;
+      });
+      yield* Ref.update(mcpConnectionHandlers, (current) => {
+        const next = new Map(current);
+        for (const [connectionId, entry] of next) {
+          if (entry.sessionId === sessionId) next.delete(connectionId);
         }
         return next;
       });
@@ -764,6 +924,33 @@ export const layer = (
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > => Layer.effect(AcpConnection, make(options));
 
+let nextMcpServerScope = 1;
+
+const scopeMcpServers = <A extends { readonly mcpServers?: unknown }>(
+  payload: A,
+): {
+  readonly payload: A;
+  readonly bindings: ReadonlyArray<AcpConnectionMcpServerBinding>;
+} => {
+  if (!Array.isArray(payload.mcpServers)) {
+    return { payload, bindings: [] };
+  }
+  const scope = nextMcpServerScope++;
+  const bindings: Array<AcpConnectionMcpServerBinding> = [];
+  const mcpServers = payload.mcpServers.map((server: unknown) => {
+    if (typeof server !== "object" || server === null) return server;
+    const record = server as { readonly type?: unknown; readonly serverId?: unknown };
+    if (record.type !== "acp" || typeof record.serverId !== "string") return server;
+    const serverId = `${record.serverId}:t3-session:${scope}`;
+    bindings.push({ serverId, upstreamServerId: record.serverId });
+    return { ...record, serverId };
+  });
+  return {
+    payload: { ...payload, mcpServers } as A,
+    bindings,
+  };
+};
+
 export const makeSessionTransport = (
   connection: AcpConnection["Service"],
   callbacks: AcpConnectionSessionCallbacks = {},
@@ -785,7 +972,11 @@ export const makeSessionTransport = (
   let terminalRelease: TerminalReleaseHandler | undefined;
   let unknownExtRequest: UnknownExtRequestHandler | undefined;
   let unknownExtNotification: UnknownExtNotificationHandler | undefined;
-  let boundSessionId: string | undefined;
+  interface BoundSession {
+    readonly sessionId: string;
+    readonly mcpBindings: ReadonlyArray<AcpConnectionMcpServerBinding>;
+  }
+  let boundSession: BoundSession | undefined;
 
   const methodNotHandled = (method: string) =>
     Effect.fail(EffectAcpErrors.AcpRequestError.methodNotFound(method));
@@ -866,26 +1057,48 @@ export const makeSessionTransport = (
       : { onOutgoingResponseFailure: callbacks.onOutgoingResponseFailure }),
   };
 
-  const bindSession = Effect.fn("AcpConnectionSessionTransport.bindSession")(function* (
-    sessionId: string,
+  const mcpServerIds = (session: BoundSession) =>
+    session.mcpBindings.map((binding) => binding.serverId);
+
+  const registerMcpBindings = (
+    bindings: ReadonlyArray<AcpConnectionMcpServerBinding>,
+    sessionId?: string,
+  ) =>
+    bindings.length === 0
+      ? Effect.void
+      : connection.registerSessionMcpServers(bindings, sessionHandlers, sessionId);
+
+  const unregisterMcpBindings = (bindings: ReadonlyArray<AcpConnectionMcpServerBinding>) =>
+    bindings.length === 0
+      ? Effect.void
+      : connection.unregisterSessionMcpServers(bindings.map((binding) => binding.serverId));
+
+  const activateSession = Effect.fn("AcpConnectionSessionTransport.activateSession")(function* (
+    next: BoundSession,
   ) {
-    if (boundSessionId === sessionId) return;
-    const previous = boundSessionId;
-    boundSessionId = sessionId;
-    yield* connection.registerSession(sessionId, sessionHandlers);
-    if (previous !== undefined) {
-      yield* connection.unregisterSession(previous);
+    const previous = boundSession;
+    boundSession = next;
+    yield* connection.registerSession(next.sessionId, sessionHandlers);
+    yield* registerMcpBindings(next.mcpBindings, next.sessionId);
+    if (previous === undefined) return;
+    if (previous.sessionId !== next.sessionId) {
+      yield* connection.unregisterSession(previous.sessionId);
     }
+    const nextMcpServerIds = new Set(mcpServerIds(next));
+    yield* unregisterMcpBindings(
+      previous.mcpBindings.filter((binding) => !nextMcpServerIds.has(binding.serverId)),
+    );
   });
 
   const unbindSession = Effect.fn("AcpConnectionSessionTransport.unbindSession")(function* (
     sessionId?: string,
   ) {
-    if (boundSessionId === undefined) return;
-    if (sessionId !== undefined && boundSessionId !== sessionId) return;
-    const previous = boundSessionId;
-    boundSessionId = undefined;
-    yield* connection.unregisterSession(previous);
+    if (boundSession === undefined) return;
+    if (sessionId !== undefined && boundSession.sessionId !== sessionId) return;
+    const previous = boundSession;
+    boundSession = undefined;
+    yield* connection.unregisterSession(previous.sessionId);
+    yield* unregisterMcpBindings(previous.mcpBindings);
   });
 
   const setHandler = <A>(name: string, apply: (value: A) => void) =>
@@ -902,32 +1115,58 @@ export const makeSessionTransport = (
     agent: {
       ...connection.agent,
       initialize: () => connection.initialize(),
-      createSession: (payload) =>
-        connection.agent
-          .createSession(payload)
-          .pipe(Effect.tap((response) => bindSession(response.sessionId))),
+      createSession: (payload) => {
+        const prepared = scopeMcpServers(payload);
+        return registerMcpBindings(prepared.bindings).pipe(
+          Effect.andThen(connection.agent.createSession(prepared.payload)),
+          Effect.tap((response) =>
+            activateSession({
+              sessionId: response.sessionId,
+              mcpBindings: prepared.bindings,
+            }),
+          ),
+          Effect.onError(() => unregisterMcpBindings(prepared.bindings)),
+        );
+      },
       loadSession: (payload) => {
-        const previous = boundSessionId;
-        return bindSession(payload.sessionId).pipe(
-          Effect.andThen(connection.agent.loadSession(payload)),
+        const prepared = scopeMcpServers(payload);
+        const previous = boundSession;
+        return activateSession({
+          sessionId: payload.sessionId,
+          mcpBindings: prepared.bindings,
+        }).pipe(
+          Effect.andThen(connection.agent.loadSession(prepared.payload)),
           Effect.onError(() =>
-            previous === undefined ? unbindSession(payload.sessionId) : bindSession(previous),
+            previous === undefined ? unbindSession(payload.sessionId) : activateSession(previous),
           ),
         );
       },
       resumeSession: (payload) => {
-        const previous = boundSessionId;
-        return bindSession(payload.sessionId).pipe(
-          Effect.andThen(connection.agent.resumeSession(payload)),
+        const prepared = scopeMcpServers(payload);
+        const previous = boundSession;
+        return activateSession({
+          sessionId: payload.sessionId,
+          mcpBindings: prepared.bindings,
+        }).pipe(
+          Effect.andThen(connection.agent.resumeSession(prepared.payload)),
           Effect.onError(() =>
-            previous === undefined ? unbindSession(payload.sessionId) : bindSession(previous),
+            previous === undefined ? unbindSession(payload.sessionId) : activateSession(previous),
           ),
         );
       },
-      forkSession: (payload) =>
-        connection.agent
-          .forkSession(payload)
-          .pipe(Effect.tap((response) => bindSession(response.sessionId))),
+      forkSession: (payload) => {
+        const prepared = scopeMcpServers(payload);
+        return registerMcpBindings(prepared.bindings).pipe(
+          Effect.andThen(connection.agent.forkSession(prepared.payload)),
+          Effect.tap((response) =>
+            activateSession({
+              sessionId: response.sessionId,
+              mcpBindings: prepared.bindings,
+            }),
+          ),
+          Effect.onError(() => unregisterMcpBindings(prepared.bindings)),
+        );
+      },
       closeSession: (payload) =>
         connection.agent
           .closeSession(payload)

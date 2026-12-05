@@ -72,6 +72,23 @@ const KIRO_STEER_METHOD = "_session/steer";
 const KIRO_FALLBACK_DEFAULT_MODEL = "auto";
 const DEFAULT_KIRO_SETTINGS = Schema.decodeSync(KiroSettings)({});
 const SHARED_CONNECTION_WARM_TIMEOUT: Duration.Input = "60 seconds";
+const THREAD_SCOPED_ENVIRONMENT_KEYS = new Set([
+  "T3CODE_THREAD_ID",
+  "T3_ACP_MCP_ENDPOINT",
+  "T3_ACP_MCP_AUTHORIZATION",
+  "T3_ACP_MCP_TOOL_EXPOSURE",
+  "T3_ACP_MCP_NODE",
+  "T3_ACP_MCP_ENTRYPOINT",
+  "T3_ACP_MCP_CALL",
+]);
+
+const withoutThreadScopedEnvironment = (environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  return Object.fromEntries(
+    Object.entries(environment).filter(
+      ([key]) => !THREAD_SCOPED_ENVIRONMENT_KEYS.has(key.toUpperCase()),
+    ),
+  );
+};
 
 const KiroProviderCapabilitiesV2 = {
   ...AcpProviderCapabilitiesV2,
@@ -110,6 +127,37 @@ const decodeKiroCompactResult = Schema.decodeUnknownOption(KiroCompactResult);
 const decodeKiroExtensionMethods = Schema.decodeUnknownOption(
   Schema.Struct({ kiro: Schema.Struct({ extensionMethods: Schema.Array(Schema.String) }) }),
 );
+const decodeKiroMcpStatus = Schema.decodeUnknownOption(
+  Schema.Struct({
+    servers: Schema.Array(
+      Schema.Struct({
+        name: Schema.optionalKey(Schema.String),
+        status: Schema.optionalKey(Schema.String),
+        failedAuthorization: Schema.optionalKey(Schema.Boolean),
+        errorMessage: Schema.optionalKey(Schema.String),
+        errorCode: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+);
+
+function kiroMcpStatuses(
+  method: string,
+  params: unknown,
+): ReadonlyArray<{ readonly key: string; readonly text: string }> | undefined {
+  if (method !== "_kiro/mcp/status") return undefined;
+  const decoded = decodeKiroMcpStatus(params);
+  if (Option.isNone(decoded)) return undefined;
+  return decoded.value.servers.flatMap((server, index) => {
+    if (server.failedAuthorization !== true && server.status !== "failed") return [];
+    const name = server.name?.trim() || `MCP server ${index + 1}`;
+    const text =
+      server.failedAuthorization === true
+        ? `Sign in to ${name} to use its MCP tools.`
+        : `${name} MCP server failed: ${server.errorMessage?.trim() || server.errorCode || "unknown error"}.`;
+    return [{ key: `kiro-mcp-${index}`, text: text.slice(0, 4096) }];
+  });
+}
 
 /**
  * Kiro answers a `/compact` prompt as chat, so T3 compacts with Kiro's own request,
@@ -236,6 +284,7 @@ export interface KiroAdapterV2Options {
   /** Replaces the shared process launch for stage-one replay tests. */
   readonly internalSharedSpawn?: (
     input: AcpAdapterV2RuntimeInput,
+    environment: NodeJS.ProcessEnv,
   ) => AcpSessionRuntime.AcpSpawnInput;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
   readonly testHooks?: Parameters<typeof makeAcpAdapterV2>[0]["testHooks"];
@@ -658,13 +707,18 @@ const makeKiroSharedConnectionAccess = Effect.fn("KiroAdapterV2.makeSharedConnec
             yield* Ref.set(connectionRef, Option.none());
             yield* closeConnectionScope(existing.value.scope);
           }
-          const environment = { ...options.environment, ...input.processEnvironment };
+          // A shared child has no single thread. Workspace and MCP settings travel on each
+          // session; terminal handlers supply thread-scoped env, so never inherit lane one's.
+          const environment = withoutThreadScopedEnvironment({
+            ...options.environment,
+            ...input.processEnvironment,
+          });
           const connectionScope = yield* Scope.make();
           yield* Scope.addFinalizer(sharedScope, closeConnectionScope(connectionScope));
           const context = yield* Layer.buildWithScope(
             AcpConnection.layer({
               spawn:
-                options.internalSharedSpawn?.(input) ??
+                options.internalSharedSpawn?.(input, environment) ??
                 buildKiroAcpSpawnInput(options.settings, input.cwd, environment),
               clientInfo: input.clientInfo,
               clientCapabilities: input.clientCapabilities,
@@ -789,6 +843,9 @@ function makeKiroAcpAdapterFlavor(
     ignoreSessionUpdate: makeKiroCloudConfigFilter(),
     normalizeSessionUpdate: (notification) =>
       stripSteeringNote(normalizeKiroSessionUpdate(notification)),
+    ...(sharedMakeRuntime === undefined
+      ? {}
+      : { extensionStatusesForNotification: kiroMcpStatuses }),
     extractSubagentUpdate: extractKiroSubagentUpdate,
     // See applyKiroModelSelection: `model` arrives after session/new.
     modelOptionArrivesLate: true,

@@ -1194,6 +1194,8 @@ export const OrchestrationV2ProviderSession = Schema.Struct({
       Schema.Struct({
         key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
         text: TrimmedNonEmptyString.check(Schema.isMaxLength(4096)),
+        /** Set by a session that serves several threads: the thread this status describes. */
+        threadId: Schema.optionalKey(ThreadId),
       }),
     ).check(Schema.isMaxLength(32)),
   ).pipe(Schema.withDecodingDefault(Effect.succeed([]))),

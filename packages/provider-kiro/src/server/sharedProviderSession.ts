@@ -16,6 +16,7 @@ import type * as EffectAcpErrors from "effect-acp/errors";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -174,6 +175,9 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         new Map(),
       );
       const runtimeRequestLanes = yield* Ref.make<ReadonlyMap<string, SharedLane>>(new Map());
+      const extensionStatusesByLane = yield* Ref.make<
+        ReadonlyMap<ThreadId, NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>>
+      >(new Map());
       const watchedConnections = yield* Ref.make<
         ReadonlyArray<AcpConnection.AcpConnection["Service"]>
       >([]);
@@ -219,8 +223,64 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         event: ProviderAdapter.ProviderAdapterV2Event,
       ): Effect.Effect<Option.Option<ProviderAdapter.ProviderAdapterV2Event>> => {
         switch (event.type) {
-          case "provider_session.updated":
-            return Effect.succeedNone;
+          case "provider_session.updated": {
+            const phase = event.providerSession.startupPhase;
+            const laneStatuses = (event.providerSession.extensionStatuses ?? []).map((status) => ({
+              ...status,
+              threadId: lane.appThreadId,
+            }));
+            return Effect.gen(function* () {
+              const phaseChanged =
+                phase === undefined
+                  ? providerSession.startupPhaseThreadId === lane.appThreadId
+                  : !(
+                      providerSession.startupPhase === phase &&
+                      providerSession.startupPhaseThreadId === lane.appThreadId
+                    );
+              yield* Ref.update(extensionStatusesByLane, (current) => {
+                const updated = new Map(current);
+                if (laneStatuses.length === 0) {
+                  updated.delete(lane.appThreadId);
+                } else {
+                  updated.set(lane.appThreadId, laneStatuses);
+                }
+                return updated;
+              });
+              const statuses = [...(yield* Ref.get(extensionStatusesByLane))]
+                .flatMap(([threadId, laneExtensionStatuses]) =>
+                  laneExtensionStatuses.map((status) => ({
+                    ...status,
+                    key: `${threadId}:${status.key}`.slice(0, 256),
+                  })),
+                )
+                .slice(0, 32);
+              if (
+                !phaseChanged &&
+                Equal.equals(providerSession.extensionStatuses ?? [], statuses)
+              ) {
+                return Option.none();
+              }
+              const updatedAt = yield* DateTime.now;
+              const {
+                startupPhase: _startupPhase,
+                startupPhaseThreadId: _startupPhaseThreadId,
+                ...stable
+              } = providerSession;
+              providerSession = {
+                ...stable,
+                extensionStatuses: statuses,
+                ...(phase === undefined
+                  ? {}
+                  : { startupPhase: phase, startupPhaseThreadId: lane.appThreadId }),
+                updatedAt,
+              };
+              return Option.some({
+                type: "provider_session.updated",
+                driver,
+                providerSession,
+              });
+            });
+          }
           case "provider_thread.updated": {
             const providerThread = rewriteProviderThread(event.providerThread, providerSessionId);
             return registerProviderThread(lane, providerThread.id).pipe(

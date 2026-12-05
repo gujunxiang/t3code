@@ -1,17 +1,48 @@
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 
 import * as AcpAgent from "../../../effect-acp/src/agent.ts";
 
-const sessions = new Map<string, { readonly cwd: string }>();
+interface PeerSession {
+  readonly cwd: string;
+  readonly additionalDirectories: ReadonlyArray<string>;
+  readonly mcpServerId?: string;
+}
+
+const sessions = new Map<string, PeerSession>();
 const heldPrompts = new Map<string, Deferred.Deferred<void>>();
 let nextSession = 1;
 const exitOnPrompt = process.env.T3_ACP_EXIT_ON_PROMPT;
 const elicitOnPrompt = process.env.T3_ACP_ELICIT_ON_PROMPT === "1";
+
+const sessionMcpServerId = (servers: unknown): string | undefined => {
+  if (!Array.isArray(servers)) return undefined;
+  for (const server of servers) {
+    if (typeof server !== "object" || server === null) continue;
+    const record = server as { readonly type?: unknown; readonly serverId?: unknown };
+    if (record.type === "acp" && typeof record.serverId === "string") return record.serverId;
+  }
+  return undefined;
+};
+
+const peerSession = (
+  cwd: string,
+  additionalDirectories: ReadonlyArray<string> | undefined,
+  mcpServers: unknown,
+): PeerSession => {
+  const mcpServerId = sessionMcpServerId(mcpServers);
+  return {
+    cwd,
+    additionalDirectories: additionalDirectories ?? [],
+    ...(mcpServerId === undefined ? {} : { mcpServerId }),
+  };
+};
 
 const program = Effect.gen(function* () {
   const agent = yield* AcpAgent.AcpAgent;
@@ -19,7 +50,7 @@ const program = Effect.gen(function* () {
   yield* agent.handleInitialize(() => {
     return Effect.succeed({
       protocolVersion: 2,
-      capabilities: { session: {} },
+      capabilities: { session: { additionalDirectories: {} } },
       info: { name: "multi-session-peer", version: "1.0.0" },
       authMethods: [],
     });
@@ -27,12 +58,18 @@ const program = Effect.gen(function* () {
 
   yield* agent.handleCreateSession((request) => {
     const sessionId = `sess-${nextSession++}`;
-    sessions.set(sessionId, { cwd: request.cwd });
+    sessions.set(
+      sessionId,
+      peerSession(request.cwd, request.additionalDirectories, request.mcpServers),
+    );
     return Effect.succeed({ sessionId });
   });
 
   yield* agent.handleLoadSession((request) => {
-    sessions.set(request.sessionId, { cwd: request.cwd });
+    sessions.set(
+      request.sessionId,
+      peerSession(request.cwd, request.additionalDirectories, request.mcpServers),
+    );
     return Effect.succeed({});
   });
 
@@ -64,6 +101,189 @@ const program = Effect.gen(function* () {
       const promptText = request.prompt.flatMap((block) =>
         block.type === "text" ? [block.text] : [],
       );
+      if (promptText.some((text) => text.includes("security"))) {
+        const session = sessions.get(request.sessionId);
+        if (session === undefined) return { stopReason: "cancelled" };
+        const checks: string[] = [
+          `workspace:${session.cwd}`,
+          `roots:${session.additionalDirectories.join(",")}`,
+          ...(session.mcpServerId === undefined ? [] : [`mcpServer:${session.mcpServerId}`]),
+        ];
+        const permission = yield* agent.client.requestPermission({
+          sessionId: request.sessionId,
+          title: `Security ${request.sessionId}`,
+          toolCall: {
+            toolCallId: `security-${request.sessionId}`,
+            title: "Security check",
+            kind: "edit",
+          },
+          options: [
+            { optionId: "accept", name: "Allow", kind: "allow_once" },
+            { optionId: "reject", name: "Deny", kind: "reject_once" },
+          ],
+        });
+        checks.push(
+          `permission:${permission.outcome.outcome === "selected" ? permission.outcome.optionId : permission.outcome.outcome}`,
+        );
+
+        const elicitation = yield* agent.client.elicit({
+          sessionId: request.sessionId,
+          message: "Security input",
+          mode: "form",
+          requestedSchema: { type: "object", properties: {} },
+        });
+        checks.push(`elicitation:${elicitation.action}`);
+
+        const read = yield* agent.raw.request("fs/read_text_file", {
+          sessionId: request.sessionId,
+          path: NodePath.join(session.cwd, "input.txt"),
+        });
+        checks.push(
+          `read:${typeof read === "object" && read !== null && "content" in read ? String(read.content) : ""}`,
+        );
+        yield* agent.raw.request("fs/write_text_file", {
+          sessionId: request.sessionId,
+          path: NodePath.join(session.cwd, "output.txt"),
+          content: `written:${request.sessionId}`,
+        });
+        checks.push("write:true");
+
+        const terminal = yield* agent.raw.request("terminal/create", {
+          sessionId: request.sessionId,
+          command: "echo",
+          args: [request.sessionId],
+          cwd: session.cwd,
+        });
+        const terminalId =
+          typeof terminal === "object" &&
+          terminal !== null &&
+          "terminalId" in terminal &&
+          typeof terminal.terminalId === "string"
+            ? terminal.terminalId
+            : "missing";
+        checks.push(`terminal:${terminalId}`);
+        const terminalOutput = yield* agent.raw.request("terminal/output", {
+          sessionId: request.sessionId,
+          terminalId,
+        });
+        checks.push(
+          `terminalOutput:${typeof terminalOutput === "object" && terminalOutput !== null && "output" in terminalOutput ? String(terminalOutput.output) : ""}`,
+        );
+
+        const deniedRead = yield* Effect.exit(
+          agent.raw.request("fs/read_text_file", {
+            sessionId: request.sessionId,
+            path: NodePath.join(session.cwd, "..", "secret.txt"),
+          }),
+        );
+        checks.push(`deniedRead:${Exit.isFailure(deniedRead)}`);
+
+        const unknownRead = yield* Effect.exit(
+          agent.raw.request("fs/read_text_file", {
+            sessionId: "sess-missing",
+            path: NodePath.join(session.cwd, "input.txt"),
+          }),
+        );
+        checks.push(`unknownRead:${Exit.isFailure(unknownRead)}`);
+
+        const unknownPermission = yield* Effect.exit(
+          agent.client.requestPermission({
+            sessionId: "sess-missing",
+            title: "Unknown session",
+            toolCall: { toolCallId: "unknown-session", title: "Unknown session" },
+            options: [{ optionId: "accept", name: "Allow", kind: "allow_once" }],
+          }),
+        );
+        checks.push(`unknownPermission:${Exit.isFailure(unknownPermission)}`);
+
+        const unknownElicitation = yield* Effect.exit(
+          agent.client.elicit({
+            sessionId: "sess-missing",
+            message: "Unknown session",
+            mode: "form",
+            requestedSchema: { type: "object", properties: {} },
+          }),
+        );
+        checks.push(`unknownElicitation:${Exit.isFailure(unknownElicitation)}`);
+        const ambiguousElicitation = yield* Effect.exit(
+          agent.raw.request("elicitation/create", {
+            requestId: "elicitation-without-session",
+            message: "Which session?",
+            mode: "form",
+            requestedSchema: { type: "object", properties: {} },
+          }),
+        );
+        checks.push(`ambiguousElicitation:${Exit.isFailure(ambiguousElicitation)}`);
+
+        const extension = yield* agent.raw.request("_kiro/security/check", {
+          sessionId: request.sessionId,
+          value: request.sessionId,
+        });
+        checks.push(`extension:${JSON.stringify(extension)}`);
+        const unknownExtension = yield* Effect.exit(
+          agent.raw.request("_kiro/security/check", {
+            sessionId: "sess-missing",
+            value: "unknown",
+          }),
+        );
+        checks.push(`unknownExtension:${Exit.isFailure(unknownExtension)}`);
+        const ambiguousExtension = yield* Effect.exit(
+          agent.raw.request("_kiro/security/check", { value: "ambiguous" }),
+        );
+        checks.push(`ambiguousExtension:${Exit.isFailure(ambiguousExtension)}`);
+        yield* agent.raw.notify("_kiro/security/notification", {
+          sessionId: request.sessionId,
+          value: request.sessionId,
+        });
+        yield* agent.raw.notify("_kiro/security/notification", {
+          sessionId: "sess-missing",
+          value: "unknown",
+        });
+        yield* agent.raw.notify("_kiro/security/notification", { value: "ambiguous" });
+
+        if (session.mcpServerId !== undefined) {
+          const unknownServer = yield* Effect.exit(
+            agent.client.connectMcp({ serverId: "missing-server" }),
+          );
+          checks.push(`unknownMcpServer:${Exit.isFailure(unknownServer)}`);
+          const connected = yield* agent.client.connectMcp({ serverId: session.mcpServerId });
+          checks.push(`mcpConnect:${connected.connectionId.length > 0}`);
+          const message = yield* agent.client.messageMcp({
+            connectionId: connected.connectionId,
+            method: "tools/list",
+            params: {},
+          });
+          checks.push(`mcpMessage:${JSON.stringify(message)}`);
+          yield* agent.client.notifyMcp({
+            connectionId: connected.connectionId,
+            method: "notifications/message",
+            params: { level: "info", data: request.sessionId },
+          });
+          const unknownMcp = yield* Effect.exit(
+            agent.client.messageMcp({
+              connectionId: "missing-connection",
+              method: "tools/list",
+              params: {},
+            }),
+          );
+          checks.push(`unknownMcp:${Exit.isFailure(unknownMcp)}`);
+          yield* agent.client.disconnectMcp({ connectionId: connected.connectionId });
+          checks.push("mcpDisconnect:true");
+        }
+
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: `security:${request.sessionId}:${checks.join("|")}` },
+          },
+        });
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
+        });
+        return { stopReason: "end_turn" };
+      }
       if (promptText.some((text) => text.includes("hold"))) {
         const released = yield* Deferred.make<void>();
         heldPrompts.set(request.sessionId, released);

@@ -12,6 +12,7 @@ import {
 import * as AcpConnection from "@t3tools/provider-acp/server/AcpConnection";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as EffectAcpSchema from "effect-acp/compat";
+import type * as EffectAcpErrors from "effect-acp/errors";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -27,6 +28,8 @@ interface SharedLane {
   readonly appThreadId: ThreadId;
   readonly providerSessionId: ProviderSessionId;
   readonly runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly connection: AcpConnection.AcpConnection["Service"] | undefined;
+  readonly scope: Scope.Closeable;
   readonly configuration: Ref.Ref<SharedLaneConfiguration>;
 }
 
@@ -145,8 +148,10 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
 )(function* (input: {
   readonly base: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly connection: Effect.Effect<Option.Option<AcpConnection.AcpConnection["Service"]>>;
+  readonly onActive: Effect.Effect<void>;
+  readonly onIdle: Effect.Effect<void>;
 }) {
-  const { base, connection } = input;
+  const { base, connection, onActive, onIdle } = input;
   const driver = base.driver;
   const providerInstanceId = base.instanceId;
   const baseCapabilities = yield* base.getCapabilities().pipe(Effect.orDie);
@@ -169,6 +174,10 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         new Map(),
       );
       const runtimeRequestLanes = yield* Ref.make<ReadonlyMap<string, SharedLane>>(new Map());
+      const watchedConnections = yield* Ref.make<
+        ReadonlyArray<AcpConnection.AcpConnection["Service"]>
+      >([]);
+      const terminationFailed = yield* Ref.make(false);
       const laneCreation = yield* Semaphore.make(1);
       let exposesApplyModelSelection = false;
       let exposesApplyThreadTitle = false;
@@ -264,6 +273,54 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           Effect.asVoid,
         );
 
+      const failSharedConnection = Effect.fn("KiroSharedProviderSession.failSharedConnection")(
+        function* (
+          failedConnection: AcpConnection.AcpConnection["Service"],
+          error: EffectAcpErrors.AcpError,
+        ) {
+          const attached = [...(yield* Ref.get(lanes)).values()].some(
+            (lane) => lane.connection === failedConnection,
+          );
+          if (!attached) return;
+          const first = yield* Ref.modify(terminationFailed, (failed) =>
+            failed ? ([false, true] as const) : ([true, true] as const),
+          );
+          if (!first) return;
+          yield* Queue.fail(
+            events,
+            new ProviderAdapter.ProviderAdapterEventStreamError({
+              driver,
+              providerSessionId,
+              cause: error,
+            }),
+          );
+        },
+      );
+
+      const watchConnection = (
+        watched: AcpConnection.AcpConnection["Service"],
+      ): Effect.Effect<void> =>
+        Ref.modify(watchedConnections, (current) =>
+          current.includes(watched)
+            ? ([false, current] as const)
+            : ([true, [...current, watched]] as const),
+        ).pipe(
+          Effect.flatMap((started) =>
+            started
+              ? watched.termination.pipe(
+                  Effect.flatMap((error) => failSharedConnection(watched, error)),
+                  Effect.ensuring(
+                    Ref.update(watchedConnections, (current) =>
+                      current.filter((candidate) => candidate !== watched),
+                    ),
+                  ),
+                  Effect.forkIn(sessionScope),
+                  Effect.asVoid,
+                )
+              : Effect.void,
+          ),
+        );
+
       const createLane = Effect.fn("KiroSharedProviderSession.createLane")(function* (
         seed: LaneSeed,
       ) {
@@ -271,6 +328,12 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         yield* Scope.addFinalizer(
           sessionScope,
           Scope.close(laneScope, Exit.void).pipe(Effect.ignore),
+        );
+        yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            yield* onActive;
+            yield* Scope.addFinalizer(laneScope, onIdle);
+          }),
         );
         const laneProviderId = laneProviderSessionId(providerSessionId, seed.appThreadId);
         const runtime = yield* base
@@ -281,7 +344,10 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
             runtimePolicy: seed.runtimePolicy,
             ...(seed.initialNativeThreadId === undefined
               ? {}
-              : { initialNativeThreadId: seed.initialNativeThreadId }),
+              : {
+                  initialNativeThreadId: seed.initialNativeThreadId,
+                  requireInitialNativeThreadLoad: true,
+                }),
             ...(seed.initialProviderItemIdentityVersion === undefined
               ? {}
               : {
@@ -293,10 +359,13 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
             Effect.mapError((error) => rewriteError(error, providerSessionId)),
             Effect.onError(() => Scope.close(laneScope, Exit.void).pipe(Effect.ignore)),
           );
+        const laneConnection = yield* connection.pipe(Effect.map(Option.getOrUndefined));
         const lane: SharedLane = {
           appThreadId: seed.appThreadId,
           providerSessionId: laneProviderId,
           runtime,
+          connection: laneConnection,
+          scope: laneScope,
           configuration: yield* Ref.make({
             modelSelection: seed.modelSelection,
             runtimePolicy: seed.runtimePolicy,
@@ -306,6 +375,9 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         if (runtime.applyThreadTitle !== undefined) exposesApplyThreadTitle = true;
         yield* Ref.update(lanes, (current) => new Map(current).set(seed.appThreadId, lane));
         yield* startLanePump(lane, laneScope);
+        if (laneConnection !== undefined) {
+          yield* watchConnection(laneConnection);
+        }
         return lane;
       });
 
@@ -635,6 +707,36 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
             });
           },
         ),
+        unloadThread: Effect.fn("KiroSharedProviderSession.unloadThread")(function* (input) {
+          yield* laneCreation.withPermit(
+            Effect.gen(function* () {
+              const lane = yield* findLaneByProviderThread(input.providerThread);
+              if (lane === undefined || (yield* Ref.get(lanes)).get(lane.appThreadId) !== lane) {
+                return;
+              }
+              yield* Ref.update(lanes, (current) => {
+                const updated = new Map(current);
+                updated.delete(lane.appThreadId);
+                return updated;
+              });
+              yield* Ref.update(lanesByProviderThread, (current) => {
+                const updated = new Map(current);
+                for (const [providerThreadId, candidate] of updated) {
+                  if (candidate === lane) updated.delete(providerThreadId);
+                }
+                return updated;
+              });
+              yield* Ref.update(runtimeRequestLanes, (current) => {
+                const updated = new Map(current);
+                for (const [requestId, candidate] of updated) {
+                  if (candidate === lane) updated.delete(requestId);
+                }
+                return updated;
+              });
+              yield* Scope.close(lane.scope, Exit.void).pipe(Effect.ignore);
+            }),
+          );
+        }),
         respondToRuntimeRequest: (requestInput) =>
           Ref.get(runtimeRequestLanes).pipe(
             Effect.flatMap((current) => {

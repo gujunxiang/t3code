@@ -151,6 +151,8 @@ it.effect(
       const adapter = yield* makeKiroSharedProviderSessionAdapter({
         base,
         connection: Effect.succeedNone,
+        onActive: Effect.void,
+        onIdle: Effect.void,
       });
       const threadA = ThreadId.make("thread:shared-unit-a");
       const threadB = ThreadId.make("thread:shared-unit-b");
@@ -223,6 +225,8 @@ it.effect(
       const adapter = yield* makeKiroSharedProviderSessionAdapter({
         base,
         connection: Effect.succeedNone,
+        onActive: Effect.void,
+        onIdle: Effect.void,
       });
       const threadId = ThreadId.make("thread:shared-unit-no-delegates");
       const modelSelection = selection("default");

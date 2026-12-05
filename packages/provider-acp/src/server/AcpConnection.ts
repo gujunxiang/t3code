@@ -145,6 +145,7 @@ export class AcpConnection extends Context.Service<
     readonly terminate: () => Effect.Effect<void>;
     /** Resolves with the first termination error, including for late waiters. */
     readonly termination: Effect.Effect<EffectAcpErrors.AcpError>;
+    readonly isTerminated: Effect.Effect<boolean>;
   }
 >()("@t3tools/provider-acp/server/AcpConnection") {}
 
@@ -751,6 +752,7 @@ const make = Effect.fn("AcpConnection.make")(function* (
     }),
     terminate,
     termination: Deferred.await(termination),
+    isTerminated: Deferred.isDone(termination),
   } satisfies AcpConnection["Service"];
 });
 

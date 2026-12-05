@@ -598,15 +598,6 @@ const makeKiroSharedConnectionAccess = Effect.fn("KiroAdapterV2.makeSharedConnec
               clientCapabilities: input.clientCapabilities,
               protocolLogging: input.protocolLogging,
               ...(input.requestLogger === undefined ? {} : { requestLogger: input.requestLogger }),
-              ...(input.onIncomingRequest === undefined
-                ? {}
-                : { onIncomingRequest: input.onIncomingRequest }),
-              ...(input.onOutgoingResponseFailure === undefined
-                ? {}
-                : { onOutgoingResponseFailure: input.onOutgoingResponseFailure }),
-              ...(input.onOutgoingResponse === undefined
-                ? {}
-                : { onOutgoingResponse: input.onOutgoingResponse }),
               ...(input.onUndecodableNotification === undefined
                 ? {}
                 : { onUndecodableNotification: input.onUndecodableNotification }),
@@ -635,7 +626,17 @@ const makeKiroSharedConnectionAccess = Effect.fn("KiroAdapterV2.makeSharedConnec
               ...options.environment,
               ...input.processEnvironment,
             }),
-            transport: AcpConnection.makeSessionTransport(connection),
+            transport: AcpConnection.makeSessionTransport(connection, {
+              ...(runtimeInput.onIncomingRequest === undefined
+                ? {}
+                : { onIncomingRequest: runtimeInput.onIncomingRequest }),
+              ...(runtimeInput.onOutgoingResponseFailure === undefined
+                ? {}
+                : { onOutgoingResponseFailure: runtimeInput.onOutgoingResponseFailure }),
+              ...(runtimeInput.onOutgoingResponse === undefined
+                ? {}
+                : { onOutgoingResponse: runtimeInput.onOutgoingResponse }),
+            }),
           });
         }),
       );

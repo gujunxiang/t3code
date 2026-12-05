@@ -41,6 +41,11 @@ type UnknownExtRequestHandler = Parameters<AcpClientService["handleUnknownExtReq
 type UnknownExtNotificationHandler = Parameters<
   AcpClientService["handleUnknownExtNotification"]
 >[0];
+type IncomingRequestHandler = NonNullable<EffectAcpClient.AcpClientOptions["onIncomingRequest"]>;
+type OutgoingResponseHandler = NonNullable<EffectAcpClient.AcpClientOptions["onOutgoingResponse"]>;
+type OutgoingResponseFailureHandler = NonNullable<
+  EffectAcpClient.AcpClientOptions["onOutgoingResponseFailure"]
+>;
 
 /**
  * Per-provider-thread client handlers. The connection registers one raw ACP
@@ -67,6 +72,9 @@ export interface AcpConnectionSessionHandlers {
   readonly onElicitationComplete?: ElicitationCompleteHandler;
   readonly onUnknownExtRequest?: UnknownExtRequestHandler;
   readonly onUnknownExtNotification?: UnknownExtNotificationHandler;
+  readonly onIncomingRequest?: IncomingRequestHandler;
+  readonly onOutgoingResponse?: OutgoingResponseHandler;
+  readonly onOutgoingResponseFailure?: OutgoingResponseFailureHandler;
   /** Called once when the shared process ends; every attached session receives the same error. */
   readonly onTermination?: (error: EffectAcpErrors.AcpError) => Effect.Effect<void>;
 }
@@ -147,6 +155,12 @@ export interface AcpConnectionSessionTransport {
   readonly release: Effect.Effect<void>;
 }
 
+export interface AcpConnectionSessionCallbacks {
+  readonly onIncomingRequest?: IncomingRequestHandler;
+  readonly onOutgoingResponse?: OutgoingResponseHandler;
+  readonly onOutgoingResponseFailure?: OutgoingResponseFailureHandler;
+}
+
 const make = Effect.fn("AcpConnection.make")(function* (
   options: AcpConnectionOptions,
 ): Effect.fn.Return<
@@ -161,6 +175,7 @@ const make = Effect.fn("AcpConnection.make")(function* (
   const bufferedSessionUpdates = yield* Ref.make(
     new Map<string, ReadonlyArray<SessionUpdateHandler>>(),
   );
+  const responseSessionIds = yield* Ref.make(new Map<string, string>());
   const elicitationSessions = yield* Ref.make(new Map<string, string | null>());
   const stderrTail = yield* Ref.make("");
   const stderrDrained = yield* Deferred.make<void>();
@@ -315,10 +330,8 @@ const make = Effect.fn("AcpConnection.make")(function* (
             Scope.close(runtimeScope, Exit.fail(error)).pipe(Effect.forkDetach, Effect.asVoid),
           ),
         ),
-      ...(options.onOutgoingResponseFailure
-        ? { onOutgoingResponseFailure: options.onOutgoingResponseFailure }
-        : {}),
-      ...(options.onOutgoingResponse ? { onOutgoingResponse: options.onOutgoingResponse } : {}),
+      onOutgoingResponseFailure: (requestId, error) => routeOutgoingResponse(requestId, error),
+      onOutgoingResponse: (requestId) => routeOutgoingResponse(requestId),
       ...(options.onUndecodableNotification
         ? { onUndecodableNotification: options.onUndecodableNotification }
         : {}),
@@ -353,20 +366,94 @@ const make = Effect.fn("AcpConnection.make")(function* (
   );
   const onlySession = onlySessionEntry.pipe(Effect.map(([, handlers]) => handlers));
 
+  // Responses carry only their request id, so remember which session sent the request.
+  const observeSessionRequest = (
+    sessionId: string,
+    handlers: AcpConnectionSessionHandlers,
+    context: { readonly requestId: string; readonly method: string },
+    payload: unknown,
+  ) =>
+    Ref.update(responseSessionIds, (current) =>
+      new Map(current).set(context.requestId, sessionId),
+    ).pipe(
+      Effect.andThen(
+        handlers.onIncomingRequest?.(context.requestId, context.method, payload) ?? Effect.void,
+      ),
+    );
+
   const routeSession = <A>(
     sessionId: string,
+    context: { readonly requestId: string; readonly method: string },
+    payload: unknown,
     run: (handlers: AcpConnectionSessionHandlers) => Effect.Effect<A, EffectAcpErrors.AcpError>,
-  ) => handlersFor(sessionId).pipe(Effect.flatMap(run));
+  ) =>
+    handlersFor(sessionId).pipe(
+      Effect.flatMap((handlers) =>
+        observeSessionRequest(sessionId, handlers, context, payload).pipe(
+          Effect.andThen(run(handlers)),
+        ),
+      ),
+    );
 
   const routeMaybeSession = <A>(
+    params: unknown,
+    context: { readonly requestId: string; readonly method: string },
+    run: (handlers: AcpConnectionSessionHandlers) => Effect.Effect<A, EffectAcpErrors.AcpError>,
+  ) => {
+    const sessionId = requestSessionId(params);
+    return sessionId === undefined
+      ? onlySessionEntry.pipe(
+          Effect.flatMap(([ownerSessionId, handlers]) =>
+            observeSessionRequest(ownerSessionId, handlers, context, params).pipe(
+              Effect.andThen(run(handlers)),
+            ),
+          ),
+        )
+      : routeSession(sessionId, context, params, run);
+  };
+
+  const routeNotificationMaybeSession = <A>(
     params: unknown,
     run: (handlers: AcpConnectionSessionHandlers) => Effect.Effect<A, EffectAcpErrors.AcpError>,
   ) => {
     const sessionId = requestSessionId(params);
     return sessionId === undefined
       ? onlySession.pipe(Effect.flatMap(run))
-      : routeSession(sessionId, run);
+      : handlersFor(sessionId).pipe(Effect.flatMap(run));
   };
+
+  const routeOutgoingResponse = (
+    requestId: string,
+    failure?: EffectAcpErrors.AcpError,
+  ): Effect.Effect<void> =>
+    Ref.modify(responseSessionIds, (current) => {
+      const sessionId = current.get(requestId);
+      if (sessionId === undefined) return [undefined, current] as const;
+      const next = new Map(current);
+      next.delete(requestId);
+      return [sessionId, next] as const;
+    }).pipe(
+      Effect.flatMap((sessionId) =>
+        sessionId === undefined
+          ? ((failure === undefined
+              ? options.onOutgoingResponse?.(requestId)
+              : options.onOutgoingResponseFailure?.(requestId, failure)) ?? Effect.void)
+          : Ref.get(sessions).pipe(
+              Effect.flatMap((current) => {
+                const handlers = current.get(sessionId);
+                return (
+                  (failure === undefined
+                    ? handlers?.onOutgoingResponse?.(requestId)
+                    : handlers?.onOutgoingResponseFailure?.(requestId, failure)) ??
+                  (failure === undefined
+                    ? options.onOutgoingResponse?.(requestId)
+                    : options.onOutgoingResponseFailure?.(requestId, failure)) ??
+                  Effect.void
+                );
+              }),
+            ),
+      ),
+    );
 
   yield* client.handleSessionUpdate((notification) =>
     Ref.get(sessions).pipe(
@@ -392,9 +479,15 @@ const make = Effect.fn("AcpConnection.make")(function* (
     Ref.get(sessions).pipe(
       Effect.flatMap((current) => {
         const handlers = current.get(request.sessionId);
-        return handlers?.onRequestPermission
-          ? handlers.onRequestPermission(request, context)
-          : Effect.succeed({ outcome: { outcome: "cancelled" } } as const);
+        if (handlers === undefined) {
+          return Effect.succeed({ outcome: { outcome: "cancelled" } } as const);
+        }
+        return observeSessionRequest(request.sessionId, handlers, context, request).pipe(
+          Effect.andThen(
+            handlers.onRequestPermission?.(request, context) ??
+              Effect.succeed({ outcome: { outcome: "cancelled" } } as const),
+          ),
+        );
       }),
     ),
   );
@@ -420,56 +513,60 @@ const make = Effect.fn("AcpConnection.make")(function* (
         }),
       ),
       Effect.flatMap(([sessionId, handlers]) =>
-        handlers.onElicitation
-          ? handlers.onElicitation(request, context)
-          : Effect.fail(unknownSessionError(sessionId)),
+        observeSessionRequest(sessionId, handlers, context, request).pipe(
+          Effect.andThen(
+            handlers.onElicitation
+              ? handlers.onElicitation(request, context)
+              : Effect.fail(unknownSessionError(sessionId)),
+          ),
+        ),
       ),
     );
   });
   yield* client.handleReadTextFile((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onReadTextFile
         ? handlers.onReadTextFile(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
     ),
   );
   yield* client.handleWriteTextFile((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onWriteTextFile
         ? handlers.onWriteTextFile(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
     ),
   );
   yield* client.handleCreateTerminal((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onCreateTerminal
         ? handlers.onCreateTerminal(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
     ),
   );
   yield* client.handleTerminalOutput((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onTerminalOutput
         ? handlers.onTerminalOutput(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
     ),
   );
   yield* client.handleTerminalWaitForExit((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onTerminalWaitForExit
         ? handlers.onTerminalWaitForExit(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
     ),
   );
   yield* client.handleTerminalKill((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onTerminalKill
         ? handlers.onTerminalKill(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
     ),
   );
   yield* client.handleTerminalRelease((request, context) =>
-    routeSession(request.sessionId, (handlers) =>
+    routeSession(request.sessionId, context, request, (handlers) =>
       handlers.onTerminalRelease
         ? handlers.onTerminalRelease(request, context)
         : Effect.fail(unknownSessionError(request.sessionId)),
@@ -550,14 +647,14 @@ const make = Effect.fn("AcpConnection.make")(function* (
     ),
   );
   yield* client.handleUnknownExtRequest((method, params, context) =>
-    routeMaybeSession(params, (handlers) =>
+    routeMaybeSession(params, context, (handlers) =>
       handlers.onUnknownExtRequest
         ? handlers.onUnknownExtRequest(method, params, context)
         : Effect.fail(EffectAcpErrors.AcpRequestError.methodNotFound(method)),
     ),
   );
   yield* client.handleUnknownExtNotification((method, params) =>
-    routeMaybeSession(params, (handlers) =>
+    routeNotificationMaybeSession(params, (handlers) =>
       handlers.onUnknownExtNotification
         ? handlers.onUnknownExtNotification(method, params)
         : Effect.fail(EffectAcpErrors.AcpRequestError.methodNotFound(method)),
@@ -637,6 +734,13 @@ const make = Effect.fn("AcpConnection.make")(function* (
         next.delete(sessionId);
         return next;
       });
+      yield* Ref.update(responseSessionIds, (current) => {
+        const next = new Map(current);
+        for (const [requestId, ownerSessionId] of next) {
+          if (ownerSessionId === sessionId) next.delete(requestId);
+        }
+        return next;
+      });
       yield* Ref.update(elicitationSessions, (current) => {
         const next = new Map(current);
         for (const [elicitationId, owner] of next) {
@@ -660,6 +764,7 @@ export const layer = (
 
 export const makeSessionTransport = (
   connection: AcpConnection["Service"],
+  callbacks: AcpConnectionSessionCallbacks = {},
 ): AcpConnectionSessionTransport => {
   const sessionUpdateHandlers: Array<SessionUpdateCallback> = [];
   const elicitationCompleteHandlers: Array<ElicitationCompleteHandler> = [];
@@ -748,6 +853,15 @@ export const makeSessionTransport = (
       unknownExtNotification === undefined
         ? methodNotHandled(method)
         : unknownExtNotification(method, params),
+    ...(callbacks.onIncomingRequest === undefined
+      ? {}
+      : { onIncomingRequest: callbacks.onIncomingRequest }),
+    ...(callbacks.onOutgoingResponse === undefined
+      ? {}
+      : { onOutgoingResponse: callbacks.onOutgoingResponse }),
+    ...(callbacks.onOutgoingResponseFailure === undefined
+      ? {}
+      : { onOutgoingResponseFailure: callbacks.onOutgoingResponseFailure }),
   };
 
   const bindSession = Effect.fn("AcpConnectionSessionTransport.bindSession")(function* (

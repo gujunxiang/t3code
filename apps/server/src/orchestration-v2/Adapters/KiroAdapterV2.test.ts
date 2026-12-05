@@ -1608,6 +1608,11 @@ interface KiroMultiSessionTranscript {
 describe("KiroAdapterV2 shared connection", () => {
   const sharedPrompt = (sessionId: string): Frame =>
     outbound("session/prompt", { sessionId, prompt: "<any>" });
+  const sharedCancel = (sessionId: string): Frame => ({
+    type: "expect_outbound",
+    label: `session/cancel:${sessionId}`,
+    frame: { kind: "notification", method: "session/cancel", params: { sessionId } },
+  });
   const sharedUpdate = (sessionId: string, text: string): Frame => ({
     type: "emit_inbound",
     frame: {
@@ -1622,7 +1627,90 @@ describe("KiroAdapterV2 shared connection", () => {
       },
     },
   });
+  const sharedKiroInfo = (sessionId: string, kiro: Record<string, unknown>): Frame => ({
+    type: "emit_inbound",
+    frame: {
+      kind: "notification",
+      method: "session/update",
+      params: {
+        sessionId,
+        update: { sessionUpdate: "session_info_update", _meta: { kiro } },
+      },
+    },
+  });
+  const sharedToolCall = (sessionId: string, toolCallId: string, title: string): Frame => ({
+    type: "emit_inbound",
+    frame: {
+      kind: "notification",
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId,
+          title,
+          kind: "other",
+          status: "in_progress",
+        },
+      },
+    },
+  });
+  const sharedToolDone = (sessionId: string, toolCallId: string): Frame => ({
+    type: "emit_inbound",
+    frame: {
+      kind: "notification",
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "tool_call_update",
+          toolCallId,
+          status: "completed",
+        },
+      },
+    },
+  });
+  const sharedPermission = (sessionId: string): Frame => ({
+    type: "emit_inbound",
+    frame: {
+      kind: "request",
+      method: "session/request_permission",
+      params: {
+        sessionId,
+        toolCall: {
+          toolCallId: `${sessionId}-permission`,
+          title: "Write file",
+          kind: "edit",
+        },
+        options: [
+          { optionId: "accept", name: "Allow", kind: "allow_once" },
+          { optionId: "reject", name: "Deny", kind: "reject_once" },
+        ],
+      },
+    },
+  });
+  const sharedPermissionResult = (optionId: string): Frame => ({
+    type: "expect_outbound",
+    label: "session/request_permission.result",
+    frame: {
+      kind: "response",
+      method: "session/request_permission",
+      result: { outcome: { outcome: "selected", optionId } },
+    },
+  });
+  const sharedSetConfig = (sessionId: string, configId: string, value: string): Frame =>
+    outbound("session/set_config_option", { sessionId, configId, value });
+  const sharedConfigResult = (configOptions: ReadonlyArray<unknown>): Frame =>
+    answer("session/set_config_option", { configOptions });
+  const sharedSessionSetup = (sessionId: string, configOptions: ReadonlyArray<unknown>): Frame =>
+    answer("session/new", {
+      ...sessionSetup(configOptions),
+      sessionId,
+      _meta: { ...sessionSetup(configOptions)._meta, id: sessionId },
+    });
   const sharedPromptResult = (): Frame => answer("session/prompt", { stopReason: "end_turn" });
+  const sharedCancelledPromptResult = (): Frame =>
+    answer("session/prompt", { stopReason: "cancelled" });
 
   it.effect("hosts two provider sessions on one Kiro process behind the internal switch", () =>
     Effect.scoped(
@@ -1807,5 +1895,323 @@ describe("KiroAdapterV2 shared connection", () => {
         assert.equal(status.cursor, total);
       }).pipe(Effect.provide(testLayer)),
     ),
+  );
+
+  it.effect(
+    "keeps cancellation, configuration, context, and turn state on the owning provider thread",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const replayDir = yield* fileSystem.makeTempDirectoryScoped({
+            prefix: "t3-kiro-shared-state-",
+          });
+          const statusPath = path.join(replayDir, "status.json");
+          const transcriptPath = path.join(replayDir, "transcript.json");
+          const scriptPath = yield* path.fromFileUrl(
+            new URL("../../../scripts/acp-replay-agent.ts", import.meta.url),
+          );
+          const alphaSessionId = "sess-kiro-alpha-state";
+          const betaSessionId = "sess-kiro-beta-state";
+          const alphaModel = "claude-sonnet-4.5";
+          const alphaConfigOptions = [modeOption, kiroModelOption("auto"), autopilotOption("off")];
+          const alphaConfiguredOptions = [
+            modeOption,
+            kiroModelOption(alphaModel),
+            autopilotOption("off"),
+          ];
+          const alphaAutopilotOptions = [
+            modeOption,
+            kiroModelOption(alphaModel),
+            autopilotOption("on"),
+          ];
+          const betaConfigOptions = [modeOption, kiroModelOption("auto"), autopilotOption("on")];
+          const betaConfiguredOptions = [
+            modeOption,
+            kiroModelOption("auto"),
+            autopilotOption("off"),
+          ];
+          const transcript: KiroMultiSessionTranscript = {
+            scenario: "kiro-shared-thread-state",
+            mode: "multi-session",
+            initialize: KIRO_V3_INITIALIZE,
+            sessions: [
+              {
+                sessionId: alphaSessionId,
+                entries: [
+                  outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+                  sharedSessionSetup(alphaSessionId, alphaConfigOptions),
+                  sharedSetConfig(alphaSessionId, "model", alphaModel),
+                  sharedConfigResult(alphaConfiguredOptions),
+                  sharedSetConfig(alphaSessionId, "autopilot", "on"),
+                  sharedConfigResult(alphaAutopilotOptions),
+                  sharedPrompt(alphaSessionId),
+                  sharedUpdate(alphaSessionId, "alpha working"),
+                  sharedKiroInfo(alphaSessionId, {
+                    kind: "context_usage",
+                    contextUsage: { usagePercentage: 7.5 },
+                    usagePercentage: 7.5,
+                  }),
+                  sharedToolCall(alphaSessionId, "alpha-tool", "Alpha edit"),
+                  sharedCancel(alphaSessionId),
+                  sharedCancelledPromptResult(),
+                ],
+              },
+              {
+                sessionId: betaSessionId,
+                entries: [
+                  outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+                  sharedSessionSetup(betaSessionId, betaConfigOptions),
+                  sharedSetConfig(betaSessionId, "autopilot", "off"),
+                  sharedConfigResult(betaConfiguredOptions),
+                  // Beta still reads its own default model; a leaked alpha model would write it back.
+                  sharedPrompt(betaSessionId),
+                  sharedUpdate(betaSessionId, "beta working"),
+                  sharedToolCall(betaSessionId, "beta-tool", "Beta edit"),
+                  sharedPermission(betaSessionId),
+                  sharedPermissionResult("accept"),
+                  sharedToolDone(betaSessionId, "beta-tool"),
+                  sharedKiroInfo(betaSessionId, {
+                    kind: "context_usage",
+                    contextUsage: { usagePercentage: 18.25 },
+                    usagePercentage: 18.25,
+                  }),
+                  sharedUpdate(betaSessionId, "beta done"),
+                  sharedPromptResult(),
+                ],
+              },
+            ],
+          };
+          yield* fileSystem
+            .writeFileString(transcriptPath, JSON.stringify(transcript))
+            .pipe(Effect.orDie);
+
+          const instanceId = ProviderInstanceId.make("kiro-shared-state");
+          let spawnCount = 0;
+          const adapter = yield* makeKiroAdapterV2({
+            instanceId,
+            settings: ENABLED_KIRO_SETTINGS,
+            environment: {},
+            selfInvocation: yield* resolveSelfInvocation(),
+            internalSharedConnection: true,
+            internalSharedSpawn: () => {
+              spawnCount += 1;
+              return {
+                command: process.execPath,
+                args: ["--experimental-strip-types", scriptPath],
+                cwd: replayDir,
+                env: {
+                  ...process.env,
+                  T3_ACP_REPLAY_TRANSCRIPT_PATH: transcriptPath,
+                  T3_ACP_REPLAY_STATUS_PATH: statusPath,
+                  T3_ACP_REPLAY_WORKSPACE: replayDir,
+                },
+              };
+            },
+          });
+          const capabilities = yield* adapter.getCapabilities();
+          assert.isFalse(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
+
+          const alphaPolicy = ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: replayDir,
+          });
+          const betaPolicy = ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "approval-required",
+            interactionMode: "default",
+            cwd: replayDir,
+          });
+          const alphaSelection = { instanceId, model: alphaModel };
+          const betaSelection = { instanceId, model: "auto" };
+          const threadA = ThreadId.make("thread-kiro-shared-state-alpha");
+          const threadB = ThreadId.make("thread-kiro-shared-state-beta");
+          const sessionA = yield* adapter.openSession({
+            threadId: threadA,
+            providerSessionId: ProviderSessionId.make("provider-session-state-alpha"),
+            modelSelection: alphaSelection,
+            runtimePolicy: alphaPolicy,
+          });
+          const sessionB = yield* adapter.openSession({
+            threadId: threadB,
+            providerSessionId: ProviderSessionId.make("provider-session-state-beta"),
+            modelSelection: betaSelection,
+            runtimePolicy: betaPolicy,
+          });
+          const providerThreadA = yield* sessionA.ensureThread({
+            threadId: threadA,
+            modelSelection: alphaSelection,
+            runtimePolicy: alphaPolicy,
+          });
+          const providerThreadB = yield* sessionB.ensureThread({
+            threadId: threadB,
+            modelSelection: betaSelection,
+            runtimePolicy: betaPolicy,
+          });
+          assert.equal(spawnCount, 1);
+          assert.notEqual(providerThreadA.providerSessionId, providerThreadB.providerSessionId);
+          assert.notEqual(
+            providerThreadA.nativeThreadRef?.nativeId,
+            providerThreadB.nativeThreadRef?.nativeId,
+          );
+
+          const now = yield* DateTime.now;
+          const turnFor = (
+            threadId: ThreadId,
+            providerThread: typeof providerThreadA,
+            suffix: string,
+            modelSelection: ModelSelection,
+            runtimePolicy: ProviderAdapterV2RuntimePolicy,
+          ): ProviderAdapterV2TurnInput => ({
+            appThread: {
+              createdBy: "user",
+              creationSource: "web",
+              id: threadId,
+              projectId: ProjectId.make(`project:${threadId}`),
+              title: "Kiro shared thread state test",
+              providerInstanceId: instanceId,
+              modelSelection,
+              runtimeMode: runtimePolicy.runtimeMode,
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              activeProviderThreadId: providerThread.id,
+              lineage: {
+                parentThreadId: null,
+                relationshipToParent: null,
+                rootThreadId: threadId,
+              },
+              forkedFrom: null,
+              createdAt: now,
+              updatedAt: now,
+              archivedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+              deletedAt: null,
+            },
+            threadId,
+            runId: RunId.make(`run:${suffix}`),
+            runOrdinal: 1,
+            providerTurnOrdinal: 1,
+            attemptId: RunAttemptId.make(`attempt:${suffix}`),
+            rootNodeId: NodeId.make(`node:${suffix}`),
+            providerThread,
+            message: {
+              createdBy: "user",
+              creationSource: "web",
+              messageId: MessageId.make(`message:${suffix}`),
+              text: suffix,
+              attachments: [],
+            },
+            modelSelection,
+            runtimePolicy,
+          });
+
+          const alphaRunning = yield* Deferred.make<ProviderTurnId>();
+          const betaPermission = yield* Deferred.make<RuntimeRequestId>();
+          const collectSharedTurn = (
+            events: Stream.Stream<ProviderAdapterV2Event, ProviderAdapterV2Error>,
+            onEvent: (event: ProviderAdapterV2Event) => Effect.Effect<void> = () => Effect.void,
+          ) =>
+            events.pipe(
+              Stream.tap(onEvent),
+              Stream.takeUntil((event) => event.type === "turn.terminal"),
+              Stream.runCollect,
+              Effect.map((collected) => Array.from(collected)),
+            );
+          const eventsA = yield* collectSharedTurn(sessionA.events, (event) => {
+            if (event.type === "provider_turn.updated" && event.providerTurn.status === "running") {
+              return Deferred.succeed(alphaRunning, event.providerTurn.id).pipe(Effect.asVoid);
+            }
+            return Effect.void;
+          }).pipe(Effect.forkChild);
+          const eventsB = yield* collectSharedTurn(sessionB.events, (event) =>
+            event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending"
+              ? Deferred.succeed(betaPermission, event.runtimeRequest.id).pipe(Effect.asVoid)
+              : Effect.void,
+          ).pipe(Effect.forkChild);
+
+          yield* Effect.all(
+            [
+              sessionA.startTurn(
+                turnFor(threadA, providerThreadA, "alpha state", alphaSelection, alphaPolicy),
+              ),
+              sessionB.startTurn(
+                turnFor(threadB, providerThreadB, "beta state", betaSelection, betaPolicy),
+              ),
+            ],
+            { concurrency: "unbounded" },
+          );
+          const alphaTurnId = yield* Deferred.await(alphaRunning);
+          const betaRequestId = yield* Deferred.await(betaPermission);
+          yield* sessionA.interruptTurn({
+            providerThread: providerThreadA,
+            providerTurnId: alphaTurnId,
+          });
+          assert.isTrue(yield* Deferred.isDone(betaPermission));
+          assert.isUndefined(eventsB.pollUnsafe(), "cancelling alpha must not settle beta");
+          yield* sessionB.respondToRuntimeRequest({
+            requestId: betaRequestId,
+            decision: "accept",
+          });
+
+          const collectedA = yield* Fiber.join(eventsA);
+          const collectedB = yield* Fiber.join(eventsB);
+          assert.equal(terminalStatus(collectedA), "interrupted");
+          assert.equal(terminalStatus(collectedB), "completed");
+
+          const alphaText = JSON.stringify(collectedA);
+          const betaText = JSON.stringify(collectedB);
+          assert.include(alphaText, "alpha working");
+          assert.include(alphaText, "Alpha edit");
+          assert.notInclude(alphaText, "beta working");
+          assert.notInclude(alphaText, "Beta edit");
+          assert.include(betaText, "beta working");
+          assert.include(betaText, "Beta edit");
+          assert.include(betaText, "beta done");
+          assert.notInclude(betaText, "alpha working");
+          assert.notInclude(betaText, "Alpha edit");
+          assert.notInclude(alphaText, threadB);
+          assert.notInclude(betaText, threadA);
+
+          const contextUsage = (events: ReadonlyArray<ProviderAdapterV2Event>) =>
+            events.findLast(
+              (event) =>
+                event.type === "provider_thread.updated" &&
+                event.providerThread.contextUsage !== null,
+            );
+          const alphaUsage = contextUsage(collectedA);
+          const betaUsage = contextUsage(collectedB);
+          assert.equal(
+            alphaUsage?.type === "provider_thread.updated"
+              ? alphaUsage.providerThread.contextUsage?.usedPercentage
+              : undefined,
+            7.5,
+          );
+          assert.equal(
+            betaUsage?.type === "provider_thread.updated"
+              ? betaUsage.providerThread.contextUsage?.usedPercentage
+              : undefined,
+            18.25,
+          );
+          assert.include(
+            JSON.stringify(collectedB.filter((event) => event.type === "runtime_request.updated")),
+            threadB,
+          );
+
+          const status = JSON.parse(
+            yield* fileSystem.readFileString(statusPath).pipe(Effect.orDie),
+          ) as { cursor: number; total: number; failure?: unknown };
+          const total = transcript.sessions.reduce(
+            (count, session) => count + session.entries.length,
+            0,
+          );
+          assert.equal(status.failure, undefined);
+          assert.equal(status.total, total);
+          assert.equal(status.cursor, total);
+        }).pipe(Effect.provide(testLayer)),
+      ),
   );
 });

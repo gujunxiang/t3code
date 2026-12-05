@@ -374,9 +374,12 @@ interface MultiSessionState {
   readonly sessionId: string;
   readonly workspace: string;
   readonly entries: ReadonlyArray<ReplayEntry>;
+  readonly config: Map<string, string>;
   cursor: number;
   readonly pendingClientRequestIds: Map<string, Array<string | number>>;
 }
+
+const CONFIG_ASSERTION_METHOD = "_t3/replay/assert_session_config";
 
 const DEFAULT_INITIALIZE = {
   protocolVersion: 1,
@@ -534,6 +537,53 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
     }
   };
 
+  const recordConfigOptions = (state: MultiSessionState, value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    for (const option of value) {
+      if (typeof option !== "object" || option === null) continue;
+      const id = Reflect.get(option, "id");
+      const currentValue = Reflect.get(option, "currentValue");
+      if (typeof id === "string" && ["string", "boolean"].includes(typeof currentValue)) {
+        state.config.set(id, String(currentValue));
+      }
+    }
+  };
+
+  const recordConfigWrite = (state: MultiSessionState, actual: LogicalFrame): void => {
+    if (actual.kind !== "request") return;
+    const params = actual.params as
+      | { readonly configId?: unknown; readonly value?: unknown; readonly modeId?: unknown }
+      | undefined;
+    if (
+      actual.method === "session/set_config_option" &&
+      typeof params?.configId === "string" &&
+      ["string", "boolean"].includes(typeof params.value)
+    ) {
+      state.config.set(params.configId, String(params.value));
+    } else if (actual.method === "session/set_mode" && typeof params?.modeId === "string") {
+      state.config.set("mode", params.modeId);
+    }
+  };
+
+  const assertSessionConfig = (state: MultiSessionState, frame: LogicalFrame): boolean => {
+    const params = frame.params as { readonly config?: unknown } | undefined;
+    if (typeof params?.config !== "object" || params.config === null) {
+      stopWithFailure(state, "Config assertion has no config object", frame);
+      return false;
+    }
+    for (const [id, expected] of Object.entries(params.config)) {
+      const actual = state.config.get(id);
+      if (actual !== expected) {
+        stopWithFailure(state, `Session config ${id} was ${actual ?? "unset"}, not ${expected}`, {
+          frame,
+          config: Object.fromEntries(state.config),
+        });
+        return false;
+      }
+    }
+    return true;
+  };
+
   const flushInbound = (state: MultiSessionState, requestId?: string | number | null): void => {
     const wasStopped = stopped;
     const messages: Array<JsonRpcMessage> = [];
@@ -577,6 +627,17 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
           break;
         }
       }
+      if (frame.kind === "notification" && frame.method === CONFIG_ASSERTION_METHOD) {
+        if (!assertSessionConfig(state, frame)) break;
+        state.cursor += 1;
+        continue;
+      }
+      if (frame.kind === "response") {
+        recordConfigOptions(
+          state,
+          (frame.result as { readonly configOptions?: unknown } | undefined)?.configOptions,
+        );
+      }
       const message = inboundMessage(state, frame);
       if (message === undefined) break;
       messages.push(message);
@@ -597,6 +658,7 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
       sessionId: sessionSpec.sessionId,
       workspace: cwd ?? sessionSpec.workspace ?? replayWorkspace,
       entries: sessionSpec.entries,
+      config: new Map(),
       cursor: 0,
       pendingClientRequestIds: new Map(),
     };
@@ -639,6 +701,7 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
     message: JsonRpcMessage,
     actual: LogicalFrame,
   ): void => {
+    recordConfigWrite(state, actual);
     const entry = state.entries[state.cursor];
     if (
       entry?.type === "expect_outbound" &&

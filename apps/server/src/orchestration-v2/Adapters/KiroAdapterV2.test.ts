@@ -1780,6 +1780,7 @@ describe("KiroAdapterV2 shared connection", () => {
         });
         const capabilities = yield* adapter.getCapabilities();
         assert.isFalse(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
+        assert.isFalse(capabilities.sessions.supportsRuntimeModeSwitchInSession);
 
         const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "approval-required",
@@ -2335,6 +2336,7 @@ describe("KiroAdapterV2 shared connection", () => {
         });
         const capabilities = yield* adapter.getCapabilities();
         assert.isTrue(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
+        assert.isTrue(capabilities.sessions.supportsRuntimeModeSwitchInSession);
 
         const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "approval-required",
@@ -2354,6 +2356,9 @@ describe("KiroAdapterV2 shared connection", () => {
         });
         assert.isTrue(
           session.providerSession.capabilities.sessions.supportsMultipleProviderThreadsPerSession,
+        );
+        assert.isTrue(
+          session.providerSession.capabilities.sessions.supportsRuntimeModeSwitchInSession,
         );
         const providerThreadA = yield* session.ensureThread({
           threadId: threadA,

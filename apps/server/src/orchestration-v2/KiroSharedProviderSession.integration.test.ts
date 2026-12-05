@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
   MessageId,
+  type ModelSelection,
   type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadProjection,
@@ -26,6 +27,19 @@ import { layerProviderReplay } from "./testkit/ProviderReplayHarness.ts";
 
 const INSTANCE_ID = ProviderInstanceId.make("kiro");
 const MODEL_SELECTION = { instanceId: INSTANCE_ID, model: "default" };
+const ALPHA_CONFIGURED_MODEL = {
+  instanceId: INSTANCE_ID,
+  model: "claude-sonnet-4.5",
+  options: [
+    { id: "mode", value: "spec" },
+    { id: "reasoningEffort", value: "high" },
+  ],
+} satisfies ModelSelection;
+const BETA_CONFIGURED_MODEL = {
+  instanceId: INSTANCE_ID,
+  model: "claude-opus-4.6",
+  options: [{ id: "mode", value: "spec" }],
+} satisfies ModelSelection;
 const ALPHA_SESSION_ID = "sess-kiro-shared-orchestrator-alpha";
 const BETA_SESSION_ID = "sess-kiro-shared-orchestrator-beta";
 
@@ -59,6 +73,122 @@ const configOptions = [
     options: [option("auto", "Auto")],
   },
 ];
+
+type LaneConfig = {
+  readonly mode: "vibe" | "spec" | "plan";
+  readonly model: "auto" | "claude-sonnet-4.5" | "claude-opus-4.6";
+  readonly autopilot: "on" | "off";
+  readonly effort?: "medium" | "high";
+};
+
+const laneConfigOptions = (config: LaneConfig) => [
+  {
+    type: "select",
+    id: "mode",
+    name: "Mode",
+    category: "mode",
+    currentValue: config.mode,
+    options: [option("vibe", "Default"), option("spec", "Spec"), option("plan", "Plan")],
+  },
+  {
+    type: "select",
+    id: "model",
+    name: "Model",
+    category: "model",
+    currentValue: config.model,
+    options: [
+      option("auto", "Auto"),
+      option("claude-sonnet-4.5", "Claude Sonnet 4.5"),
+      option("claude-opus-4.6", "Claude Opus 4.6"),
+    ],
+  },
+  {
+    type: "select",
+    id: "autopilot",
+    name: "Autopilot",
+    currentValue: config.autopilot,
+    options: [option("on", "Autopilot"), option("off", "Supervised")],
+  },
+  ...(config.effort === undefined
+    ? []
+    : [
+        {
+          type: "select",
+          id: "effortLevel",
+          name: "Effort",
+          category: "thought_level",
+          currentValue: config.effort,
+          options: [option("medium"), option("high")],
+        },
+      ]),
+];
+
+const laneSessionSetup = (sessionId: string, config: LaneConfig) => ({
+  _meta: { schemaVersion: "1.0.0", id: sessionId, agentMode: config.mode, source: "local" },
+  sessionId,
+  modes: {
+    currentModeId: config.mode,
+    availableModes: [
+      { id: "vibe", name: "Default" },
+      { id: "spec", name: "Spec" },
+      { id: "plan", name: "Plan" },
+    ],
+  },
+  configOptions: laneConfigOptions(config),
+});
+
+const laneSessionNew = (
+  sessionId: string,
+  config: LaneConfig,
+): ReadonlyArray<ProviderReplayEntry> => [
+  {
+    type: "expect_outbound",
+    frame: {
+      kind: "request",
+      method: "session/new",
+      params: { cwd: "<workspace>", mcpServers: "<any>" },
+    },
+  },
+  {
+    type: "emit_inbound",
+    frame: {
+      kind: "response",
+      method: "session/new",
+      result: laneSessionSetup(sessionId, config),
+    },
+  },
+];
+
+const setLaneConfig = (
+  sessionId: string,
+  configId: string,
+  value: string,
+): ProviderReplayEntry => ({
+  type: "expect_outbound",
+  frame: {
+    kind: "request",
+    method: "session/set_config_option",
+    params: { sessionId, configId, value },
+  },
+});
+
+const laneConfigResult = (config: LaneConfig): ProviderReplayEntry => ({
+  type: "emit_inbound",
+  frame: {
+    kind: "response",
+    method: "session/set_config_option",
+    result: { configOptions: laneConfigOptions(config) },
+  },
+});
+
+const assertLaneConfig = (config: Record<string, string>): ProviderReplayEntry => ({
+  type: "emit_inbound",
+  frame: {
+    kind: "notification",
+    method: "_t3/replay/assert_session_config",
+    params: { config },
+  },
+});
 
 const sessionSetup = (sessionId: string) => ({
   _meta: { schemaVersion: "1.0.0", id: sessionId, agentMode: "vibe", source: "local" },
@@ -173,7 +303,12 @@ const threadCommand = (input: {
   };
 };
 
-const messageCommand = (threadId: ThreadId, key: string, text: string): OrchestrationV2Command => ({
+const messageCommand = (
+  threadId: ThreadId,
+  key: string,
+  text: string,
+  modelSelection: ModelSelection = MODEL_SELECTION,
+): OrchestrationV2Command => ({
   type: "message.dispatch",
   createdBy: "user",
   creationSource: "web",
@@ -182,7 +317,7 @@ const messageCommand = (threadId: ThreadId, key: string, text: string): Orchestr
   messageId: MessageId.make(`message:${key}`),
   text,
   attachments: [],
-  modelSelection: MODEL_SELECTION,
+  modelSelection,
   dispatchMode: { type: "start_immediately" },
 });
 
@@ -406,6 +541,374 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           ),
           [alphaProviderThread.providerSessionId],
         );
+      }).pipe(
+        Effect.provide(layerProviderReplay(scenario, harness)),
+        provideDeterministicTestRuntime,
+        Effect.scoped,
+      );
+    });
+  });
+
+  it.effect("keeps per-thread configuration isolated across shared runtime-mode changes", () => {
+    let spawnCount = 0;
+    const harness = makeKiroSharedProviderSessionReplayHarness({
+      onSharedSpawn: () => {
+        spawnCount += 1;
+      },
+    });
+
+    const initialConfig: LaneConfig = { mode: "vibe", model: "auto", autopilot: "on" };
+    const supervisedConfig: LaneConfig = { ...initialConfig, autopilot: "off" };
+    const alphaSpecConfig: LaneConfig = { ...supervisedConfig, mode: "spec" };
+    const alphaModelConfig: LaneConfig = {
+      ...alphaSpecConfig,
+      model: "claude-sonnet-4.5",
+      effort: "medium",
+    };
+    const alphaEffortConfig: LaneConfig = { ...alphaModelConfig, effort: "high" };
+    const alphaAutopilotConfig: LaneConfig = { ...alphaEffortConfig, autopilot: "on" };
+    const alphaSupervisedConfig: LaneConfig = { ...alphaAutopilotConfig, autopilot: "off" };
+    const alphaPlanConfig: LaneConfig = { ...alphaSupervisedConfig, mode: "plan" };
+    const betaSpecConfig: LaneConfig = { ...supervisedConfig, mode: "spec" };
+    const betaModelConfig: LaneConfig = { ...betaSpecConfig, model: "claude-opus-4.6" };
+
+    return Effect.gen(function* () {
+      const cwd = yield* checkpointWorkspace("kiro-shared-provider-config").pipe(
+        Effect.provide(NodeServices.layer),
+      );
+      const alpha = threadCommand({
+        key: "kiro-shared-config-alpha",
+        title: "Kiro shared config alpha",
+        cwd,
+      });
+      const beta = threadCommand({
+        key: "kiro-shared-config-beta",
+        title: "Kiro shared config beta",
+        cwd,
+      });
+      const transcript: KiroSharedProviderSessionReplayTranscript = {
+        provider: "kiro",
+        protocol: "acp",
+        version: "1",
+        scenario: "kiro-shared-provider-config",
+        entries: [],
+        initialize,
+        sessions: [
+          {
+            sessionId: ALPHA_SESSION_ID,
+            entries: [
+              ...laneSessionNew(ALPHA_SESSION_ID, initialConfig),
+              setLaneConfig(ALPHA_SESSION_ID, "autopilot", "off"),
+              laneConfigResult(supervisedConfig),
+              prompt(ALPHA_SESSION_ID),
+              update(ALPHA_SESSION_ID, "alpha initial"),
+              promptResult("end_turn"),
+              assertLaneConfig({ mode: "vibe", model: "auto", autopilot: "off" }),
+              setLaneConfig(ALPHA_SESSION_ID, "mode", "spec"),
+              laneConfigResult(alphaSpecConfig),
+              setLaneConfig(ALPHA_SESSION_ID, "model", "claude-sonnet-4.5"),
+              laneConfigResult(alphaModelConfig),
+              setLaneConfig(ALPHA_SESSION_ID, "effortLevel", "high"),
+              laneConfigResult(alphaEffortConfig),
+              setLaneConfig(ALPHA_SESSION_ID, "autopilot", "on"),
+              laneConfigResult(alphaAutopilotConfig),
+              prompt(ALPHA_SESSION_ID),
+              update(ALPHA_SESSION_ID, "alpha configured"),
+              promptResult("end_turn"),
+              assertLaneConfig({
+                mode: "spec",
+                model: "claude-sonnet-4.5",
+                autopilot: "on",
+                effortLevel: "high",
+              }),
+              setLaneConfig(ALPHA_SESSION_ID, "autopilot", "off"),
+              laneConfigResult(alphaSupervisedConfig),
+              setLaneConfig(ALPHA_SESSION_ID, "mode", "plan"),
+              laneConfigResult(alphaPlanConfig),
+              prompt(ALPHA_SESSION_ID),
+              update(ALPHA_SESSION_ID, "alpha planned"),
+              promptResult("end_turn"),
+              assertLaneConfig({
+                mode: "plan",
+                model: "claude-sonnet-4.5",
+                autopilot: "off",
+                effortLevel: "high",
+              }),
+            ],
+          },
+          {
+            sessionId: BETA_SESSION_ID,
+            entries: [
+              ...laneSessionNew(BETA_SESSION_ID, initialConfig),
+              setLaneConfig(BETA_SESSION_ID, "autopilot", "off"),
+              laneConfigResult(supervisedConfig),
+              prompt(BETA_SESSION_ID),
+              update(BETA_SESSION_ID, "beta working"),
+              permission(BETA_SESSION_ID),
+              permissionAccepted,
+              update(BETA_SESSION_ID, "beta reply"),
+              promptResult("end_turn"),
+              assertLaneConfig({ mode: "vibe", model: "auto", autopilot: "off" }),
+              setLaneConfig(BETA_SESSION_ID, "mode", "spec"),
+              laneConfigResult(betaSpecConfig),
+              setLaneConfig(BETA_SESSION_ID, "model", "claude-opus-4.6"),
+              laneConfigResult(betaModelConfig),
+              prompt(BETA_SESSION_ID),
+              update(BETA_SESSION_ID, "beta configured"),
+              promptResult("end_turn"),
+              assertLaneConfig({
+                mode: "spec",
+                model: "claude-opus-4.6",
+                autopilot: "off",
+              }),
+            ],
+          },
+        ],
+      };
+      const scenario = {
+        name: "kiro-shared-provider-config",
+        transcript,
+        commands: [] as ReadonlyArray<OrchestrationV2Command>,
+        runtimePolicyOverride: {
+          runtimeMode: "approval-required" as const,
+          interactionMode: "default" as const,
+          cwd,
+        },
+      };
+
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const storedEvents = yield* orchestrator.streamStoredEvents.pipe(
+          Stream.toQueue({ capacity: "unbounded" }),
+        );
+        const awaitEvents = (
+          predicates: ReadonlyArray<(event: OrchestrationV2DomainEvent) => boolean>,
+        ) =>
+          Effect.gen(function* () {
+            const matched = new Set<number>();
+            while (matched.size < predicates.length) {
+              const stored = yield* Queue.take(storedEvents);
+              predicates.forEach((predicate, index) => {
+                if (!matched.has(index) && predicate(stored.event)) matched.add(index);
+              });
+            }
+          });
+        const awaitRunCompleted = (threadId: ThreadId, key: string) =>
+          awaitEvents([
+            (event) =>
+              event.type === "run.updated" &&
+              event.threadId === threadId &&
+              event.payload.userMessageId === MessageId.make(`message:${key}`) &&
+              ["completed", "failed", "interrupted", "cancelled"].includes(event.payload.status),
+          ]);
+
+        yield* orchestrator.dispatch(alpha.command);
+        yield* orchestrator.dispatch(beta.command);
+        yield* orchestrator.dispatch(
+          messageCommand(alpha.threadId, "kiro-shared-config-alpha-initial", "alpha initial"),
+        );
+        yield* awaitRunCompleted(alpha.threadId, "kiro-shared-config-alpha-initial");
+        const alphaAfterInitial = yield* orchestrator.getThreadProjection(alpha.threadId);
+        assert.equal(
+          alphaAfterInitial.runs.at(-1)?.status,
+          "completed",
+          JSON.stringify(alphaAfterInitial.runs.at(-1)),
+        );
+        assert.include(assistantText(alphaAfterInitial), "alpha initial");
+        assert.equal(spawnCount, 1);
+
+        const sharedSessionIds = new Set(
+          alphaAfterInitial.providerSessions.map((session) => session.id),
+        );
+        assert.lengthOf(sharedSessionIds, 1);
+        const sharedSessionId = alphaAfterInitial.providerSessions[0]?.id;
+        assert.isDefined(sharedSessionId);
+        assert.isTrue(
+          alphaAfterInitial.providerSessions[0]?.capabilities.sessions
+            .supportsRuntimeModeSwitchInSession,
+        );
+
+        yield* orchestrator.dispatch(
+          messageCommand(beta.threadId, "kiro-shared-config-beta-initial", "beta initial"),
+        );
+        yield* awaitEvents([
+          (event) =>
+            event.type === "runtime-request.updated" &&
+            event.threadId === beta.threadId &&
+            event.payload.status === "pending",
+        ]);
+        const betaMidTurn = yield* orchestrator.getThreadProjection(beta.threadId);
+        const betaRun = activeRun(betaMidTurn);
+        assert.isDefined(betaRun);
+        const betaRequest = betaMidTurn.runtimeRequests.find(
+          (request) => request.status === "pending",
+        );
+        assert.isDefined(betaRequest);
+        assert.isTrue(
+          betaMidTurn.providerSessions.every((session) => session.id === sharedSessionId),
+        );
+
+        yield* orchestrator.dispatch({
+          type: "thread.model-selection.set",
+          commandId: CommandId.make("command:kiro-shared-config-alpha:model"),
+          threadId: alpha.threadId,
+          modelSelection: ALPHA_CONFIGURED_MODEL,
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.runtime-mode.set",
+          commandId: CommandId.make("command:kiro-shared-config-alpha:full-access"),
+          threadId: alpha.threadId,
+          runtimeMode: "full-access",
+        });
+        const afterMode = yield* orchestrator.getThreadProjection(alpha.threadId);
+        assert.isTrue(
+          afterMode.providerSessions.some(
+            (session) =>
+              session.id === sharedSessionId &&
+              session.status !== "stopped" &&
+              session.status !== "error",
+          ),
+          JSON.stringify(afterMode.providerSessions),
+        );
+        const betaAfterMode = yield* orchestrator.getThreadProjection(beta.threadId);
+        assert.isTrue(
+          betaAfterMode.runtimeRequests.some((request) => request.status === "pending"),
+          JSON.stringify(betaAfterMode.runtimeRequests),
+        );
+        yield* orchestrator.dispatch({
+          type: "thread.interaction-mode.set",
+          commandId: CommandId.make("command:kiro-shared-config-alpha:default"),
+          threadId: alpha.threadId,
+          interactionMode: "default",
+        });
+        yield* orchestrator.dispatch(
+          messageCommand(
+            alpha.threadId,
+            "kiro-shared-config-alpha-configured",
+            "alpha configured",
+            ALPHA_CONFIGURED_MODEL,
+          ),
+        );
+        yield* awaitRunCompleted(alpha.threadId, "kiro-shared-config-alpha-configured");
+
+        const alphaAfterConfigured = yield* orchestrator.getThreadProjection(alpha.threadId);
+        assert.equal(
+          alphaAfterConfigured.runs.at(-1)?.status,
+          "completed",
+          JSON.stringify(alphaAfterConfigured.runs.at(-1)),
+        );
+        const betaStillRunning = yield* orchestrator.getThreadProjection(beta.threadId);
+        assert.equal(
+          betaStillRunning.runs.find((run) => run.id === betaRun.id)?.status,
+          betaRun.status,
+        );
+        assert.isFalse(
+          betaStillRunning.runs.some((run) => ["interrupted", "failed"].includes(run.status)),
+        );
+        assert.isTrue(
+          betaStillRunning.providerSessions.every((session) => session.id === sharedSessionId),
+        );
+        assert.equal(spawnCount, 1);
+        assert.include(
+          assistantText(yield* orchestrator.getThreadProjection(alpha.threadId)),
+          "alpha configured",
+        );
+
+        yield* orchestrator.dispatch({
+          type: "runtime-request.respond",
+          commandId: CommandId.make("command:kiro-shared-config-beta:respond"),
+          threadId: beta.threadId,
+          requestId: betaRequest.id,
+          decision: "accept",
+        });
+        yield* awaitRunCompleted(beta.threadId, "kiro-shared-config-beta-initial");
+
+        yield* orchestrator.dispatch({
+          type: "thread.runtime-mode.set",
+          commandId: CommandId.make("command:kiro-shared-config-alpha:supervised"),
+          threadId: alpha.threadId,
+          runtimeMode: "approval-required",
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.interaction-mode.set",
+          commandId: CommandId.make("command:kiro-shared-config-alpha:plan"),
+          threadId: alpha.threadId,
+          interactionMode: "plan",
+        });
+        yield* orchestrator.dispatch(
+          messageCommand(
+            alpha.threadId,
+            "kiro-shared-config-alpha-planned",
+            "alpha planned",
+            ALPHA_CONFIGURED_MODEL,
+          ),
+        );
+        yield* awaitRunCompleted(alpha.threadId, "kiro-shared-config-alpha-planned");
+        const alphaAfterPlanned = yield* orchestrator.getThreadProjection(alpha.threadId);
+        assert.equal(
+          alphaAfterPlanned.runs.at(-1)?.status,
+          "completed",
+          JSON.stringify(alphaAfterPlanned.runs.at(-1)),
+        );
+        assert.equal(spawnCount, 1);
+
+        yield* orchestrator.dispatch({
+          type: "thread.model-selection.set",
+          commandId: CommandId.make("command:kiro-shared-config-beta:model"),
+          threadId: beta.threadId,
+          modelSelection: BETA_CONFIGURED_MODEL,
+        });
+        yield* orchestrator.dispatch(
+          messageCommand(
+            beta.threadId,
+            "kiro-shared-config-beta-configured",
+            "beta configured",
+            BETA_CONFIGURED_MODEL,
+          ),
+        );
+        yield* awaitRunCompleted(beta.threadId, "kiro-shared-config-beta-configured");
+        const betaAfterConfigured = yield* orchestrator.getThreadProjection(beta.threadId);
+        assert.equal(
+          betaAfterConfigured.runs.at(-1)?.status,
+          "completed",
+          JSON.stringify(betaAfterConfigured.runs.at(-1)),
+        );
+
+        const [alphaFinal, betaFinal] = yield* Effect.all([
+          orchestrator.getThreadProjection(alpha.threadId),
+          orchestrator.getThreadProjection(beta.threadId),
+        ]);
+        assert.equal(spawnCount, 1);
+        assert.deepEqual(
+          Array.from(
+            new Set([
+              ...alphaFinal.providerSessions.map((session) => session.id),
+              ...betaFinal.providerSessions.map((session) => session.id),
+            ]),
+          ),
+          [sharedSessionId],
+        );
+        assert.equal(alphaFinal.thread.modelSelection.model, "claude-sonnet-4.5");
+        assert.deepEqual(alphaFinal.thread.modelSelection.options, ALPHA_CONFIGURED_MODEL.options);
+        assert.equal(alphaFinal.thread.runtimeMode, "approval-required");
+        assert.equal(alphaFinal.thread.interactionMode, "plan");
+        assert.equal(betaFinal.thread.modelSelection.model, "claude-opus-4.6");
+        assert.deepEqual(betaFinal.thread.modelSelection.options, BETA_CONFIGURED_MODEL.options);
+        assert.equal(betaFinal.thread.runtimeMode, "approval-required");
+        assert.equal(betaFinal.thread.interactionMode, "default");
+
+        const alphaText = assistantText(alphaFinal);
+        const betaText = assistantText(betaFinal);
+        assert.include(alphaText, "alpha initial");
+        assert.include(alphaText, "alpha configured");
+        assert.include(alphaText, "alpha planned");
+        assert.notInclude(alphaText, "beta working");
+        assert.notInclude(alphaText, "beta configured");
+        assert.include(betaText, "beta working");
+        assert.include(betaText, "beta reply");
+        assert.include(betaText, "beta configured");
+        assert.notInclude(betaText, "alpha configured");
+        assert.notInclude(betaText, "alpha planned");
       }).pipe(
         Effect.provide(layerProviderReplay(scenario, harness)),
         provideDeterministicTestRuntime,

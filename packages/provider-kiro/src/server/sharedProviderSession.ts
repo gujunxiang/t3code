@@ -27,6 +27,10 @@ interface SharedLane {
   readonly appThreadId: ThreadId;
   readonly providerSessionId: ProviderSessionId;
   readonly runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly configuration: Ref.Ref<SharedLaneConfiguration>;
+}
+
+interface SharedLaneConfiguration {
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 }
@@ -52,6 +56,9 @@ function sharedCapabilities(
     sessions: {
       ...capabilities.sessions,
       supportsMultipleProviderThreadsPerSession: true,
+      // Each lane owns an ACP session and reconfigures it on its next turn, so the outer session
+      // must stay attached when one thread changes its runtime mode.
+      supportsRuntimeModeSwitchInSession: true,
     },
   };
 }
@@ -163,6 +170,8 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
       );
       const runtimeRequestLanes = yield* Ref.make<ReadonlyMap<string, SharedLane>>(new Map());
       const laneCreation = yield* Semaphore.make(1);
+      let exposesApplyModelSelection = false;
+      let exposesApplyThreadTitle = false;
       const createdAt = yield* DateTime.now;
       let providerSession: OrchestrationV2ProviderSession = {
         id: providerSessionId,
@@ -288,9 +297,13 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           appThreadId: seed.appThreadId,
           providerSessionId: laneProviderId,
           runtime,
-          modelSelection: seed.modelSelection,
-          runtimePolicy: seed.runtimePolicy,
+          configuration: yield* Ref.make({
+            modelSelection: seed.modelSelection,
+            runtimePolicy: seed.runtimePolicy,
+          }),
         };
+        if (runtime.applyModelSelection !== undefined) exposesApplyModelSelection = true;
+        if (runtime.applyThreadTitle !== undefined) exposesApplyThreadTitle = true;
         yield* Ref.update(lanes, (current) => new Map(current).set(seed.appThreadId, lane));
         yield* startLanePump(lane, laneScope);
         return lane;
@@ -364,6 +377,71 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         ...providerThread,
         providerSessionId: lane.providerSessionId,
       });
+
+      const requireLaneByProviderThread = (providerThread: OrchestrationV2ProviderThread) =>
+        findLaneByProviderThread(providerThread).pipe(
+          Effect.filterOrFail(
+            (lane): lane is SharedLane => lane !== undefined,
+            () =>
+              new ProviderAdapter.ProviderAdapterProtocolError({
+                driver,
+                detail: `No Kiro lane owns provider thread ${providerThread.id}`,
+              }),
+          ),
+        );
+
+      const updateLaneConfiguration = (
+        lane: SharedLane,
+        update: {
+          readonly modelSelection?: ModelSelection;
+          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+        },
+      ) =>
+        Ref.update(lane.configuration, (current) => ({
+          modelSelection: update.modelSelection ?? current.modelSelection,
+          runtimePolicy: update.runtimePolicy ?? current.runtimePolicy,
+        }));
+
+      const applyModelSelectionToLane = Effect.fn("KiroSharedProviderSession.applyModelSelection")(
+        function* (input: {
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly modelSelection: ModelSelection;
+        }) {
+          const lane = yield* requireLaneByProviderThread(input.providerThread);
+          const applyModelSelection = lane.runtime.applyModelSelection;
+          if (applyModelSelection === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `Kiro lane ${lane.providerSessionId} cannot apply a model selection.`,
+            });
+          }
+          yield* applyModelSelection({
+            providerThread: providerThreadForLane(input.providerThread, lane),
+            modelSelection: input.modelSelection,
+          });
+          yield* updateLaneConfiguration(lane, { modelSelection: input.modelSelection });
+        },
+      );
+
+      const applyThreadTitleToLane = Effect.fn("KiroSharedProviderSession.applyThreadTitle")(
+        function* (input: {
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly title: string;
+        }) {
+          const lane = yield* requireLaneByProviderThread(input.providerThread);
+          const applyThreadTitle = lane.runtime.applyThreadTitle;
+          if (applyThreadTitle === undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver,
+              detail: `Kiro lane ${lane.providerSessionId} cannot apply a thread title.`,
+            });
+          }
+          yield* applyThreadTitle({
+            providerThread: providerThreadForLane(input.providerThread, lane),
+            title: input.title,
+          });
+        },
+      );
 
       const sharedThread = (
         providerThread: OrchestrationV2ProviderThread,
@@ -504,6 +582,10 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
               providerThread: providerThreadForLane(turnInput.providerThread, lookup.lane),
             })
             .pipe(Effect.mapError((error) => rewriteError(error, providerSessionId)));
+          yield* updateLaneConfiguration(lookup.lane, {
+            modelSelection: turnInput.modelSelection,
+            runtimePolicy: turnInput.runtimePolicy,
+          });
         }),
         compactThread: Effect.fn("KiroSharedProviderSession.compactThread")(function* (
           turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
@@ -664,8 +746,9 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
               detail: "The shared Kiro process is not running.",
             });
           }
-          const modelSelection = forkInput.modelSelection ?? sourceLane.modelSelection;
-          const runtimePolicy = forkInput.runtimePolicy ?? sourceLane.runtimePolicy;
+          const sourceConfiguration = yield* Ref.get(sourceLane.configuration);
+          const modelSelection = forkInput.modelSelection ?? sourceConfiguration.modelSelection;
+          const runtimePolicy = forkInput.runtimePolicy ?? sourceConfiguration.runtimePolicy;
           const forked = yield* currentConnection.value.initialize().pipe(
             Effect.andThen(
               currentConnection.value.agent.forkSession({
@@ -718,6 +801,17 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         }),
       };
 
+      // Lanes are lazy, so optional delegation appears only after one supports it.
+      Object.defineProperties(sessionRuntime, {
+        applyModelSelection: {
+          enumerable: true,
+          get: () => (exposesApplyModelSelection ? applyModelSelectionToLane : undefined),
+        },
+        applyThreadTitle: {
+          enumerable: true,
+          get: () => (exposesApplyThreadTitle ? applyThreadTitleToLane : undefined),
+        },
+      });
       return sessionRuntime;
     }),
   } satisfies ProviderAdapter.ProviderAdapterV2["Service"];

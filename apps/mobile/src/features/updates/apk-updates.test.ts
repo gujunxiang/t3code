@@ -103,6 +103,22 @@ describe("APK update checks", () => {
 
     await expect(checkApkUpdate(config, { lastUpdateTime: new Date(0) })).rejects.toThrow("403");
   });
+
+  it("sends the User-Agent GitHub requires from anonymous clients", async () => {
+    const fetchImpl = vi.fn(async () => Response.json(release("2026-12-06T12:00:00Z")));
+
+    await checkApkUpdate(config, {
+      lastUpdateTime: new Date("2026-12-06T10:00:00Z"),
+      fetch: fetchImpl,
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      expect.stringContaining("/releases/tags/android-preview"),
+      expect.objectContaining({
+        headers: expect.objectContaining({ "User-Agent": "T3Code-Mobile" }),
+      }),
+    );
+  });
 });
 
 describe("APK update config", () => {

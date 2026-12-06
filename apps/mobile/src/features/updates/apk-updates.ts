@@ -61,7 +61,10 @@ async function fetchRelease(
     return await fetchImpl(
       `https://api.github.com/repos/${config.repository}/releases/tags/${encodeURIComponent(config.releaseTag)}`,
       {
-        headers: { Accept: "application/vnd.github+json" },
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "T3Code-Mobile",
+        },
         signal: controller.signal,
       },
     );

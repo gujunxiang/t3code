@@ -25,6 +25,10 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
   ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
   : "https://observe.invalid";
 
+const apkUpdateRepository = repoEnv.T3CODE_MOBILE_APK_REPOSITORY?.trim();
+const apkUpdateReleaseTag = repoEnv.T3CODE_MOBILE_APK_RELEASE_TAG?.trim();
+const apkUpdateAssetName = repoEnv.T3CODE_MOBILE_APK_ASSET_NAME?.trim();
+
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
 
@@ -495,6 +499,14 @@ const config: ExpoConfig = {
       tracesDataset: repoEnv.EXPO_PUBLIC_OTLP_TRACES_DATASET ?? null,
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
+    apkUpdates:
+      apkUpdateRepository && apkUpdateReleaseTag && apkUpdateAssetName
+        ? {
+            repository: apkUpdateRepository,
+            releaseTag: apkUpdateReleaseTag,
+            assetName: apkUpdateAssetName,
+          }
+        : null,
     eas: {
       projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
       observe: { endpointUrl: observeEndpointUrl },

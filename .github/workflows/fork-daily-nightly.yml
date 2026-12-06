@@ -244,7 +244,7 @@ jobs:
       variant: preview
       arch: arm64-v8a
       ref: ${{ needs.sync.outputs.ref }}
-      publish: false
+      publish: true
 
   desktop_linux_x64:
     name: Build Linux x64

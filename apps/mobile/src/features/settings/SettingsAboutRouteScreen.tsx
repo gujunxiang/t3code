@@ -1,25 +1,49 @@
-import { T, useGT } from "gt-react-native";
+import { msg, T, useGT } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
+import { AsyncResult } from "effect/reactivity";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { m } from "../../i18n/messages";
 import { useDeadlinePassed } from "../../lib/clock";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
   registerHiddenUpdateTap,
   runAppUpdateCheck,
 } from "../updates/app-updates";
+import { checkApkUpdate, readApkUpdateConfig } from "../updates/apk-updates";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
+
+type ApkUpdateState =
+  | { readonly status: "idle" }
+  | { readonly status: "checking" }
+  | { readonly status: "current" }
+  | { readonly status: "available"; readonly downloadUrl: string }
+  | { readonly status: "error"; readonly message: string };
+
+async function resolveApkUpdateState(
+  config: NonNullable<ReturnType<typeof readApkUpdateConfig>>,
+): Promise<ApkUpdateState> {
+  const result = await settlePromise(() => checkApkUpdate(config));
+  if (AsyncResult.isFailure(result)) {
+    return { status: "error", message: m(msg("Could not check for updates.")) };
+  }
+  return result.value.status === "available"
+    ? { status: "available", downloadUrl: result.value.downloadUrl }
+    : { status: "current" };
+}
 
 export function SettingsAboutRouteScreen() {
   const gt = useGT();
@@ -52,6 +76,9 @@ function AppSettingsSection() {
     checkState.state === "current" && confirmationExpired ? "idle" : checkState.state;
   const updateInFlight = useRef(false);
   const hiddenUpdateTapCount = useRef(0);
+  const apkUpdateConfig = Platform.OS === "android" ? readApkUpdateConfig() : null;
+  const [apkUpdateState, setApkUpdateState] = useState<ApkUpdateState>({ status: "idle" });
+  const apkUpdateInFlight = useRef(false);
 
   const version = Constants.expoConfig?.version ?? "0.0.0";
   // Match app.config.ts's production fallback to avoid mislabeling builds as development.
@@ -93,6 +120,14 @@ function AppSettingsSection() {
     }
   }
 
+  async function checkForApkUpdate() {
+    if (!apkUpdateConfig || apkUpdateInFlight.current) return;
+    apkUpdateInFlight.current = true;
+    setApkUpdateState({ status: "checking" });
+    setApkUpdateState(await resolveApkUpdateState(apkUpdateConfig));
+    apkUpdateInFlight.current = false;
+  }
+
   const statusLabel =
     updateState === "checking"
       ? gt`Checking…`
@@ -105,6 +140,15 @@ function AppSettingsSection() {
             : updateState === "current"
               ? gt`Up to date`
               : null;
+
+  const apkUpdateDescription =
+    apkUpdateState.status === "available"
+      ? gt`Update available`
+      : apkUpdateState.status === "current"
+        ? gt`You are up to date.`
+        : apkUpdateState.status === "error"
+          ? apkUpdateState.message
+          : undefined;
 
   const versionRow = (
     <View className="flex-row items-center gap-4 p-4">
@@ -149,6 +193,24 @@ function AppSettingsSection() {
       ) : (
         versionRow
       )}
+      {apkUpdateConfig ? (
+        <>
+          <SettingsActionRow
+            icon="arrow.clockwise"
+            label={gt`Check for updates`}
+            description={apkUpdateDescription}
+            loading={apkUpdateState.status === "checking"}
+            onPress={() => void checkForApkUpdate()}
+          />
+          {apkUpdateState.status === "available" ? (
+            <SettingsActionRow
+              icon="arrow.down.circle"
+              label={gt`Download update`}
+              onPress={() => void tryOpenExternalUrl(apkUpdateState.downloadUrl, "external-link")}
+            />
+          ) : null}
+        </>
+      ) : null}
     </SettingsSection>
   );
 }

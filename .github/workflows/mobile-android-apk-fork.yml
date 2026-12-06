@@ -75,6 +75,9 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=8192
       # The fork build must not download OTA updates from the upstream project.
       T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      T3CODE_MOBILE_APK_REPOSITORY: ${{ github.repository }}
+      T3CODE_MOBILE_APK_RELEASE_TAG: android-${{ inputs.variant }}
+      T3CODE_MOBILE_APK_ASSET_NAME: t3code-${{ inputs.variant }}-${{ inputs.arch }}.apk
       EXPO_NO_GIT_STATUS: "1"
     steps:
       - name: Checkout
@@ -190,18 +193,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: android-${{ inputs.variant }}
           VARIANT: ${{ inputs.variant }}
+          TARGET_SHA: ${{ inputs.ref || github.sha }}
         run: |
           set -euo pipefail
           apk="$(find artifacts -name '*.apk' -type f | head -1)"
           test -n "$apk"
-          notes="Automated build for ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
+          notes="Automated build for ${TARGET_SHA} (run ${GITHUB_RUN_ID})."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$apk" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
           else
             gh release create "$TAG" "$apk" \
               --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
+              --target "$TARGET_SHA" \
               --prerelease \
               --latest=false \
               --title "Android ${VARIANT} APK" \

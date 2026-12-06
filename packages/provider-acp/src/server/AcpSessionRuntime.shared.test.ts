@@ -90,7 +90,13 @@ const consumeEvents = (
 ) =>
   runtime.getEvents().pipe(
     Stream.runForEach((event) =>
-      Ref.update(events, (current) => [...current, event]).pipe(Effect.andThen(onEvent(event))),
+      Ref.update(events, (current) => [...current, event]).pipe(
+        Effect.andThen(
+          event._tag === "EventStreamBarrier"
+            ? Deferred.succeed(event.acknowledge, undefined)
+            : onEvent(event),
+        ),
+      ),
     ),
     Effect.forkChild,
   );
@@ -391,6 +397,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
               ],
               { concurrency: "unbounded" },
             );
+            yield* alpha.drainEvents;
+            yield* beta.drainEvents;
 
             const alphaText = JSON.stringify(yield* Ref.get(alphaEvents));
             const betaText = JSON.stringify(yield* Ref.get(betaEvents));

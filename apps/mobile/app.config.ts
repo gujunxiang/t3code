@@ -115,7 +115,17 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
+function resolveAndroidVersionCode(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const versionCode = Number(value);
+  if (!Number.isSafeInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000) {
+    throw new Error("T3CODE_ANDROID_VERSION_CODE must be an integer between 1 and 2100000000.");
+  }
+  return versionCode;
+}
+
 const variant = VARIANT_CONFIG[APP_VARIANT];
+const androidVersionCode = resolveAndroidVersionCode(repoEnv.T3CODE_ANDROID_VERSION_CODE);
 // Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
@@ -305,6 +315,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    ...(androidVersionCode === undefined ? {} : { versionCode: androidVersionCode }),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

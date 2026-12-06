@@ -117,6 +117,22 @@ jobs:
             echo "${key}=${value}" >> "$GITHUB_ENV"
           done
 
+      - name: Resolve APK version
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_version="$(./node_modules/.bin/expo config --type public --json | jq -r '.version')"
+          if [[ -z "$base_version" || "$base_version" == "null" ]]; then
+            echo "::error::Could not resolve the mobile base version."
+            exit 1
+          fi
+          version="${base_version}-nightly.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+          version_code="$(date -u +%y%m%d)$(printf '%03d' "$((GITHUB_RUN_NUMBER % 1000))")"
+          echo "T3CODE_MOBILE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "T3CODE_ANDROID_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "APK version: $version ($version_code)"
+
       - name: Prebuild Android project
         working-directory: apps/mobile
         run: npx expo prebuild --clean --platform android --no-install

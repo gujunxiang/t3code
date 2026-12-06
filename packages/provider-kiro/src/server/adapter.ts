@@ -877,8 +877,9 @@ function makeKiroAcpAdapterFlavor(
 export const makeKiroAdapterV2 = Effect.fn("makeKiroAdapterV2")(function* (
   options: KiroAdapterV2Options,
 ) {
+  const sharedProcess = options.settings.processMode === "shared";
   const sharedConnection =
-    options.internalSharedConnection === true
+    sharedProcess || options.internalSharedConnection === true
       ? yield* makeKiroSharedConnectionAccess(options)
       : undefined;
   const adapter = yield* makeAcpAdapterV2({
@@ -888,7 +889,10 @@ export const makeKiroAdapterV2 = Effect.fn("makeKiroAdapterV2")(function* (
     ...(options.nativeLogging === undefined ? {} : { nativeLogging: options.nativeLogging }),
     ...(options.testHooks === undefined ? {} : { testHooks: options.testHooks }),
   });
-  if (sharedConnection === undefined || options.internalSharedProviderSession !== true) {
+  if (
+    sharedConnection === undefined ||
+    !(sharedProcess || options.internalSharedProviderSession === true)
+  ) {
     return adapter;
   }
   return yield* makeKiroSharedProviderSessionAdapter({
@@ -933,14 +937,11 @@ export const makeKiroAdapterV2Driver = (
         configuredKiroHome && path.isAbsolute(configuredKiroHome)
           ? configuredKiroHome
           : path.join(yield* HostProcess.HomeDirectory, ".kiro");
-      const sharedProcess = input.config.processMode === "shared";
       return yield* makeKiroAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment,
         selfInvocation,
-        internalSharedConnection: sharedProcess,
-        internalSharedProviderSession: sharedProcess,
         defaultModel,
         autoCompactionThreshold: (cwd) =>
           readKiroAutoCompactionThreshold({ cwd, kiroHome }).pipe(

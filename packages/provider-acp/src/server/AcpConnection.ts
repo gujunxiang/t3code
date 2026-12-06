@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -924,8 +927,6 @@ export const layer = (
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > => Layer.effect(AcpConnection, make(options));
 
-let nextMcpServerScope = 1;
-
 const scopeMcpServers = <A extends { readonly mcpServers?: unknown }>(
   payload: A,
 ): {
@@ -935,7 +936,7 @@ const scopeMcpServers = <A extends { readonly mcpServers?: unknown }>(
   if (!Array.isArray(payload.mcpServers)) {
     return { payload, bindings: [] };
   }
-  const scope = nextMcpServerScope++;
+  const scope = NodeCrypto.randomUUID();
   const bindings: Array<AcpConnectionMcpServerBinding> = [];
   const mcpServers = payload.mcpServers.map((server: unknown) => {
     if (typeof server !== "object" || server === null) return server;

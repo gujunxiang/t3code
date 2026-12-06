@@ -202,6 +202,20 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
       const registerProviderThread = (lane: SharedLane, threadId: ProviderThreadId) =>
         Ref.update(lanesByProviderThread, (current) => new Map(current).set(threadId, lane));
 
+      const aggregateExtensionStatuses = () =>
+        Ref.get(extensionStatusesByLane).pipe(
+          Effect.map((current) =>
+            [...current]
+              .flatMap(([threadId, statuses]) =>
+                statuses.map((status) => ({
+                  ...status,
+                  key: `${threadId}:${status.key}`.slice(0, 256),
+                })),
+              )
+              .slice(0, 32),
+          ),
+        );
+
       const rememberRuntimeRequests = (
         lane: SharedLane,
         requests: ReadonlyArray<OrchestrationV2RuntimeRequest>,
@@ -246,14 +260,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
                 }
                 return updated;
               });
-              const statuses = [...(yield* Ref.get(extensionStatusesByLane))]
-                .flatMap(([threadId, laneExtensionStatuses]) =>
-                  laneExtensionStatuses.map((status) => ({
-                    ...status,
-                    key: `${threadId}:${status.key}`.slice(0, 256),
-                  })),
-                )
-                .slice(0, 32);
+              const statuses = yield* aggregateExtensionStatuses();
               if (
                 !phaseChanged &&
                 Equal.equals(providerSession.extensionStatuses ?? [], statuses)
@@ -522,6 +529,34 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           ),
         );
 
+      const clearLaneProviderSessionState = Effect.fn(
+        "KiroSharedProviderSession.clearLaneProviderSessionState",
+      )(function* (lane: SharedLane) {
+        const removedStatuses = yield* Ref.modify(extensionStatusesByLane, (current) => {
+          if (!current.has(lane.appThreadId)) return [false, current] as const;
+          const updated = new Map(current);
+          updated.delete(lane.appThreadId);
+          return [true, updated] as const;
+        });
+        const clearPhase = providerSession.startupPhaseThreadId === lane.appThreadId;
+        if (!removedStatuses && !clearPhase) return;
+
+        const { startupPhase, startupPhaseThreadId, ...stable } = providerSession;
+        const updatedAt = yield* DateTime.now;
+        providerSession = {
+          ...stable,
+          extensionStatuses: yield* aggregateExtensionStatuses(),
+          ...(clearPhase || startupPhaseThreadId === undefined ? {} : { startupPhaseThreadId }),
+          ...(clearPhase || startupPhase === undefined ? {} : { startupPhase }),
+          updatedAt,
+        };
+        yield* Queue.offer(events, {
+          type: "provider_session.updated",
+          driver,
+          providerSession,
+        });
+      });
+
       const updateLaneConfiguration = (
         lane: SharedLane,
         update: {
@@ -603,14 +638,12 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           }
           return false;
         }),
-        hasPendingBackgroundWorkForThread: (providerThread) =>
+        hasPendingBackgroundWorkForThread: (providerThread, options) =>
           findLaneByProviderThread(providerThread).pipe(
             Effect.flatMap((lane) =>
               lane?.runtime.hasPendingBackgroundWorkForThread === undefined
                 ? Effect.succeed(false)
-                : lane.runtime
-                    .hasPendingBackgroundWorkForThread(providerThread)
-                    .pipe(Effect.catchCause(() => Effect.succeed(false))),
+                : lane.runtime.hasPendingBackgroundWorkForThread(providerThread, options),
             ),
           ),
         ensureThread: Effect.fn("KiroSharedProviderSession.ensureThread")(function* (
@@ -793,6 +826,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
                 }
                 return updated;
               });
+              yield* clearLaneProviderSessionState(lane);
               yield* Scope.close(lane.scope, Exit.void).pipe(Effect.ignore);
             }),
           );

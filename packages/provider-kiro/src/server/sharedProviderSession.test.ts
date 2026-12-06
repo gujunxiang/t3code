@@ -74,6 +74,10 @@ interface DelegationCall {
 
 const makeBase = (supportsDelegation: boolean) => {
   const calls: Array<DelegationCall> = [];
+  const probeCalls: Array<{
+    readonly threadId: ThreadId | null;
+    readonly includeSubagents: boolean | undefined;
+  }> = [];
   const base: ProviderAdapter.ProviderAdapterV2["Service"] = {
     instanceId: INSTANCE_ID,
     driver: DRIVER,
@@ -99,6 +103,14 @@ const makeBase = (supportsDelegation: boolean) => {
             lastError: null,
           },
           events: Stream.empty,
+          hasPendingBackgroundWorkForThread: (thread, options) =>
+            Effect.sync(() => {
+              probeCalls.push({
+                threadId: thread.appThreadId,
+                includeSubagents: options?.includeSubagents,
+              });
+              return options?.includeSubagents === true;
+            }),
           ensureThread: (threadInput) => Effect.succeed(thread(threadInput.threadId)),
           resumeThread: (threadInput) =>
             Effect.succeed(
@@ -150,14 +162,14 @@ const makeBase = (supportsDelegation: boolean) => {
         return runtime;
       }),
   };
-  return { base, calls };
+  return { base, calls, probeCalls };
 };
 
 it.effect(
   "delegates optional methods only after a supporting lane exists",
   (): Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error, Scope.Scope> =>
     Effect.gen(function* () {
-      const { base, calls } = makeBase(true);
+      const { base, calls, probeCalls } = makeBase(true);
       const adapter = yield* makeKiroSharedProviderSessionAdapter({
         base,
         connection: Effect.succeedNone,
@@ -193,6 +205,16 @@ it.effect(
         modelSelection: modelB,
         runtimePolicy,
       });
+      assert.isFalse(yield* session.hasPendingBackgroundWorkForThread!(providerThreadA));
+      assert.isTrue(
+        yield* session.hasPendingBackgroundWorkForThread!(providerThreadB, {
+          includeSubagents: true,
+        }),
+      );
+      assert.deepEqual(probeCalls, [
+        { threadId: threadA, includeSubagents: undefined },
+        { threadId: threadB, includeSubagents: true },
+      ]);
       const applyModelSelection = session.applyModelSelection;
       const applyThreadTitle = session.applyThreadTitle;
       if (applyModelSelection === undefined || applyThreadTitle === undefined) {
@@ -306,8 +328,16 @@ it.effect("attributes startup phases to the lane that reported them", () =>
         modelSelection,
         runtimePolicy,
       });
-      yield* session.ensureThread({ threadId: threadA, modelSelection, runtimePolicy });
-      yield* session.ensureThread({ threadId: threadB, modelSelection, runtimePolicy });
+      const providerThreadA = yield* session.ensureThread({
+        threadId: threadA,
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThreadB = yield* session.ensureThread({
+        threadId: threadB,
+        modelSelection,
+        runtimePolicy,
+      });
 
       const observed = yield* session.events.pipe(Stream.toQueue({ capacity: "unbounded" }));
       const emitPhase = (threadId: ThreadId, phase?: string) => {
@@ -340,6 +370,30 @@ it.effect("attributes startup phases to the lane that reported them", () =>
               : session.providerSession;
           }),
         );
+      const emitStatuses = (
+        threadId: ThreadId,
+        statuses: ReadonlyArray<{ readonly key: string; readonly text: string }>,
+      ) => {
+        const events = laneEvents.get(threadId);
+        if (events === undefined) {
+          throw new Error(`Missing lane ${threadId}; lanes: ${[...laneEvents.keys()].join(", ")}`);
+        }
+        const {
+          extensionStatuses: _extensionStatuses,
+          startupPhase: _startupPhase,
+          startupPhaseThreadId: _startupPhaseThreadId,
+          ...stable
+        } = session.providerSession;
+        return Queue.offer(events, {
+          type: "provider_session.updated",
+          driver,
+          providerSession: {
+            ...stable,
+            extensionStatuses: statuses,
+            updatedAt: DateTime.makeUnsafe("2026-01-01T00:00:01Z"),
+          },
+        }).pipe(Effect.asVoid);
+      };
 
       yield* emitPhase(threadA, "mcp");
       const alphaPhase = yield* takeProviderSession();
@@ -358,10 +412,35 @@ it.effect("attributes startup phases to the lane that reported them", () =>
       assert.isUndefined(cleared.startupPhase);
       assert.isUndefined(cleared.startupPhaseThreadId);
 
+      yield* emitStatuses(threadA, [{ key: "mcp", text: "alpha MCP" }]);
+      const alphaStatuses = yield* takeProviderSession();
+      assert.deepEqual(alphaStatuses.extensionStatuses, [
+        { key: `${threadA}:mcp`, text: "alpha MCP", threadId: threadA },
+      ]);
+
+      yield* emitStatuses(threadB, [{ key: "mcp", text: "beta MCP" }]);
+      const bothStatuses = yield* takeProviderSession();
+      assert.lengthOf(bothStatuses.extensionStatuses ?? [], 2);
+
+      const unloadThread = session.unloadThread;
+      if (unloadThread === undefined) {
+        return yield* Effect.die("Shared session did not expose unloadThread.");
+      }
+      yield* unloadThread({ providerThread: providerThreadA });
+      const afterUnload = yield* takeProviderSession();
+      assert.deepEqual(afterUnload.extensionStatuses, [
+        { key: `${threadB}:mcp`, text: "beta MCP", threadId: threadB },
+      ]);
+
       assert.equal(session.providerSession.cwd, "/workspace");
       assert.equal(session.providerSession.model, "default");
       assert.isUndefined(session.providerSession.startupPhase);
       assert.isUndefined(session.providerSession.startupPhaseThreadId);
+      assert.deepEqual(session.providerSession.extensionStatuses, [
+        { key: `${threadB}:mcp`, text: "beta MCP", threadId: threadB },
+      ]);
+      assert.equal(providerThreadA.appThreadId, threadA);
+      assert.equal(providerThreadB.appThreadId, threadB);
     }),
   ),
 );

@@ -17,7 +17,8 @@ Sharing a process also couples the threads: a crash affects every attached provi
 - Keep `per-thread` as the default for every existing and new Kiro instance.
 - Add `shared` as an opt-in per-instance process mode. Both modes can run side by side, with separate processes and credentials.
 - In shared mode, one provider session and one Kiro process host multiple provider threads. Model, runtime mode, workspace, MCP context, T3-routed permission requests, and checkpoints remain provider-thread-scoped.
-- Keep the shared path behind hidden internal flags until a real three-thread spike proves routing isolation and the memory gate. Only then expose the public setting.
+- Compose shared provider-session behavior around the existing ACP adapter rather than forking it. The connection routes by native session ID; other ACP providers keep their single-session behavior.
+- Keep the shared path behind hidden internal flags until a real three-thread spike proves routing isolation and the memory gate. The gate passed against `kiro-cli` 3.8.2, so the per-instance `processMode` setting is now public.
 - Fail closed on unknown native session IDs. A process exit fails every attached provider thread; the next turn may start a fresh process. Do not auto-fallback to per-thread mode.
 - After the last provider thread unloads, keep the process warm briefly, then close it. Do not close the process when an individual lane unloads.
 

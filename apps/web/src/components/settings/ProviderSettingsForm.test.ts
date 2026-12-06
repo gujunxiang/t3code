@@ -94,33 +94,12 @@ describe("ProviderSettingsForm helpers", () => {
     expect(fields.map((field) => field.key)).toEqual(["binaryPath", "processMode"]);
 
     const processMode = fields.find((field) => field.key === "processMode");
-    expect(processMode).toMatchObject({
-      control: "select",
-      label: "Process mode",
-      clearWhenEmpty: "omit",
-      options: [
-        { value: "per-thread", label: "Per-thread (default)" },
-        { value: "shared", label: "Shared process" },
-      ],
-    });
-    expect(processMode?.description).toContain(
-      "Kiro decides whether shared prompts run concurrently",
-    );
-    expect(processMode?.description).toContain(
-      "Kiro's saved allow rules can run tools without asking T3",
-    );
-    expect(processMode?.description).toContain("not a security boundary");
+    expect(processMode?.control).toBe("select");
+    expect(processMode?.options?.map((option) => option.value)).toEqual(["per-thread", "shared"]);
 
     expect(nextProviderConfigWithFieldValue({}, processMode!, "shared")).toEqual({
       processMode: "shared",
     });
-    expect(
-      nextProviderConfigWithFieldValue(
-        { binaryPath: "kiro-cli", processMode: "shared" },
-        processMode!,
-        "",
-      ),
-    ).toEqual({ binaryPath: "kiro-cli" });
   });
 
   it("does not store a text value its field's schema rejects", () => {

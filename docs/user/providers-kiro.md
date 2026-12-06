@@ -15,11 +15,13 @@ Run the [Kiro CLI](https://kiro.dev/docs/cli/) (V3 engine) in T3 Code with your 
 Each Kiro instance has its own **Process mode** setting:
 
 - **Per-thread (default)**: each thread starts its own Kiro process. This keeps a crash or restart isolated to one thread, at the cost of repeating Kiro's process memory for every thread.
-- **Shared process**: all threads on that instance share one Kiro provider session and one Kiro process. This avoids keeping a separate idle Kiro process for every thread. Each thread still has its own conversation, model, T3-routed permission requests, working directory, and MCP credentials.
+- **Shared process**: all threads on that instance share one Kiro provider session and one Kiro process. This avoids keeping a separate idle Kiro process for every thread. Each thread still has its own conversation, model, T3-routed permission requests, working directory, and T3-routed MCP credentials.
 
 Shared mode trades crash isolation for memory: if the shared process exits, every thread attached to that instance fails with the same error. The next turn can start a fresh process. Keep the default per-thread mode when process isolation matters more than memory.
 
-Kiro decides whether prompts from shared threads run concurrently or serialize; shared mode does not guarantee parallel prompts. Process modes apply per instance, so a shared instance and a per-thread instance can run alongside each other without sharing a process, including when they use different accounts.
+Kiro decides whether prompts from shared threads run concurrently or serialize; shared mode does not guarantee parallel prompts. In the three-thread spike with `kiro-cli` 3.8.2, concurrent prompts ran in parallel. Process modes apply per instance, so a shared instance and a per-thread instance can run alongside each other without sharing a process, including when they use different accounts.
+
+Kiro's own global and workspace MCP servers stay outside T3's routing. Each user-level stdio MCP server is started per native Kiro session, so those servers can still add process and memory cost in shared mode.
 
 **Trust boundary:** T3-routed requests are the tool calls Kiro delegates to T3, and T3's permission mode applies only to them. Kiro can also execute commands, file writes, and MCP calls under its own saved global, workspace, or agent allow rules without sending T3 a request. Those rules can bypass T3 and act outside the thread's working directory. Shared mode does not add OS-level sandboxing or hard workspace isolation, and neither mode isolates actions Kiro approves under its own trust rules.
 

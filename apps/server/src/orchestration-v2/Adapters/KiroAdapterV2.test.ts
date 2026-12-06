@@ -2319,11 +2319,9 @@ describe("KiroAdapterV2 shared connection", () => {
         let spawnCount = 0;
         const adapter = yield* makeKiroAdapterV2({
           instanceId,
-          settings: ENABLED_KIRO_SETTINGS,
+          settings: { ...ENABLED_KIRO_SETTINGS, processMode: "shared" },
           environment: {},
           selfInvocation: yield* resolveSelfInvocation(),
-          internalSharedConnection: true,
-          internalSharedProviderSession: true,
           internalSharedSpawn: () => {
             spawnCount += 1;
             return {

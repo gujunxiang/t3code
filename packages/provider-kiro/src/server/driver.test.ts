@@ -173,12 +173,7 @@ it.layer(layerTest)("Kiro process mode", (it) => {
         assert.notStrictEqual(shared, perThread);
         assert.equal(shared.instanceId, ProviderInstanceId.make("kiro-shared-instance"));
         assert.equal(perThread.instanceId, ProviderInstanceId.make("kiro-per-thread-instance"));
-      }).pipe(
-        Effect.provideService(HostProcess.Environment, {
-          T3_KIRO_SHARED_CONNECTION: "1",
-          T3_KIRO_SHARED_PROVIDER_SESSION: "1",
-        }),
-      ),
+      }),
     ),
   );
 });

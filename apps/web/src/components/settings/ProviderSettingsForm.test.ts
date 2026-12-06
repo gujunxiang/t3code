@@ -106,6 +106,10 @@ describe("ProviderSettingsForm helpers", () => {
     expect(processMode?.description).toContain(
       "Kiro decides whether shared prompts run concurrently",
     );
+    expect(processMode?.description).toContain(
+      "Kiro's saved allow rules can run tools without asking T3",
+    );
+    expect(processMode?.description).toContain("not a security boundary");
 
     expect(nextProviderConfigWithFieldValue({}, processMode!, "shared")).toEqual({
       processMode: "shared",

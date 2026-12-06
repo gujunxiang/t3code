@@ -31,7 +31,7 @@ export const KiroSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Process mode",
         description:
-          "Per-thread starts a Kiro process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Kiro decides whether shared prompts run concurrently.",
+          "Per-thread starts a Kiro process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Kiro decides whether shared prompts run concurrently. Kiro's saved allow rules can run tools without asking T3, including outside this thread's workspace, so approval-required is a policy, not a security boundary.",
         providerSettingsForm: {
           control: "select",
           options: KIRO_PROCESS_MODES,

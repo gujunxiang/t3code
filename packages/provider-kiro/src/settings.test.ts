@@ -29,4 +29,13 @@ describe("KiroSettings process mode", () => {
   it("rejects an unknown process mode", () => {
     expect(() => decodeSettings({ processMode: "parallel" })).toThrow();
   });
+
+  it("describes Kiro's saved allow rules as outside T3's security boundary", () => {
+    const description = Schema.resolveAnnotationsKey(KiroSettings.fields.processMode)?.[
+      "description"
+    ];
+
+    expect(description).toContain("Kiro's saved allow rules can run tools without asking T3");
+    expect(description).toContain("not a security boundary");
+  });
 });

@@ -15,11 +15,13 @@ Run the [Kiro CLI](https://kiro.dev/docs/cli/) (V3 engine) in T3 Code with your 
 Each Kiro instance has its own **Process mode** setting:
 
 - **Per-thread (default)**: each thread starts its own Kiro process. This keeps a crash or restart isolated to one thread, at the cost of repeating Kiro's process memory for every thread.
-- **Shared process**: all threads on that instance share one Kiro provider session and one Kiro process. This avoids keeping a separate idle Kiro process for every thread. Each thread still has its own conversation, model, permissions, working directory, and MCP credentials.
+- **Shared process**: all threads on that instance share one Kiro provider session and one Kiro process. This avoids keeping a separate idle Kiro process for every thread. Each thread still has its own conversation, model, T3-routed permission requests, working directory, and MCP credentials.
 
 Shared mode trades crash isolation for memory: if the shared process exits, every thread attached to that instance fails with the same error. The next turn can start a fresh process. Keep the default per-thread mode when process isolation matters more than memory.
 
 Kiro decides whether prompts from shared threads run concurrently or serialize; shared mode does not guarantee parallel prompts. Process modes apply per instance, so a shared instance and a per-thread instance can run alongside each other without sharing a process, including when they use different accounts.
+
+**Trust boundary:** T3-routed requests are the tool calls Kiro delegates to T3, and T3's permission mode applies only to them. Kiro can also execute commands, file writes, and MCP calls under its own saved global, workspace, or agent allow rules without sending T3 a request. Those rules can bypass T3 and act outside the thread's working directory. Shared mode does not add OS-level sandboxing or hard workspace isolation, and neither mode isolates actions Kiro approves under its own trust rules.
 
 ## Models and custom agents
 
@@ -28,8 +30,10 @@ Kiro decides whether prompts from shared threads run concurrently or serialize; 
 
 ## Permission modes
 
-- **Supervised**: Prompts for writes and commands, disables Kiro Autopilot, and asks you to review file changes at the end of a turn.
-- **Full access**: Approves tool calls automatically with Autopilot on.
+- **Supervised**: Prompts for writes and commands Kiro delegates to T3, disables Kiro Autopilot, and asks you to review file changes at the end of a turn.
+- **Full access**: Approves T3-routed tool calls automatically with Autopilot on.
+
+**Supervised is a request policy, not a security boundary.** Kiro checks its saved global, workspace, and agent allow rules before it decides whether to ask T3, so a matching rule can run a command, write a file, or call an MCP tool without a T3 prompt. T3 does not sandbox Kiro's tools or isolate workspaces for actions Kiro approves under its own trust rules. If you need a hard boundary, use a separate Kiro profile without those allow rules, or wait for Kiro to expose per-session permission control.
 
 **Auto** and **Auto-accept edits** are not supported. Kiro's **Always allow** (which persists workspace-wide) is only shown when Kiro offers no one-time option.
 

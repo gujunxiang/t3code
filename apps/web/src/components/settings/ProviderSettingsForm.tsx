@@ -214,6 +214,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     ),
   ],
   [
+    "Per-thread starts a Copilot process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Copilot decides whether shared prompts run concurrently. Copilot's saved allow rules can run tools without asking T3, so approval-required is a policy, not a security boundary.",
+    msg(
+      "Per-thread starts a Copilot process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Copilot decides whether shared prompts run concurrently. Copilot's saved allow rules can run tools without asking T3, so approval-required is a policy, not a security boundary.",
+    ),
+  ],
+  [
     "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
     msg("Path to the Muse Code binary on this environment. Sign in with muse login on that host."),
   ],

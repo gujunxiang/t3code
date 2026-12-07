@@ -19548,6 +19548,7 @@
   "2cd23166cb83c6af": "Per-thread (default)",
   "3a4fb925e2148357": "Shared process",
   "ac664e7f8edec6e7": "Per-thread starts a Kiro process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Kiro decides whether shared prompts run concurrently. Kiro's saved allow rules can run tools without asking T3, including outside this thread's workspace, so approval-required is a policy, not a security boundary.",
+  "64a237cb179a5f95": "Per-thread starts a Copilot process for each thread. Shared runs this instance's threads in one process to save memory; a crash interrupts them all. Copilot decides whether shared prompts run concurrently. Copilot's saved allow rules can run tools without asking T3, so approval-required is a policy, not a security boundary.",
   "8c50f508a32ef536": "Путь к исполняемому файлу Muse Code в этом окружении. Войдите командой muse login на этом хосте.",
   "55c5e772a15a272b": "Путь к исполняемому файлу OpenCode.",
   "a52641d13d0ce376": "Оставьте пустым, чтобы T3 Code запускал сервер при необходимости.",

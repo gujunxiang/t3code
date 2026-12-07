@@ -15,6 +15,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 const MANAGEMENT_TIMEOUT = Duration.seconds(60);
 const MAX_LISTED_SESSIONS = 256;
+const MAX_CLOUD_PAGES = 10;
 
 type KiroListedSession = EffectAcpSchema.ListSessionsResponse["sessions"][number];
 
@@ -116,24 +117,28 @@ export const listKiroSessions = Effect.fn("KiroSessionManagement.listSessions")(
     const runtime = yield* makeManagementRuntime(input);
     const initialized = yield* runtime.initialize();
     const capabilities = initialized.agentCapabilities?._meta;
+    const listCloudSessions = Effect.gen(function* () {
+      const found: Array<AcpRegistrySession> = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < MAX_CLOUD_PAGES && found.length < MAX_LISTED_SESSIONS; page += 1) {
+        const listed = yield* runtime.listSessions(cursor, {
+          cwd: null,
+          _meta: { kiro: { sessionSource: "remote", listScope: "user" } },
+        });
+        for (const session of listed.sessions) {
+          const mapped = toSession(session);
+          if (mapped?.executionTarget === "cloud-sandbox") found.push(mapped);
+        }
+        if (listed.nextCursor == null) break;
+        cursor = listed.nextCursor;
+      }
+      return found.slice(0, MAX_LISTED_SESSIONS) as ReadonlyArray<AcpRegistrySession>;
+    }).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<AcpRegistrySession>));
     const cloudSessions =
       input.cursor === undefined &&
       advertises(capabilities, "sessionSources", "remote") &&
       advertises(capabilities, "sessionListScopes", "user")
-        ? yield* runtime
-            .listSessions(undefined, {
-              cwd: null,
-              _meta: { kiro: { sessionSource: "remote", listScope: "user" } },
-            })
-            .pipe(
-              Effect.map((listed) =>
-                listed.sessions.flatMap((session) => {
-                  const mapped = toSession(session);
-                  return mapped?.executionTarget === "cloud-sandbox" ? [mapped] : [];
-                }),
-              ),
-              Effect.orElseSucceed(() => [] as ReadonlyArray<AcpRegistrySession>),
-            )
+        ? yield* listCloudSessions
         : [];
     const local = yield* runtime.listSessions(input.cursor);
     const localSessions = local.sessions.flatMap((session) => {

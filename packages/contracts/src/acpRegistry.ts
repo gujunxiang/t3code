@@ -149,9 +149,15 @@ export type AcpRegistryAcceptUrlAuthResult = typeof AcpRegistryAcceptUrlAuthResu
 const AcpRegistrySessionId = TrimmedNonEmptyString.check(Schema.isMaxLength(1_024));
 const AcpRegistrySessionPath = NonBlankString.check(Schema.isMaxLength(4_096));
 
+export const AcpRegistrySessionExecutionTarget = Schema.Literals(["local", "cloud-sandbox"]);
+export type AcpRegistrySessionExecutionTarget = typeof AcpRegistrySessionExecutionTarget.Type;
+
 export const AcpRegistrySession = Schema.Struct({
   sessionId: AcpRegistrySessionId,
-  cwd: AcpRegistrySessionPath,
+  // A cloud sandbox session has no local working directory, so its `cwd` is empty.
+  cwd: Schema.String.check(Schema.isMaxLength(4_096)),
+  /** Absent means the session runs locally. */
+  executionTarget: Schema.optionalKey(AcpRegistrySessionExecutionTarget),
   additionalDirectories: Schema.Array(AcpRegistrySessionPath).check(Schema.isMaxLength(32)),
   title: Schema.NullOr(Schema.String.check(Schema.isMaxLength(1_024))),
   updatedAt: Schema.NullOr(Schema.String.check(Schema.isMaxLength(128))),

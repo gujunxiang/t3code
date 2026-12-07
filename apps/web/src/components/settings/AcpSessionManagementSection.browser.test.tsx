@@ -183,6 +183,33 @@ it("keeps Delete off and Import retryable after a failed history copy", async ()
   await expect.element(screen.getByRole("button", { name: "Import", exact: true })).toBeEnabled();
 });
 
+it("marks a Kiro cloud session as Cloud and imports it", async () => {
+  setup();
+  const cloudSession = {
+    ...session,
+    sessionId: "cloud-session-1",
+    cwd: "",
+    title: "Remote session cloud-session-1",
+    executionTarget: "cloud-sandbox",
+  } as const;
+  commands.list.mockResolvedValue({
+    _tag: "Success",
+    value: {
+      sessions: [cloudSession, session],
+      nextCursor: null,
+      canLoad: true,
+      canResume: false,
+      canDelete: false,
+    },
+  });
+  await using screen = await renderSection();
+  await screen.click("List sessions");
+  const cloudRow = screen.getByText(cloudSession.title).element().closest("div.flex")!;
+  expect(cloudRow.textContent).toContain("Cloud");
+  const localRow = screen.getByText(session.title).element().closest("div.flex")!;
+  expect(localRow.textContent).not.toContain("Cloud");
+});
+
 it.each([true, false])(
   "enables project actions after projects arrive (sessions: %s)",
   async (canList) => {

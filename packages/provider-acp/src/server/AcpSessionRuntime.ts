@@ -1178,8 +1178,10 @@ export class AcpSessionRuntime extends Context.Service<
       options?: AcpSessionActivationOptions,
       meta?: NonNullable<EffectAcpSchema.ForkSessionRequest["_meta"]>,
     ) => Effect.Effect<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>;
+    /** `request.cwd: null` lists without a working-directory filter. */
     readonly listSessions: (
       cursor?: string,
+      request?: Pick<EffectAcpSchema.ListSessionsRequest, "cwd" | "_meta">,
     ) => Effect.Effect<EffectAcpSchema.ListSessionsResponse, EffectAcpErrors.AcpError>;
     readonly closeSession: (
       sessionId?: string,
@@ -2816,10 +2818,11 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         }),
         Effect.flatMap((response) => adoptSession(response.sessionId, response)),
       ),
-    listSessions: (cursor) => {
+    listSessions: (cursor, request) => {
       const requestPayload = {
-        cwd: options.cwd,
+        ...(request?.cwd === null ? {} : { cwd: request?.cwd ?? options.cwd }),
         ...(cursor === undefined ? {} : { cursor }),
+        ...(request?._meta == null ? {} : { _meta: request._meta }),
       } satisfies EffectAcpSchema.ListSessionsRequest;
       return initialize.pipe(
         Effect.filterOrFail(

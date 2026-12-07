@@ -3001,6 +3001,7 @@
     ["reason"],
     ")."
   ],
+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
   "60b223a4ed49fb07": "A chave desta máquina mudou. Atualize e compare o código novamente.",
   "93cd1976850fed52": ["O relay rejeitou a solicitação da máquina (", ["reason"], ")."],
   "2bd26446508bc312": "Esta solicitação de máquina não existe mais.",
@@ -3606,6 +3607,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " e ", ["last"]],
+  "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
   "6c9cb181dee397d3": ["Aguardando · ", ["label"]],
   "d6e16bc660376879": ["Executando · ", ["label"]],
   "82aeb2358dc16045": ["Aguardando ", ["groups"]],
@@ -7733,6 +7735,7 @@
   "875970433cb2726c": "Nome da aba do dispositivo",
   "7ce4f5a680529296": [["title"], ", ", ["state"]],
   "21eea487049664c8": "Abrir na visualização principal",
+  "5ecf4ad2b003c0c6": "Manter aberta",
   "c8f1a564df775b96": "Renomear",
   "59ae8adc37d6edc8": "Duplicar",
   "0d1065ad89bd06ba": "Fechar as abas selecionadas",
@@ -9841,6 +9844,7 @@
   "ddb7e6f8ce99e657": "Somente quem pode executar agentes nesta máquina pode enviar ou recusar o relatório.",
   "03c1eb603c112f47": "Não enviar",
   "653405e4ed498d9f": "Enviar",
+  "f983c86e40757526": ["Linha ", ["lineStart"]],
   "a2d36524ccd2b5fb": ["Linhas ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "Conteúdo do arquivo",
   "a74ff7b09cc64019": [
@@ -10415,7 +10419,6 @@
   "f89100d54ae622a7": "cancelado",
   "80c1884a08d542b2": "interrompido",
   "a004925201ea5f96": ["Trecho do terminal, ", ["label"]],
-  "f983c86e40757526": ["Linha ", ["lineStart"]],
   "5ab46cb99970414f": "Saída do terminal capturada",
   "557a3ede45db441c": ["Trecho do terminal, ", ["label"], ", expirado"],
   "ebd68575d384a0ee": [
@@ -13218,7 +13221,7 @@
   "df94c015517e1027": "Configurar um agente",
   "1f8486f9b5a75976": "Não foi possível salvar o acesso ao uso",
   "76b95046237ec3d3": ["Não foi possível verificar os projetos. ", ["error"]],
-  "86035892a3da1db2": [
+  "9af3044441db5f02": [
     [
       "count",
       "plural",
@@ -18897,11 +18900,6 @@
   "0f484a0f0e6fd385": ["Carregando tarefas agendadas em ", ["environments"]],
   "b8a4f85c2d1fe38e": ["Não foi possível carregar as tarefas agendadas: ", ["environments"]],
   "8e9ec7138b378b59": ["Nenhuma tarefa em ", ["environments"]],
-  "ee29435a561b86a5": "Não agendada",
-  "91c0fe1419e4a850": "em menos de um minuto",
-  "7137f6f0bd5b92f5": ["em ", ["minutes"], " min"],
-  "6a7f69bef2f46ade": ["em ", ["hours"], " h"],
-  "1f2255cd761b5a11": ["em ", ["days"], " d"],
   "c234d189cb320d47": "Nunca executada",
   "fc52382a95ac165d": "Em execução",
   "5ff891d376a6312e": "Concluída com sucesso",
@@ -18927,6 +18925,7 @@
   "916cac37cfe13e64": "Isso não pode ser desfeito.",
   "b0526919863fa87e": "Não foi possível atualizar a tarefa agendada",
   "1c4e8f979f5fe1f0": "Aguardando",
+  "ee29435a561b86a5": "Não agendada",
   "9eef6c4b1c023fee": ["Ativar ", ["title"]],
   "8e922e5211799412": ["Ações de ", ["title"]],
   "8b56e0605e19e3dc": "Execução agendada",
@@ -21207,6 +21206,10 @@
   "422484200eafc3e7": "Antiga demais",
   "f7dd19c838cedc00": "Janela aberta",
   "501f7cad16bb6365": "Executada",
+  "91c0fe1419e4a850": "em menos de um minuto",
+  "7137f6f0bd5b92f5": ["em ", ["minutes"], " min"],
+  "6a7f69bef2f46ade": ["em ", ["hours"], " h"],
+  "1f2255cd761b5a11": ["em ", ["days"], " d"],
   "78f1a93496fc08c7": "Esta configuração vale para o ambiente inteiro e não pode ser substituída por um projeto.",
   "2cd5344147152fed": "Conecte os checkouts selecionados ou atualize os ambientes deles para salvar uma substituição do projeto.",
   "7adfab5b775b2fbe": ["Conecte ", ["environment"], " para salvar esta configuração."],

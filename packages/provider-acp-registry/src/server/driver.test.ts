@@ -98,6 +98,24 @@ function providerWithModels(
   });
 }
 
+describe("AcpRegistrySettings processMode", () => {
+  it("defaults to per-thread", () => {
+    expect(decodeSettings({ agentId: "github-copilot-cli" }).processMode).toBe("per-thread");
+  });
+
+  it("decodes shared", () => {
+    expect(
+      decodeSettings({ agentId: "github-copilot-cli", processMode: "shared" }).processMode,
+    ).toBe("shared");
+  });
+
+  it("rejects an unknown mode", () => {
+    expect(() =>
+      decodeSettings({ agentId: "github-copilot-cli", processMode: "global" as never }),
+    ).toThrow();
+  });
+});
+
 describe("acpRegistrySnapshotReadiness", () => {
   it("keeps authentication unknown when an agent permits a discovery session before sign-in", () => {
     const snapshot = buildCheckedAcpRegistrySnapshot({

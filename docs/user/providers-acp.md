@@ -23,6 +23,12 @@ Open the agent's account section in **Settings → Providers** and click **Sign 
 
 Credentials stay in the agent's own store; changing a shared login stops running threads for that agent on the server while keeping history.
 
+## Process mode
+
+The GitHub Copilot provider can run each thread in its own process (the default) or share one process across the threads of that provider instance. Shared mode saves memory, but a crash stops every thread attached to that instance, and all of its threads share one Copilot login and process-level settings. Use separate provider instances for different accounts.
+
+Shared mode does not add a sandbox. Copilot's own saved trust and allow rules can still run tools without a T3 Code approval request.
+
 ## Models, commands, and native sessions
 
 - **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs under **Custom models**.

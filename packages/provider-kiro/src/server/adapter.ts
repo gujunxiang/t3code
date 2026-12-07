@@ -8,25 +8,19 @@ import {
 import { KiroSettings } from "../settings.ts";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import * as AcpConnection from "@t3tools/provider-acp/server/AcpConnection";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { makeSharedAcpConnectionAccess } from "@t3tools/provider-acp/server/sharedConnection";
 import {
   AcpProviderCapabilitiesV2,
   makeAcpAdapterV2,
@@ -71,25 +65,6 @@ const KIRO_COMPACT_METHOD = "_kiro/session/compact";
 const KIRO_STEER_METHOD = "_session/steer";
 const KIRO_FALLBACK_DEFAULT_MODEL = "auto";
 const DEFAULT_KIRO_SETTINGS = Schema.decodeSync(KiroSettings)({});
-const SHARED_CONNECTION_WARM_TIMEOUT: Duration.Input = "60 seconds";
-const THREAD_SCOPED_ENVIRONMENT_KEYS = new Set([
-  "T3CODE_THREAD_ID",
-  "T3_ACP_MCP_ENDPOINT",
-  "T3_ACP_MCP_AUTHORIZATION",
-  "T3_ACP_MCP_TOOL_EXPOSURE",
-  "T3_ACP_MCP_NODE",
-  "T3_ACP_MCP_ENTRYPOINT",
-  "T3_ACP_MCP_CALL",
-]);
-
-const withoutThreadScopedEnvironment = (environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
-  return Object.fromEntries(
-    Object.entries(environment).filter(
-      ([key]) => !THREAD_SCOPED_ENVIRONMENT_KEYS.has(key.toUpperCase()),
-    ),
-  );
-};
-
 const KiroProviderCapabilitiesV2 = {
   ...AcpProviderCapabilitiesV2,
   sessions: {
@@ -631,167 +606,15 @@ function kiroPromptFailure(cause: unknown) {
   });
 }
 
-const makeKiroSharedConnectionAccess = Effect.fn("KiroAdapterV2.makeSharedConnectionAccess")(
-  function* (options: KiroAdapterV2Options) {
-    const sharedScope = yield* Scope.fork(yield* Scope.Scope);
-    interface ConnectionEntry {
-      readonly connection: AcpConnection.AcpConnection["Service"];
-      readonly scope: Scope.Closeable;
-    }
-    const connectionRef = yield* Ref.make<Option.Option<ConnectionEntry>>(Option.none());
-    const activeLaneCountRef = yield* Ref.make(0);
-    const idleFiberRef = yield* Ref.make<Option.Option<Fiber.Fiber<void, never>>>(Option.none());
-    const buildPermit = yield* Semaphore.make(1);
-
-    const cancelIdleTimer = Effect.gen(function* () {
-      const idleFiber = yield* Ref.getAndSet(idleFiberRef, Option.none());
-      if (Option.isSome(idleFiber)) {
-        yield* Fiber.interrupt(idleFiber.value).pipe(Effect.ignore);
-      }
-    });
-
-    const closeConnectionScope = (scope: Scope.Closeable) =>
-      Scope.close(scope, Exit.void).pipe(Effect.ignore);
-
-    const scheduleIdleClose = Effect.gen(function* () {
-      if ((yield* Ref.get(activeLaneCountRef)) !== 0) return;
-      const current = yield* Ref.get(connectionRef);
-      if (Option.isNone(current)) return;
-      const entry = current.value;
-      yield* cancelIdleTimer;
-      const idleFiber = yield* Effect.gen(function* () {
-        yield* Effect.sleep(SHARED_CONNECTION_WARM_TIMEOUT);
-        yield* buildPermit.withPermit(
-          Effect.gen(function* () {
-            if ((yield* Ref.get(activeLaneCountRef)) !== 0) return;
-            const latest = yield* Ref.get(connectionRef);
-            if (Option.isNone(latest) || latest.value.connection !== entry.connection) {
-              return;
-            }
-            yield* Ref.set(connectionRef, Option.none());
-            yield* entry.connection.terminate().pipe(Effect.ignore);
-            yield* closeConnectionScope(entry.scope);
-          }),
-        );
-      }).pipe(Effect.ignoreCause({ log: true }), Effect.forkIn(sharedScope));
-      yield* Ref.set(idleFiberRef, Option.some(idleFiber));
-    }).pipe(buildPermit.withPermit);
-
-    const markActive = buildPermit.withPermit(
-      Effect.gen(function* () {
-        yield* Ref.update(activeLaneCountRef, (count) => count + 1);
-        yield* cancelIdleTimer;
-      }),
-    );
-
-    const markIdle = Effect.gen(function* () {
-      const remaining = yield* Ref.updateAndGet(activeLaneCountRef, (count) =>
-        Math.max(0, count - 1),
-      );
-      if (remaining === 0) {
-        yield* scheduleIdleClose;
-      } else {
-        yield* cancelIdleTimer;
-      }
-    });
-
-    const getConnection = (input: AcpAdapterV2RuntimeInput) =>
-      buildPermit.withPermit(
-        Effect.gen(function* () {
-          yield* cancelIdleTimer;
-          const existing = yield* Ref.get(connectionRef);
-          if (Option.isSome(existing)) {
-            if (!(yield* existing.value.connection.isTerminated)) {
-              return existing.value.connection;
-            }
-            yield* Ref.set(connectionRef, Option.none());
-            yield* closeConnectionScope(existing.value.scope);
-          }
-          // A shared child has no single thread. Workspace and MCP settings travel on each
-          // session; terminal handlers supply thread-scoped env, so never inherit lane one's.
-          const environment = withoutThreadScopedEnvironment({
-            ...options.environment,
-            ...input.processEnvironment,
-          });
-          const connectionScope = yield* Scope.make();
-          yield* Scope.addFinalizer(sharedScope, closeConnectionScope(connectionScope));
-          const context = yield* Layer.buildWithScope(
-            AcpConnection.layer({
-              spawn:
-                options.internalSharedSpawn?.(input, environment) ??
-                buildKiroAcpSpawnInput(options.settings, input.cwd, environment),
-              clientInfo: input.clientInfo,
-              clientCapabilities: input.clientCapabilities,
-              protocolLogging: input.protocolLogging,
-              ...(input.requestLogger === undefined ? {} : { requestLogger: input.requestLogger }),
-              ...(input.onUndecodableNotification === undefined
-                ? {}
-                : { onUndecodableNotification: input.onUndecodableNotification }),
-            }),
-            connectionScope,
-          );
-          const connection = yield* Effect.service(AcpConnection.AcpConnection).pipe(
-            Effect.provide(context),
-          );
-          const entry: ConnectionEntry = { connection, scope: connectionScope };
-          yield* Ref.set(connectionRef, Option.some(entry));
-          yield* connection.termination.pipe(
-            Effect.tap(() =>
-              Ref.modify(connectionRef, (current) =>
-                Option.isSome(current) && current.value.connection === connection
-                  ? ([true, Option.none<ConnectionEntry>()] as const)
-                  : ([false, current] as const),
-              ).pipe(
-                Effect.flatMap((removed) =>
-                  removed
-                    ? cancelIdleTimer.pipe(Effect.andThen(closeConnectionScope(entry.scope)))
-                    : Effect.void,
-                ),
-              ),
-            ),
-            Effect.forkIn(sharedScope),
-          );
-          return connection;
-        }),
-      );
-
-    const makeRuntime = (input: AcpAdapterV2RuntimeInput) =>
-      getConnection(input).pipe(
-        Effect.flatMap((connection) => {
-          const {
-            runtimePolicy: _runtimePolicy,
-            processEnvironment: _processEnvironment,
-            ...runtimeInput
-          } = input;
-          return AcpSessionRuntime.make({
-            ...runtimeInput,
-            spawn: buildKiroAcpSpawnInput(options.settings, input.cwd, {
-              ...options.environment,
-              ...input.processEnvironment,
-            }),
-            transport: AcpConnection.makeSessionTransport(connection, {
-              ...(runtimeInput.onIncomingRequest === undefined
-                ? {}
-                : { onIncomingRequest: runtimeInput.onIncomingRequest }),
-              ...(runtimeInput.onOutgoingResponseFailure === undefined
-                ? {}
-                : { onOutgoingResponseFailure: runtimeInput.onOutgoingResponseFailure }),
-              ...(runtimeInput.onOutgoingResponse === undefined
-                ? {}
-                : { onOutgoingResponse: runtimeInput.onOutgoingResponse }),
-            }),
-          });
-        }),
-      );
-
-    return {
-      makeRuntime,
-      connection: Ref.get(connectionRef).pipe(Effect.map(Option.map((entry) => entry.connection))),
-      onActive: markActive,
-      onIdle: markIdle,
-    };
-  },
-);
+const makeKiroSharedConnectionAccess = (options: KiroAdapterV2Options) =>
+  makeSharedAcpConnectionAccess({
+    environment: options.environment,
+    spawn: (input, environment) =>
+      Effect.succeed(
+        options.internalSharedSpawn?.(input, environment) ??
+          buildKiroAcpSpawnInput(options.settings, input.cwd, environment),
+      ),
+  });
 
 function makeKiroAcpAdapterFlavor(
   options: KiroAdapterV2Options,

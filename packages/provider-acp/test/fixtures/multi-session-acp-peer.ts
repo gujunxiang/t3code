@@ -298,6 +298,20 @@ const program = Effect.gen(function* () {
         heldPrompts.delete(request.sessionId);
         return { stopReason: "cancelled" };
       }
+      if (promptText.some((text) => text.includes("session-count"))) {
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: `sessions:${sessions.size}` },
+          },
+        });
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
+        });
+        return { stopReason: "end_turn" };
+      }
       if (elicitOnPrompt) {
         yield* agent.raw.request("elicitation/create", {
           message: "Input required",

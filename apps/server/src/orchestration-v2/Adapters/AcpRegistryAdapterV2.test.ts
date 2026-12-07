@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -119,6 +120,23 @@ const layerTest = Layer.mergeAll(
   layerRegistry,
   ServerSettings.layerTest(),
 );
+
+const collectTurn = (
+  events: Stream.Stream<
+    ProviderAdapter.ProviderAdapterV2Event,
+    ProviderAdapter.ProviderAdapterV2Error
+  >,
+) =>
+  events.pipe(
+    Stream.takeUntil((event) => event.type === "turn.terminal"),
+    Stream.runCollect,
+    Effect.map((collected) => Array.from(collected)),
+  );
+
+const terminalStatus = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) => {
+  const terminal = events.find((event) => event.type === "turn.terminal");
+  return terminal?.type === "turn.terminal" ? terminal.status : undefined;
+};
 
 const CLAUDE_ROOT_SESSION = "claude-session";
 
@@ -1129,6 +1147,163 @@ describe("AcpRegistryAdapterV2", () => {
           ],
         }).pipe(Effect.provide(layerTest));
       },
+    );
+
+    it.effect("hosts two Copilot sessions on one process and closes it warm", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fileSystem.makeTempDirectoryScoped({
+            prefix: "t3-copilot-shared-",
+          });
+          const alphaDirectory = path.join(root, "alpha");
+          const betaDirectory = path.join(root, "beta");
+          yield* fileSystem.makeDirectory(alphaDirectory, { recursive: true });
+          yield* fileSystem.makeDirectory(betaDirectory, { recursive: true });
+          const peerPath = yield* path.fromFileUrl(
+            new URL(
+              "../../../../../packages/provider-acp/test/fixtures/multi-session-acp-peer.ts",
+              import.meta.url,
+            ),
+          );
+          const instanceId = ProviderInstanceId.make("copilot-shared");
+          let spawnCount = 0;
+          const spawnCwds: Array<string> = [];
+          const adapter = yield* makeAcpRegistryAdapterV2({
+            instanceId,
+            settings: yield* decodeAcpRegistryAdapterSettings({
+              agentId: "github-copilot-cli",
+              processMode: "shared",
+            }),
+            environment: {},
+            selfInvocation: yield* resolveSelfInvocation(),
+            internalSharedSpawn: (input) => {
+              spawnCount += 1;
+              spawnCwds.push(input.cwd);
+              return Effect.succeed({
+                command: process.execPath,
+                args: ["--experimental-strip-types", peerPath],
+                cwd: input.cwd,
+                env: { ...process.env },
+              });
+            },
+          }).pipe(Effect.provide(layerInjectedRuntimeCatalog));
+          const capabilities = yield* adapter.getCapabilities();
+          assert.isFalse(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
+
+          const modelSelection = { instanceId, model: "default" } as const;
+          const policyFor = (cwd: string) =>
+            ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cwd,
+            });
+          const threadA = ThreadId.make("thread-copilot-shared-alpha");
+          const threadB = ThreadId.make("thread-copilot-shared-beta");
+          const sessionAScope = yield* Scope.make();
+          const sessionA = yield* adapter
+            .openSession({
+              threadId: threadA,
+              providerSessionId: ProviderSessionId.make("provider-session-copilot-alpha"),
+              modelSelection,
+              runtimePolicy: policyFor(alphaDirectory),
+            })
+            .pipe(Effect.provideService(Scope.Scope, sessionAScope));
+          const sessionBScope = yield* Scope.make();
+          const sessionB = yield* adapter
+            .openSession({
+              threadId: threadB,
+              providerSessionId: ProviderSessionId.make("provider-session-copilot-beta"),
+              modelSelection,
+              runtimePolicy: policyFor(betaDirectory),
+            })
+            .pipe(Effect.provideService(Scope.Scope, sessionBScope));
+          const providerThreadA = yield* sessionA.ensureThread({
+            threadId: threadA,
+            modelSelection,
+            runtimePolicy: policyFor(alphaDirectory),
+          });
+          const providerThreadB = yield* sessionB.ensureThread({
+            threadId: threadB,
+            modelSelection,
+            runtimePolicy: policyFor(betaDirectory),
+          });
+          assert.equal(spawnCount, 1);
+          assert.deepEqual(spawnCwds, [alphaDirectory]);
+          assert.notEqual(
+            providerThreadA.nativeThreadRef?.nativeId,
+            providerThreadB.nativeThreadRef?.nativeId,
+          );
+
+          const now = yield* DateTime.now;
+          const eventsA = yield* collectTurn(sessionA.events).pipe(Effect.forkChild);
+          const eventsB = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
+          yield* sessionA.startTurn(
+            makeTurnInput({
+              threadId: threadA,
+              providerThread: providerThreadA,
+              instanceId,
+              runtimePolicy: policyFor(alphaDirectory),
+              now,
+            }),
+          );
+          yield* sessionB.startTurn(
+            makeTurnInput({
+              threadId: threadB,
+              providerThread: providerThreadB,
+              instanceId,
+              runtimePolicy: policyFor(betaDirectory),
+              now,
+            }),
+          );
+          const alphaEvents = yield* Fiber.join(eventsA);
+          const betaEvents = yield* Fiber.join(eventsB);
+          assert.equal(terminalStatus(alphaEvents), "completed");
+          assert.equal(terminalStatus(betaEvents), "completed");
+          const alphaText = JSON.stringify(alphaEvents);
+          const betaText = JSON.stringify(betaEvents);
+          assert.include(alphaText, "reply:sess-1");
+          assert.notInclude(alphaText, "reply:sess-2");
+          assert.include(betaText, "reply:sess-2");
+          assert.notInclude(betaText, "reply:sess-1");
+
+          yield* Scope.close(sessionAScope, Exit.void);
+          const betaAgain = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
+          yield* sessionB.startTurn(
+            makeTurnInput({
+              threadId: threadB,
+              providerThread: providerThreadB,
+              instanceId,
+              runtimePolicy: policyFor(betaDirectory),
+              now,
+              ordinal: 2,
+              messageText: "session-count",
+            }),
+          );
+          const betaAgainEvents = yield* Fiber.join(betaAgain);
+          assert.equal(terminalStatus(betaAgainEvents), "completed");
+          assert.include(JSON.stringify(betaAgainEvents), "sessions:1");
+          assert.equal(spawnCount, 1);
+
+          yield* Scope.close(sessionBScope, Exit.void);
+          yield* TestClock.adjust("60 seconds");
+          const threadC = ThreadId.make("thread-copilot-shared-gamma");
+          const sessionC = yield* adapter.openSession({
+            threadId: threadC,
+            providerSessionId: ProviderSessionId.make("provider-session-copilot-gamma"),
+            modelSelection,
+            runtimePolicy: policyFor(alphaDirectory),
+          });
+          const providerThreadC = yield* sessionC.ensureThread({
+            threadId: threadC,
+            modelSelection,
+            runtimePolicy: policyFor(alphaDirectory),
+          });
+          assert.equal(spawnCount, 2);
+          assert.isDefined(providerThreadC.nativeThreadRef?.nativeId);
+        }),
+      ).pipe(Effect.provide(layerTest)),
     );
 
     it.effect.each([

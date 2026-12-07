@@ -32,7 +32,7 @@ import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -49,6 +49,7 @@ import {
 import * as AcpRegistrySupport from "./AcpRegistrySupport.ts";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { makeSharedAcpConnectionAccess } from "@t3tools/provider-acp/server/sharedConnection";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -86,6 +87,11 @@ export interface AcpRegistryAdapterV2Options {
     EffectAcpErrors.AcpError,
     ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
   >;
+  /** Replaces the shared Copilot process launch (replay tests). */
+  readonly internalSharedSpawn?: (
+    input: AcpAdapterV2RuntimeInput,
+    environment: NodeJS.ProcessEnv,
+  ) => Effect.Effect<AcpSessionRuntime.AcpSpawnInput, EffectAcpErrors.AcpError, Scope.Scope>;
   readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
 }
@@ -218,6 +224,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
     registryAgentId === "github-copilot-cli" ||
     (options.settings.source === "local" &&
       /^copilot(\.exe|\.cmd)?$/i.test(options.settings.commandPath.split(/[\\/]/).pop() ?? ""));
+  const sharedProcess = isCopilot && options.settings.processMode === "shared";
   const isKimi =
     registryAgentId === "kimi-code" ||
     (options.settings.source === "local" &&
@@ -265,6 +272,40 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
   // the unquoted "T3 Code (Beta).exe" path). Both take T3's MCP endpoint over ACP HTTP.
   const useHttpMcpServers =
     copilotRouting !== undefined || prefersHttpMcpTransport(options.settings);
+  const sharedConnection = sharedProcess
+    ? yield* makeSharedAcpConnectionAccess({
+        environment: options.environment,
+        spawn: (input, environment) =>
+          options.internalSharedSpawn === undefined
+            ? catalog.resolve(options.settings, input.cwd, environment).pipe(
+                Effect.map((resolved) => resolved.spawn),
+                Effect.mapError(
+                  (cause) =>
+                    new EffectAcpErrors.AcpSpawnError({
+                      command: options.settings.agentId || ACP_REGISTRY_PROVIDER,
+                      cause,
+                    }),
+                ),
+              )
+            : options.internalSharedSpawn(input, environment),
+        runtimeOptions: {
+          ...(options.settings.authMethodId ? { authMethodId: options.settings.authMethodId } : {}),
+          customModels: readCustomModelEntries(options.settings.customModels).map(
+            (entry) => entry.slug,
+          ),
+        },
+      })
+    : undefined;
+  const makeRuntime =
+    sharedConnection === undefined
+      ? (options.makeRuntime ?? makeAcpRegistryRuntime(runtimeOptions, catalog))
+      : (input: AcpAdapterV2RuntimeInput) =>
+          Effect.gen(function* () {
+            const scope = yield* Scope.Scope;
+            yield* sharedConnection.onActive;
+            yield* Scope.addFinalizer(scope, sharedConnection.onIdle);
+            return yield* sharedConnection.makeRuntime(input);
+          });
   const flavor: AcpAdapterV2Flavor = {
     driver: ACP_REGISTRY_PROVIDER,
     // Cancelling a Copilot prompt also kills the background agents it started.
@@ -348,7 +389,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
           alwaysSetModel: true,
         }),
     mcpOverHttp: useHttpMcpServers,
-    makeRuntime: options.makeRuntime ?? makeAcpRegistryRuntime(runtimeOptions, catalog),
+    makeRuntime,
     ...(runtimeCoordinator === undefined
       ? {}
       : {

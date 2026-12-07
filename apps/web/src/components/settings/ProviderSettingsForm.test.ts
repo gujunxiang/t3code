@@ -67,6 +67,21 @@ describe("ProviderSettingsForm helpers", () => {
     });
   });
 
+  it("offers the shared process mode only for the Copilot registry agent", () => {
+    const acpRegistry = providerClients.get(ProviderDriverKind.make("acpRegistry"));
+    expect(acpRegistry).toBeDefined();
+
+    const copilotFields = deriveProviderSettingsFields(acpRegistry!, {
+      agentId: "github-copilot-cli",
+    });
+    const processMode = copilotFields.find((field) => field.key === "processMode");
+    expect(processMode?.control).toBe("select");
+    expect(processMode?.options?.map((option) => option.value)).toEqual(["per-thread", "shared"]);
+
+    const otherFields = deriveProviderSettingsFields(acpRegistry!, { agentId: "devin" });
+    expect(otherFields.some((field) => field.key === "processMode")).toBe(false);
+  });
+
   it("does not store a text value its field's schema rejects", () => {
     const claude = providerClients.get(ProviderDriverKind.make("claudeAgent"));
     expect(claude).toBeDefined();

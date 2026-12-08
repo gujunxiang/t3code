@@ -166,33 +166,6 @@ export function kiroAuthFromWhoami(
   };
 }
 
-const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-const CLAUDE_4_6_EFFORT_LEVELS = ["low", "medium", "high", "max"];
-const GPT_5_6_EFFORT_LEVELS = ["none", ...CLAUDE_EFFORT_LEVELS];
-const KIMI_K3_EFFORT_LEVELS = ["low", "high", "max"];
-
-/**
- * Reasoning levels per Kiro model id and its default level, copied from what
- * Kiro 2.32.0 advertises, since `--list-models` names none. Unlisted models take
- * no effort; the adapter sends only a level the live session offers.
- */
-const KIRO_MODEL_EFFORT: Readonly<
-  Record<string, { readonly levels: ReadonlyArray<string>; readonly defaultLevel: string }>
-> = {
-  "claude-fable-5.1": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-opus-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "medium" },
-  "claude-opus-5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-opus-4.8": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-opus-4.7": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "xhigh" },
-  "claude-opus-4.6": { levels: CLAUDE_4_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-sonnet-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-sonnet-5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-sonnet-4.6": { levels: CLAUDE_4_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "gpt-5.6-sol": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "gpt-5.6-terra": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "gpt-5.6-luna": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "kimi-k3": { levels: KIMI_K3_EFFORT_LEVELS, defaultLevel: "max" },
-};
 const KIRO_EFFORT_LABELS: Readonly<Record<string, string>> = {
   none: "None",
   low: "Low",
@@ -202,8 +175,85 @@ const KIRO_EFFORT_LABELS: Readonly<Record<string, string>> = {
   max: "Max",
 };
 
-function kiroModelCapabilities(modelId: string): ModelCapabilities {
-  const effort = KIRO_MODEL_EFFORT[modelId];
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+interface KiroListedModel {
+  readonly model_id: string;
+  readonly model_name?: string | undefined;
+  readonly additional_fields?: unknown;
+  readonly additionalModelRequestFieldsSchema?: unknown;
+}
+
+/**
+ * Kiro's model list carries each model's request-field schema. Effort levels are
+ * the `effort` enum in it, so new models need no change here: Claude puts it
+ * under `output_config`, OpenAI under `reasoning`.
+ */
+function kiroModelRequestSchema(model: KiroListedModel): unknown {
+  const additional = model.additional_fields;
+  if (isRecord(additional)) {
+    if (additional.schema !== undefined) return additional.schema;
+    if (additional.properties !== undefined) return additional;
+  }
+  return model.additionalModelRequestFieldsSchema;
+}
+
+function findKiroEffortSchema(schema: unknown): Record<string, unknown> | undefined {
+  const visit = (node: unknown, depth: number): Record<string, unknown> | undefined => {
+    if (!isRecord(node) || depth > 8) return undefined;
+    const properties = isRecord(node.properties) ? node.properties : undefined;
+    if (properties === undefined) return undefined;
+    for (const [key, child] of Object.entries(properties)) {
+      if (key === "effort" && isRecord(child) && Array.isArray(child.enum)) return child;
+    }
+    for (const child of Object.values(properties)) {
+      const found = visit(child, depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return visit(schema, 0);
+}
+
+function kiroEffort(
+  model: KiroListedModel,
+):
+  | { readonly levels: ReadonlyArray<string>; readonly defaultLevel: string | undefined }
+  | undefined {
+  const schema = findKiroEffortSchema(kiroModelRequestSchema(model));
+  if (schema === undefined) return undefined;
+  const levels = [
+    ...new Set(
+      (schema.enum as ReadonlyArray<unknown>).filter(
+        (level): level is string =>
+          typeof level === "string" && level.trim().length > 0 && level !== "default",
+      ),
+    ),
+  ];
+  if (levels.length === 0) return undefined;
+  return {
+    levels,
+    defaultLevel:
+      typeof schema.default === "string" && levels.includes(schema.default)
+        ? schema.default
+        : undefined,
+  };
+}
+
+function kiroEffortLabel(level: string): string {
+  const known = KIRO_EFFORT_LABELS[level];
+  if (known !== undefined) return known;
+  return level
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function kiroModelCapabilities(model: KiroListedModel): ModelCapabilities {
+  const effort = kiroEffort(model);
   if (effort === undefined) return EMPTY_CAPABILITIES;
   return createModelCapabilities({
     optionDescriptors: [
@@ -212,7 +262,7 @@ function kiroModelCapabilities(modelId: string): ModelCapabilities {
         label: "Reasoning",
         options: effort.levels.map((level) => ({
           value: level,
-          label: KIRO_EFFORT_LABELS[level] ?? level,
+          label: kiroEffortLabel(level),
           isDefault: level === effort.defaultLevel,
         })),
       }),
@@ -226,6 +276,8 @@ const KiroModelList = Schema.fromJsonString(
       Schema.Struct({
         model_id: Schema.String,
         model_name: Schema.optional(Schema.String),
+        additional_fields: Schema.optional(Schema.Unknown),
+        additionalModelRequestFieldsSchema: Schema.optional(Schema.Unknown),
       }),
     ),
     default_model: Schema.optional(Schema.String),
@@ -265,7 +317,7 @@ function kiroModelsFromList(
           slug: model.model_id,
           name: model.model_name ?? model.model_id,
           isCustom: false,
-          capabilities: kiroModelCapabilities(model.model_id),
+          capabilities: kiroModelCapabilities(model),
         },
   );
   // New threads select "default", so it is listed even when Kiro's list leaves its default out.

@@ -1,4 +1,9 @@
-import { ProviderDriverKind, TextGenerationError } from "@t3tools/contracts";
+import {
+  AcpRegistryOperationError,
+  type AcpRegistryOperationErrorReason,
+  ProviderDriverKind,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import { KiroSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -27,6 +32,8 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { type KiroAdapterV2DriverEnv, makeKiroAdapterV2Driver } from "./adapter.ts";
+import { buildKiroAcpSpawnInput } from "./acpSupport.ts";
+import { kiroCloudSessionWebUrl, listKiroSessions } from "./sessionManagement.ts";
 import {
   buildInitialKiroProviderSnapshot,
   checkKiroProviderStatus,
@@ -61,6 +68,13 @@ const unsupportedTextGeneration: ProviderTextGeneration = (() => {
     generatePromptSuggestion: () => unsupported("generatePromptSuggestion"),
   };
 })();
+
+/** Kiro offers session listing only; the rest of the ACP session management surface is not Kiro's. */
+const unsupportedSessionOperation = (
+  reason: AcpRegistryOperationErrorReason,
+  message: string,
+): Effect.Effect<never, AcpRegistryOperationError> =>
+  Effect.fail(new AcpRegistryOperationError({ reason, message }));
 
 export type KiroDriverEnv =
   | KiroAdapterV2DriverEnv
@@ -192,6 +206,43 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
             ),
       orchestrationAdapter,
       textGeneration: unsupportedTextGeneration,
+      acpSessionManagement: {
+        listSessions: ({ cwd, cursor }) =>
+          listKiroSessions({
+            spawn: buildKiroAcpSpawnInput(effectiveConfig, cwd, processEnv),
+            cwd,
+            ...(cursor === undefined ? {} : { cursor }),
+          }).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provideService(SecureRandom.SecureRandom, crypto),
+          ),
+        cloudSessionWebUrl: kiroCloudSessionWebUrl,
+        logout: () =>
+          unsupportedSessionOperation(
+            "logout_unsupported",
+            "Kiro signs out with `kiro-cli logout`.",
+          ),
+        deleteSession: () =>
+          unsupportedSessionOperation(
+            "session_delete_unsupported",
+            "T3 Code does not delete Kiro sessions.",
+          ),
+        listProviders: () =>
+          unsupportedSessionOperation(
+            "providers_unsupported",
+            "Kiro has no configurable providers.",
+          ),
+        setProvider: () =>
+          unsupportedSessionOperation(
+            "providers_unsupported",
+            "Kiro has no configurable providers.",
+          ),
+        disableProvider: () =>
+          unsupportedSessionOperation(
+            "providers_unsupported",
+            "Kiro has no configurable providers.",
+          ),
+      },
     } satisfies ProviderInstance;
   }),
 };

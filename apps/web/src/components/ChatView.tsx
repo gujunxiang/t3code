@@ -3900,6 +3900,7 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              cloudSessionWebUrl={activeProviderThread?.nativeMetadata?.webUrl ?? null}
             />
           </header>
         )}

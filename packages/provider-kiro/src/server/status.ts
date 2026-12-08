@@ -23,6 +23,7 @@ import {
   KIRO_SUPPORTED_RUNTIME_MODES,
   makeKiroAcpRuntime,
 } from "./acpSupport.ts";
+import { kiroNativeSessions } from "./sessionManagement.ts";
 import {
   AUTH_PROBE_TIMEOUT_MS,
   buildServerProvider,
@@ -83,8 +84,9 @@ const snapshot = (
   probe: ProviderProbeResult,
   listed?: ReadonlyArray<ServerProviderModel>,
   agents?: ProviderOptionDescriptor,
-) =>
-  buildServerProvider({
+  nativeSessions?: ReturnType<typeof kiroNativeSessions>,
+) => ({
+  ...buildServerProvider({
     // Gives the snapshot its version advisory; Kiro runs no enrichment pass.
     driver: KIRO_DRIVER_KIND,
     presentation: KIRO_PRESENTATION,
@@ -94,7 +96,9 @@ const snapshot = (
     // `/compact` runs `_kiro/session/compact`; see kiroCompactSession.
     slashCommands: [COMPACT_SLASH_COMMAND],
     probe,
-  });
+  }),
+  ...(nativeSessions === undefined ? {} : { nativeSessions }),
+});
 
 export const buildInitialKiroProviderSnapshot = Effect.fn(
   "KiroProvider.buildInitialKiroProviderSnapshot",
@@ -353,8 +357,11 @@ const probeKiroAgents = Effect.fn("KiroProvider.probeKiroAgents")(function* (
     cwd: yield* HostProcess.WorkingDirectory,
     clientInfo: { name: "t3-code-provider-probe", version: "0.0.0" },
   });
-  yield* runtime.initialize();
-  return kiroAgentDescriptor(yield* runtime.request("_kiro/config/template", {}));
+  const initialized = yield* runtime.initialize();
+  return {
+    agents: kiroAgentDescriptor(yield* runtime.request("_kiro/config/template", {})),
+    nativeSessions: kiroNativeSessions(initialized),
+  };
 }, Effect.scoped);
 
 export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(function* (
@@ -431,7 +438,7 @@ export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(func
   // Signed out, `--list-models` starts a browser login instead, and the agent
   // probe fails to start, so both run only once `whoami` has confirmed the
   // account. Without an agent list the composer shows no agent picker.
-  const [listed, agents] =
+  const [listed, agentProbe] =
     auth.status === "authenticated"
       ? yield* Effect.all(
           [
@@ -470,6 +477,7 @@ export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(func
         : { message: "Could not confirm the Kiro sign-in. Run `kiro-cli whoami` to check." }),
     },
     listed,
-    agents,
+    agentProbe?.agents,
+    agentProbe?.nativeSessions,
   );
 });

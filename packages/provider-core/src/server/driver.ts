@@ -96,6 +96,8 @@ export interface ProviderInstance {
       readonly cwd: string;
       readonly providerId: string;
     }) => Effect.Effect<void, AcpRegistryOperationError>;
+    /** The provider's web page for one of its cloud sessions, when it has one. */
+    readonly cloudSessionWebUrl?: (sessionId: string) => string | undefined;
   };
 }
 

@@ -49,6 +49,7 @@ import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
+import { CloudSessionWebLink } from "./CloudSessionWebLink";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -65,6 +66,8 @@ interface ChatHeaderProps {
   onNewThreadInProject: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  /** The provider's web page for a thread backed by a cloud session. */
+  cloudSessionWebUrl?: string | null | undefined;
 }
 
 function resolveRenameCommit(input: {
@@ -90,6 +93,7 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
+  cloudSessionWebUrl,
 }: ChatHeaderProps) {
   const gt = useGT();
   const projects = useProjects();
@@ -428,6 +432,9 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {cloudSessionWebUrl ? (
+        <CloudSessionWebLink environmentId={activeThreadEnvironmentId} url={cloudSessionWebUrl} />
+      ) : null}
     </div>
   );
 });

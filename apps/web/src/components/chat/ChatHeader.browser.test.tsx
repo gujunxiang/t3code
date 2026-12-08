@@ -4,6 +4,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
+const openedUrls = vi.hoisted(() => [] as string[]);
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentScope: () => true,
@@ -21,10 +22,17 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
   useThreadActionMenu: () => ({ openMenu, closeMenu: () => {}, readMenu: () => null }),
 }));
 
+vi.mock(import("~/browser/useOpenInSystemBrowser"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useOpenInSystemBrowser: () => async (url: string) => {
+    openedUrls.push(url);
+  },
+}));
+
 import { render } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
 
-function header(title: string) {
+function header(title: string, cloudSessionWebUrl?: string) {
   return (
     <>
       <ChatHeader
@@ -37,6 +45,7 @@ function header(title: string) {
         onOpenThread={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}
+        cloudSessionWebUrl={cloudSessionWebUrl}
       />
       <div tabIndex={0}>Outside rename</div>
     </>
@@ -85,3 +94,16 @@ it.each(["blur", "Enter"] as const)(
     expect(persisted.title).toBe("My edited title");
   },
 );
+
+it("opens a cloud session's web page only when the thread has an https web URL", async () => {
+  const url = "https://app.kiro.dev/session/964f90f8-96f6-4ad6-a134-2622d90225a7";
+  await using screen = await render(header("codex", url));
+  await screen.getByRole("button", { name: "Open in web" }).click();
+  expect(openedUrls).toEqual([url]);
+
+  await screen.rerender(header("codex"));
+  await expect.element(screen.getByRole("button", { name: "Open in web" })).not.toBeInTheDocument();
+
+  await screen.rerender(header("codex", "http://app.kiro.dev/session/964f90f8"));
+  await expect.element(screen.getByRole("button", { name: "Open in web" })).not.toBeInTheDocument();
+});

@@ -148,7 +148,7 @@ const make = Effect.gen(function* () {
     input: AcpRegistryImportSessionInput,
   ) {
     const { workspaceRoot } = yield* project(input.projectId);
-    const { instance } = yield* sessionManager(input.instanceId);
+    const { instance, manager } = yield* sessionManager(input.instanceId);
     const providerSnapshot = yield* instance.snapshot.getSnapshot;
     if (
       providerSnapshot.nativeSessions?.canLoad !== true &&
@@ -207,6 +207,10 @@ const make = Effect.gen(function* () {
       provider?.models[0]?.slug ??
       "default";
     const commandId = CommandId.make(yield* random.uuidV4());
+    const webUrl =
+      input.executionTarget === "cloud-sandbox"
+        ? manager.cloudSessionWebUrl?.(input.sessionId)
+        : undefined;
     const launched = yield* Effect.result(
       startup.enqueueCommand(
         threadLaunch.launch({
@@ -227,6 +231,9 @@ const make = Effect.gen(function* () {
               itemIdentityVersion: 2,
               ...(input.title === undefined ? {} : { title: input.title }),
               ...(input.updatedAt === undefined ? {} : { updatedAt: input.updatedAt }),
+              ...(webUrl === undefined
+                ? {}
+                : { executionTarget: "cloud-sandbox" as const, webUrl }),
             },
           },
           createdBy: "user",

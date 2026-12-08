@@ -1307,6 +1307,12 @@ export const OrchestrationV2ProviderThreadNativeMetadata = Schema.Struct({
   title: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   updatedAt: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   itemIdentityVersion: Schema.optional(Schema.Literal(2)),
+  /** Set on import when the native session runs in the provider's cloud sandbox. */
+  executionTarget: Schema.optional(Schema.Literal("cloud-sandbox")),
+  /** The provider's web page for a cloud session; only the provider builds it. */
+  webUrl: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(2_048), Schema.isStartingWith("https://")),
+  ),
   forkHeadMessageId: Schema.optional(TrimmedNonEmptyString),
   claudeAttachmentBudget: Schema.optional(
     Schema.Struct({ bytesUsed: NonNegativeInt, pagesUsed: NonNegativeInt }),

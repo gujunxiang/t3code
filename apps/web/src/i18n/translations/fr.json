@@ -23145,5 +23145,9 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "914d0a2b0cfc73e9": "Cloud",
+  "2505d8a6b6e2ef7c": "Ouvrir sur le web",
+  "ed4137d8bb7ff338": ["Ouvrir sur le web: ", ["host"]],
+  "c6e7157d83b4d6cd": "Impossible d’ouvrir la page de la session"
 }

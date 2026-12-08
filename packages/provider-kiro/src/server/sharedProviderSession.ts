@@ -788,6 +788,10 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         interruptTurn: Effect.fn("KiroSharedProviderSession.interruptTurn")(
           function* (interruptInput) {
             const lane = yield* findLaneByProviderThread(interruptInput.providerThread);
+            // Recovery of an abandoned turn can reach a reopened session that never loaded this
+            // thread, so no lane means no live turn to stop. Without the restart request, an
+            // interrupt for an unowned thread is still a routing bug.
+            if (lane === undefined && interruptInput.requestRuntimeRestart === true) return;
             if (lane === undefined) {
               return yield* new ProviderAdapter.ProviderAdapterProtocolError({
                 driver,

@@ -7,6 +7,7 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
+  ProviderTurnId,
   ThreadId,
 } from "@t3tools/contracts";
 import { AcpProviderCapabilitiesV2 } from "@t3tools/provider-acp/server/adapter";
@@ -443,4 +444,65 @@ it.effect("attributes startup phases to the lane that reported them", () =>
       assert.equal(providerThreadB.appThreadId, threadB);
     }),
   ),
+);
+
+it.effect(
+  "treats a restart-requested interrupt for a thread with no lane as already stopped",
+  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error, Scope.Scope> =>
+    Effect.gen(function* () {
+      const { base: innerBase } = makeBase(false);
+      const interrupted: Array<ThreadId | null> = [];
+      const base: ProviderAdapter.ProviderAdapterV2["Service"] = {
+        ...innerBase,
+        openSession: (input) =>
+          innerBase.openSession(input).pipe(
+            Effect.map((runtime) => ({
+              ...runtime,
+              interruptTurn: (interruptInput) =>
+                Effect.sync(() => {
+                  interrupted.push(interruptInput.providerThread.appThreadId);
+                }),
+            })),
+          ),
+      };
+      const adapter = yield* makeKiroSharedProviderSessionAdapter({
+        base,
+        connection: Effect.succeedNone,
+        onActive: Effect.void,
+        onIdle: Effect.void,
+      });
+      const liveThread = ThreadId.make("thread:shared-unit-live");
+      const orphanThread = ThreadId.make("thread:shared-unit-orphan");
+      const providerSessionId = ProviderSessionId.make("provider-session:shared-unit-orphan");
+      const session = yield* adapter.openSession({
+        threadId: liveThread,
+        providerSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* session.ensureThread({ threadId: liveThread, modelSelection, runtimePolicy });
+
+      // A run that died before Kiro assigned a native session leaves a pending thread
+      // the reopened shared session never saw.
+      const pending: OrchestrationV2ProviderThread = {
+        ...providerThread(orphanThread, providerSessionId),
+        id: ProviderThreadId.make(`provider-thread:pending:${orphanThread}`),
+        nativeThreadRef: null,
+      };
+      const providerTurnId = ProviderTurnId.make("provider-turn:orphan");
+
+      yield* session.interruptTurn({
+        providerThread: pending,
+        providerTurnId,
+        requestRuntimeRestart: true,
+      });
+      assert.deepEqual(interrupted, []);
+
+      const steer = yield* Effect.result(
+        session.interruptTurn({ providerThread: pending, providerTurnId }),
+      );
+      assert.equal(steer._tag, "Failure");
+      if (steer._tag === "Failure")
+        assert.equal(steer.failure._tag, "ProviderAdapterProtocolError");
+    }),
 );

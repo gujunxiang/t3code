@@ -30,14 +30,19 @@ Shared vocabulary across T3 Code. Architecture and lifecycle constraints belong 
 
 ## Providers and checkpoints
 
-| Term              | Meaning                                                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Provider          | The agent runtime T3 Code controls, such as Codex or Claude Code.                                                                    |
-| Driver            | The integration for a provider kind.                                                                                                 |
-| Provider instance | One configured provider, with its own settings and lifecycle. Multiple instances can use the same driver.                            |
-| Adapter           | The boundary translating a provider's native protocol into T3 Code operations and events.                                            |
-| Session           | The provider runtime that hosts one or more **Provider threads**. A session can be stopped and resumed without deleting its threads. |
-| Provider thread   | The provider-native conversation attached to a **Thread**. A shared **Session** can host provider threads for several threads.       |
-| Runtime mode      | The thread's permission policy. See [permission modes](../user/permission-modes.md).                                                 |
-| Interaction mode  | How the agent approaches the task, such as planning. Separate from permission policy.                                                |
-| Checkpoint        | A saved workspace state used for diffs and restore, stored as a hidden Git ref.                                                      |
+| Term                 | Meaning                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Provider             | The agent runtime T3 Code controls, such as Codex or Claude Code.                                                                    |
+| Driver               | The integration for a provider kind.                                                                                                 |
+| Provider instance    | One configured provider, with its own settings and lifecycle. Multiple instances can use the same driver.                            |
+| Adapter              | The boundary translating a provider's native protocol into T3 Code operations and events.                                            |
+| Session              | The provider runtime that hosts one or more **Provider threads**. A session can be stopped and resumed without deleting its threads. |
+| Provider thread      | The provider-native conversation attached to a **Thread**. A shared **Session** can host provider threads for several threads.       |
+| Runtime mode         | The thread's permission policy. See [permission modes](../user/permission-modes.md).                                                 |
+| Interaction mode     | How the agent approaches the task, such as planning. Separate from permission policy.                                                |
+| Checkpoint           | A saved workspace state used for diffs and restore, stored as a hidden Git ref.                                                      |
+| Compaction           | Replacing a **thread**'s provider conversation history with a summary to reduce context usage.                                       |
+| Manual compaction    | A **compaction** a user explicitly requests, such as with `/compact`.                                                                |
+| Idle compaction      | A **compaction** T3 Code starts for an idle **thread** under its configured policy.                                                  |
+| Automatic compaction | A **compaction** the **provider** starts on its own when its context threshold is reached.                                           |
+| Process mode         | Whether a **provider instance** starts one OS process per **provider thread**, or one shared process serves all of them.             |

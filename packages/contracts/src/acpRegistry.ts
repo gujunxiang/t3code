@@ -202,6 +202,7 @@ export const AcpRegistryImportSessionInput = Schema.Struct({
   updatedAt: Schema.optionalKey(
     Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
   ),
+  executionTarget: Schema.optionalKey(AcpRegistrySessionExecutionTarget),
 });
 export type AcpRegistryImportSessionInput = typeof AcpRegistryImportSessionInput.Type;
 

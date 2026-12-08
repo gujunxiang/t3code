@@ -22746,5 +22746,8 @@
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
   "f105ebba00bd4f07": "Could not start a review guide",
-  "914d0a2b0cfc73e9": "Cloud"
+  "914d0a2b0cfc73e9": "Cloud",
+  "2505d8a6b6e2ef7c": "Open in web",
+  "ed4137d8bb7ff338": ["Open in web: ", ["host"]],
+  "c6e7157d83b4d6cd": "Could not open the session page"
 }

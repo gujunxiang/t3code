@@ -7,7 +7,11 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { kiroNativeSessions, listKiroSessions } from "./sessionManagement.ts";
+import {
+  kiroCloudSessionWebUrl,
+  kiroNativeSessions,
+  listKiroSessions,
+} from "./sessionManagement.ts";
 
 const decodeResult = Schema.decodeUnknownSync(AcpRegistryListSessionsResult);
 
@@ -108,4 +112,11 @@ it("reports native session abilities from Kiro's initialize capabilities", () =>
     canResume: false,
     canDelete: false,
   });
+});
+
+it("links a cloud session to its Kiro Web page", () => {
+  assert.equal(
+    kiroCloudSessionWebUrl("964f90f8-96f6-4ad6-a134-2622d90225a7"),
+    "https://app.kiro.dev/session/964f90f8-96f6-4ad6-a134-2622d90225a7",
+  );
 });

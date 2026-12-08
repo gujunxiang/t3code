@@ -6701,6 +6701,83 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
+  it.effect("includes an imported thread's active provider thread before its first run", () =>
+    Effect.gen(function* () {
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:bounded-imported-active");
+      const importedId = ProviderThreadId.make("provider-thread:bounded-imported-active:cloud");
+      const otherId = ProviderThreadId.make("provider-thread:bounded-imported-active:other");
+      const webUrl = "https://app.kiro.dev/session/5e5d698e-b409-4598-9516-8fb2215183f8";
+      yield* projectionStore.apply({
+        id: EventId.make("event:bounded-imported-active:thread"),
+        type: "thread.created",
+        threadId,
+        occurredAt: now,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: threadId,
+          projectId: ProjectId.make("project:bounded-imported-active"),
+          title: "Imported cloud session",
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: importedId,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+      for (const id of [importedId, otherId]) {
+        yield* projectionStore.apply({
+          id: EventId.make(`event:bounded-imported-active:${id}`),
+          type: "provider-thread.updated",
+          threadId,
+          driver,
+          occurredAt: now,
+          payload: {
+            id,
+            driver,
+            providerInstanceId,
+            providerSessionId: null,
+            appThreadId: threadId,
+            ownerNodeId: null,
+            nativeThreadRef: null,
+            nativeConversationHeadRef: null,
+            status: "not_loaded",
+            firstRunOrdinal: null,
+            lastRunOrdinal: null,
+            handoffIds: [],
+            forkedFrom: null,
+            nativeMetadata: id === importedId ? { executionTarget: "cloud-sandbox", webUrl } : null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        });
+      }
+
+      const snapshot = yield* projectionStore.getThreadSnapshotWindow(threadId, { rowLimit: 10 });
+
+      assert.deepEqual(
+        snapshot.projection.providerThreads.map((thread) => [
+          thread.id,
+          thread.nativeMetadata?.webUrl ?? null,
+        ]),
+        [[importedId, webUrl]],
+      );
+    }),
+  );
+
   // regression: #17141 shell snapshot decoding blocked other database reads
   it.effect("reads the shell snapshot first and decodes it in a separate step", () =>
     Effect.gen(function* () {

@@ -261,6 +261,9 @@ function InstanceSessionManagement(
         sessionId: session.sessionId,
         title: session.title,
         updatedAt: session.updatedAt,
+        ...(session.executionTarget === undefined
+          ? {}
+          : { executionTarget: session.executionTarget }),
       },
     });
     if (generation !== projectGeneration.current) return;

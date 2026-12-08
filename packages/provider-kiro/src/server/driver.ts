@@ -33,7 +33,7 @@ import {
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { type KiroAdapterV2DriverEnv, makeKiroAdapterV2Driver } from "./adapter.ts";
 import { buildKiroAcpSpawnInput } from "./acpSupport.ts";
-import { listKiroSessions } from "./sessionManagement.ts";
+import { kiroCloudSessionWebUrl, listKiroSessions } from "./sessionManagement.ts";
 import {
   buildInitialKiroProviderSnapshot,
   checkKiroProviderStatus,
@@ -216,6 +216,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
             Effect.provideService(SecureRandom.SecureRandom, crypto),
           ),
+        cloudSessionWebUrl: kiroCloudSessionWebUrl,
         logout: () =>
           unsupportedSessionOperation(
             "logout_unsupported",

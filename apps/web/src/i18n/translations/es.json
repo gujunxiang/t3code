@@ -23032,5 +23032,8 @@
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
   "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
-  "914d0a2b0cfc73e9": "Nube"
+  "914d0a2b0cfc73e9": "Nube",
+  "2505d8a6b6e2ef7c": "Abrir en la web",
+  "ed4137d8bb7ff338": ["Abrir en la web: ", ["host"]],
+  "c6e7157d83b4d6cd": "No se pudo abrir la página de la sesión"
 }

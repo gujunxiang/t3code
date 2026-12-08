@@ -31,6 +31,10 @@ const advertises = (capabilities: unknown, key: string, value: string) => {
   return Array.isArray(advertised) && advertised.includes(value);
 };
 
+// Kiro does not report a session's web URL over ACP; Kiro Web keys its pages by the ACP session id.
+export const kiroCloudSessionWebUrl = (sessionId: string) =>
+  `https://app.kiro.dev/session/${encodeURIComponent(sessionId)}`;
+
 /** What the instance can do with Kiro's native sessions, from its `initialize` capabilities. */
 export const kiroNativeSessions = (initialized: EffectAcpSchema.InitializeResponse) => ({
   canList: initialized.agentCapabilities?.sessionCapabilities?.list != null,

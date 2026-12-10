@@ -5295,6 +5295,8 @@ it.effect(
       const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
       const portDiscoveryLayer = Layer.mock(PortScanner.PortDiscovery)({
         trackAgent: () => () => undefined,
+        registerProviderNativeAlias: () => () => undefined,
+        resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
         hasAgentServerForThreads: (threadIds) =>
           Ref.get(listeningThreads).pipe(
             Effect.map((active) => [...threadIds].some((id) => active.has(id))),
@@ -5381,6 +5383,8 @@ it.effect(
       const unloads = yield* Queue.unbounded<string>();
       const portDiscoveryLayer = Layer.mock(PortScanner.PortDiscovery)({
         trackAgent: () => () => undefined,
+        registerProviderNativeAlias: () => () => undefined,
+        resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
         hasAgentServerForThreads: (threadIds) =>
           Ref.get(listeningThreads).pipe(
             Effect.map((active) => [...threadIds].some((id) => active.has(id))),

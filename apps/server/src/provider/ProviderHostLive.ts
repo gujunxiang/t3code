@@ -32,6 +32,13 @@ export const layer = Layer.effect(
     );
     // Optional so hosts built without the preview layer still construct.
     const portDiscovery = yield* Effect.serviceOption(PortScanner.PortDiscovery);
+    const providerNativeAliasReleases = new Set<() => void>();
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const release of providerNativeAliasReleases) release();
+        providerNativeAliasReleases.clear();
+      }),
+    );
     // Optional like the services above; without it the bundled policy still applies.
     const manifest = yield* Effect.serviceOption(ModelManifest.ModelManifest);
     const currentManifest = Option.match(manifest, {
@@ -62,7 +69,27 @@ export const layer = Layer.effect(
       }),
       ...Option.match(portDiscovery, {
         onNone: () => ({}),
-        onSome: (discovery) => ({ trackAgent: discovery.trackAgent }),
+        onSome: (discovery) => {
+          const registerProviderNativeAlias = (
+            input: Parameters<typeof discovery.registerProviderNativeAlias>[0],
+          ) => {
+            const releaseRegistration = discovery.registerProviderNativeAlias(input);
+            let released = false;
+            const release = () => {
+              if (released) return;
+              released = true;
+              providerNativeAliasReleases.delete(release);
+              releaseRegistration();
+            };
+            providerNativeAliasReleases.add(release);
+            return release;
+          };
+          return {
+            trackAgent: discovery.trackAgent,
+            registerProviderNativeAlias,
+            resolveProviderNativeAlias: discovery.resolveProviderNativeAlias,
+          };
+        },
       }),
       resolveAttachmentPath: (attachment) =>
         resolveAttachmentPath({ attachmentsDir: config.attachmentsDir, attachment }),

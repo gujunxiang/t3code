@@ -1,8 +1,10 @@
 import type {
   BackgroundScope,
   ChatAttachment,
+  ProviderInstanceId,
   ServerSettings,
   ServerSettingsError,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -30,6 +32,47 @@ export interface ProviderCredentials {
   readonly remove: Effect.Effect<void, ProviderCredentialError>;
 }
 
+export interface ProviderNativeAliasRegistration {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly processGeneration: string;
+  readonly aliasEnvironmentKey: string;
+  readonly aliasValue: string;
+  readonly threadId: ThreadId;
+}
+
+export type ProviderNativeAliasLookup = {
+  readonly aliasEnvironmentKey: string;
+  readonly aliasValue: string;
+} & (
+  | {
+      readonly providerInstanceId?: never;
+      readonly processGeneration?: never;
+    }
+  | {
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly processGeneration: string;
+    }
+);
+
+export type ProviderNativeAliasResolution =
+  | { readonly _tag: "unregistered" }
+  | {
+      readonly _tag: "precise";
+      readonly registration: ProviderNativeAliasRegistration;
+    }
+  | {
+      readonly _tag: "ambiguous";
+      readonly registrations: ReadonlyArray<ProviderNativeAliasRegistration>;
+    };
+
+export interface ProviderNativeAliasRegistry {
+  /** Registers one lane and returns an idempotent release for this exact registration. */
+  readonly registerProviderNativeAlias: (input: ProviderNativeAliasRegistration) => () => void;
+  readonly resolveProviderNativeAlias: (
+    input: ProviderNativeAliasLookup,
+  ) => ProviderNativeAliasResolution;
+}
+
 export class ProviderHost extends Context.Service<
   ProviderHost,
   {
@@ -55,6 +98,8 @@ export class ProviderHost extends Context.Service<
      * T3CODE_THREAD_ID show under its thread. Call the returned function when it stops.
      */
     readonly trackAgent?: () => () => void;
+    readonly registerProviderNativeAlias?: ProviderNativeAliasRegistry["registerProviderNativeAlias"];
+    readonly resolveProviderNativeAlias?: ProviderNativeAliasRegistry["resolveProviderNativeAlias"];
     readonly credentials: (
       namespace: string,
       bindingId: string,

@@ -1,5 +1,5 @@
 import { it as effectIt } from "@effect/vitest";
-import { ThreadId, type DiscoveredLocalServer } from "@t3tools/contracts";
+import { ProviderInstanceId, ThreadId, type DiscoveredLocalServer } from "@t3tools/contracts";
 import * as ProcessGroup from "@t3tools/provider-core/server/processGroup";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -58,6 +58,187 @@ const layerProbeFailure = (
   );
 
 const LSOF_TEST_PORT = 43_123;
+
+effectIt.effect("resolves provider-native aliases within their live process scope", () =>
+  Effect.gen(function* () {
+    const scanner = yield* PortScanner.PortDiscovery;
+    const instanceA = ProviderInstanceId.make("copilot-a");
+    const instanceB = ProviderInstanceId.make("copilot-b");
+    const threadA = ThreadId.make("thread-a");
+    const sibling = ThreadId.make("thread-sibling");
+    const generationPeer = ThreadId.make("thread-generation-peer");
+    const threadB = ThreadId.make("thread-b");
+    const processGeneration = "connection-generation-1";
+    const replacementGeneration = "connection-generation-2";
+    const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
+
+    const releaseOldA = scanner.registerProviderNativeAlias({
+      providerInstanceId: instanceA,
+      processGeneration,
+      aliasEnvironmentKey,
+      aliasValue: "session-a-old",
+      threadId: threadA,
+    });
+    expect(
+      scanner.resolveProviderNativeAlias({
+        providerInstanceId: instanceA,
+        processGeneration,
+        aliasEnvironmentKey,
+        aliasValue: "session-a-old",
+      }),
+    ).toEqual({
+      _tag: "precise",
+      registration: {
+        providerInstanceId: instanceA,
+        processGeneration,
+        aliasEnvironmentKey,
+        aliasValue: "session-a-old",
+        threadId: threadA,
+      },
+    });
+
+    const releaseSibling = scanner.registerProviderNativeAlias({
+      providerInstanceId: instanceA,
+      processGeneration,
+      aliasEnvironmentKey,
+      aliasValue: "session-sibling",
+      threadId: sibling,
+    });
+    const releaseA = scanner.registerProviderNativeAlias({
+      providerInstanceId: instanceA,
+      processGeneration: replacementGeneration,
+      aliasEnvironmentKey,
+      aliasValue: "session-shared",
+      threadId: threadA,
+    });
+    releaseOldA();
+    expect(
+      scanner.resolveProviderNativeAlias({
+        aliasEnvironmentKey,
+        aliasValue: "session-a-old",
+      }),
+    ).toEqual({ _tag: "unregistered" });
+    expect(
+      scanner.resolveProviderNativeAlias({
+        aliasEnvironmentKey,
+        aliasValue: "session-shared",
+      }),
+    ).toMatchObject({
+      _tag: "precise",
+      registration: { providerInstanceId: instanceA, threadId: threadA },
+    });
+
+    const releaseGenerationPeer = scanner.registerProviderNativeAlias({
+      providerInstanceId: instanceA,
+      processGeneration,
+      aliasEnvironmentKey,
+      aliasValue: "session-shared",
+      threadId: generationPeer,
+    });
+    expect(
+      scanner.resolveProviderNativeAlias({
+        aliasEnvironmentKey,
+        aliasValue: "session-shared",
+      }),
+    ).toMatchObject({
+      _tag: "ambiguous",
+      registrations: [
+        { providerInstanceId: instanceA, processGeneration: replacementGeneration },
+        { providerInstanceId: instanceA, processGeneration },
+      ],
+    });
+    releaseGenerationPeer();
+
+    const releaseB = scanner.registerProviderNativeAlias({
+      providerInstanceId: instanceB,
+      processGeneration: replacementGeneration,
+      aliasEnvironmentKey,
+      aliasValue: "session-shared",
+      threadId: threadB,
+    });
+    expect(
+      scanner.resolveProviderNativeAlias({
+        aliasEnvironmentKey,
+        aliasValue: "session-shared",
+      }),
+    ).toMatchObject({
+      _tag: "ambiguous",
+      registrations: [
+        { providerInstanceId: instanceA, threadId: threadA },
+        { providerInstanceId: instanceB, threadId: threadB },
+      ],
+    });
+    expect(
+      scanner.resolveProviderNativeAlias({
+        providerInstanceId: instanceB,
+        processGeneration: replacementGeneration,
+        aliasEnvironmentKey,
+        aliasValue: "session-shared",
+      }),
+    ).toMatchObject({
+      _tag: "precise",
+      registration: { providerInstanceId: instanceB, threadId: threadB },
+    });
+
+    releaseA();
+    releaseA();
+    expect(
+      scanner.resolveProviderNativeAlias({
+        providerInstanceId: instanceB,
+        processGeneration: replacementGeneration,
+        aliasEnvironmentKey,
+        aliasValue: "session-shared",
+      }),
+    ).toMatchObject({ _tag: "precise" });
+    expect(
+      scanner.resolveProviderNativeAlias({
+        providerInstanceId: instanceA,
+        processGeneration,
+        aliasEnvironmentKey,
+        aliasValue: "session-sibling",
+      }),
+    ).toMatchObject({
+      _tag: "precise",
+      registration: { threadId: sibling },
+    });
+
+    releaseB();
+    releaseSibling();
+    expect(
+      scanner.resolveProviderNativeAlias({
+        aliasEnvironmentKey,
+        aliasValue: "session-shared",
+      }),
+    ).toEqual({ _tag: "unregistered" });
+  }).pipe(Effect.provide(layerProbeFailure(processProbeFailure))),
+);
+
+effectIt.effect("clears provider-native aliases when the scanner scope closes", () =>
+  Effect.gen(function* () {
+    let resolve: PortScanner.PortDiscovery["Service"]["resolveProviderNativeAlias"] | undefined;
+
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const scanner = yield* PortScanner.PortDiscovery;
+        resolve = scanner.resolveProviderNativeAlias;
+        scanner.registerProviderNativeAlias({
+          providerInstanceId: ProviderInstanceId.make("copilot"),
+          processGeneration: "generation-1",
+          aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+          aliasValue: "session-a",
+          threadId: ThreadId.make("thread-a"),
+        });
+      }).pipe(Effect.provide(layerProbeFailure(processProbeFailure))),
+    );
+
+    expect(
+      resolve?.({
+        aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+        aliasValue: "session-a",
+      }),
+    ).toEqual({ _tag: "unregistered" });
+  }),
+);
 
 const processOutput = (stdout: string): ProcessRunner.ProcessRunOutput => ({
   stdout,

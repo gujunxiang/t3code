@@ -9,6 +9,7 @@ import {
 import {
   AuthProvidersManageScope,
   isManagedDriverAllowed,
+  isManagedSettingPath,
   type ProviderAuthResponse,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -37,6 +38,11 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
 import { CLAUDE_DRIVER } from "./claude-accounts";
+import {
+  resolveProviderProcessMode,
+  withProviderProcessMode,
+  type ProviderProcessMode,
+} from "./providerProcessMode";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 
 export function SettingsProviderAccountsRouteScreen() {
@@ -160,6 +166,7 @@ function ProviderAccount({
   const cancel = useAtomCommand(serverEnvironment.cancelProviderAuth, options);
   const logout = useAtomCommand(serverEnvironment.logoutProviderAuth, options);
   const removeMethod = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
+  const mutateProviderInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, options);
   const canRemoveMethod = useAtomValue(
     serverEnvironment.removeProviderAuthMethod.permissionAtom(environmentId),
   );
@@ -167,9 +174,17 @@ function ProviderAccount({
   const stacked = useWindowDimensions().fontScale >= 1.5;
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
+  const [processPending, setProcessPending] = useState(false);
+  const processPendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
   const state = auth.data;
+  const instance = environment.serverConfig.settings.providerInstances[instanceId];
+  const processMode = resolveProviderProcessMode(provider, instance?.config);
+  const processModeLocked = isManagedSettingPath(
+    environment.serverConfig.managedPolicy,
+    `providerInstances.${instanceId}.config.processMode`,
+  );
   const interaction = state?.interaction;
   const draftId = `${state?.flowId ?? ""}:${interaction?.id ?? ""}`;
   const values = draft.id === draftId ? draft.values : {};
@@ -312,8 +327,46 @@ function ProviderAccount({
       ],
     );
   }
+  async function saveProcessMode(mode: ProviderProcessMode) {
+    if (processMode === null || mode === processMode || processPendingRef.current) return;
+    processPendingRef.current = true;
+    setProcessPending(true);
+    setError(null);
+    const current = environment.serverConfig.settings.providerInstances[instanceId] ?? {
+      driver: provider.driver,
+    };
+    const result = await mutateProviderInstance({
+      environmentId,
+      input: {
+        patch: {},
+        providerInstanceMutation: {
+          operation: "upsert",
+          instanceId,
+          instance: {
+            ...current,
+            driver: provider.driver,
+            config: withProviderProcessMode(current.config, mode),
+          },
+        },
+      },
+    });
+    processPendingRef.current = false;
+    setProcessPending(false);
+    if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+      const failure = squashAtomCommandFailure(result);
+      setError(
+        failure instanceof Error
+          ? (errorDisplayMessage(failure, m) ?? failure.message)
+          : gt`Could not save the process mode.`,
+      );
+    }
+  }
   function onMenuAction(id: string) {
     if (id === "signOut") signOut();
+    else if (id.startsWith("processMode:")) {
+      const mode = id.slice("processMode:".length);
+      if (mode === "per-thread" || mode === "shared") void saveProcessMode(mode);
+    }
     // iOS keeps a disabled submenu's children selectable, so sign-in guards here too.
     else if (signInDisabled) return;
     else if (id.startsWith("remove:")) {
@@ -324,7 +377,32 @@ function ProviderAccount({
     } else if (id.startsWith("method:")) startSignIn(id.slice("method:".length));
     else if (id === "change") startSignIn();
   }
+  const processModeActions: MenuAction[] =
+    processMode === null
+      ? []
+      : [
+          {
+            id: "processMode",
+            title: gt`Process mode`,
+            attributes: { disabled: processPending || processModeLocked },
+            subactions: [
+              {
+                id: "processMode:per-thread",
+                title: gt`Per-thread (default)`,
+                state: processMode === "per-thread" ? "on" : "off",
+                attributes: { disabled: processPending || processModeLocked },
+              },
+              {
+                id: "processMode:shared",
+                title: gt`Shared process`,
+                state: processMode === "shared" ? "on" : "off",
+                attributes: { disabled: processPending || processModeLocked },
+              },
+            ],
+          },
+        ];
   const accountActions: MenuAction[] = [
+    ...processModeActions,
     ...removeActions,
     ...(canSignIn
       ? [

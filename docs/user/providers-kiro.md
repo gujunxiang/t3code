@@ -41,9 +41,9 @@ Kiro's own global and workspace MCP servers stay outside T3's routing. Each user
 
 ## Cloud sessions
 
-Kiro cloud sessions (from [Kiro Web](https://app.kiro.dev) or `kiro-cli chat --cloud`) can be imported and continued in T3 Code. In **Settings → Providers**, open the Kiro instance, pick a project, and choose **List sessions**. Cloud sessions are marked **Cloud**; **Import** copies the conversation into a thread, and your next message continues it in the same cloud sandbox.
+Kiro cloud sessions (from [Kiro Web](https://app.kiro.dev) or `kiro-cli chat --cloud`) can be imported and continued in T3 Code. In **Settings → Providers** on web or desktop, open the Kiro instance, pick a project, and choose **List sessions**. Cloud sessions are marked **Cloud**; **Import** copies the conversation into a thread, and your next message continues it in the same cloud sandbox. Imported cloud sessions can also be continued from the mobile app.
 
-- A cloud session runs in Kiro's sandbox, not in your project. Its file changes stay there, so the thread shows no diffs. Use the **Open in web** button in the thread header to open the session in Kiro Web, where you can use its terminal and browse its files.
+- A cloud session runs in Kiro's sandbox, not in your project. Its file changes stay there, so the thread shows no diffs. The thread header marks it **Cloud** and offers **Open in web**, on mobile as well as web and desktop, so you can open the session in Kiro Web to use its terminal and browse its files.
 - Kiro runs sandbox tools without asking, so T3's permission mode does not apply to them.
 - Creating a new cloud session from T3 Code is not supported yet.
 

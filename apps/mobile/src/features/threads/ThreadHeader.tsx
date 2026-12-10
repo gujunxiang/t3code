@@ -5,6 +5,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { serverEnvironment } from "../../state/server";
 import { shellEnvironment } from "../../state/shell";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -37,6 +38,7 @@ export function ThreadHeader(props: {
   readonly onOpenFilesInspector: () => void;
   readonly hasSubagents?: boolean;
   readonly onOpenAgentsInspector?: () => void;
+  readonly cloudSessionWebUrl?: string | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -69,6 +71,19 @@ export function ThreadHeader(props: {
       disabled: !props.gitControls.canOpenFiles,
       separateBackground: false,
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+    });
+  }
+  const cloudSessionWebUrl = props.cloudSessionWebUrl;
+  if (cloudSessionWebUrl) {
+    actions.push({
+      accessibilityLabel: gt`Open in web`,
+      icon: "safari",
+      separateBackground: false,
+      onPress: () => {
+        void tryOpenExternalUrl(cloudSessionWebUrl, "external-link").then((opened) => {
+          if (!opened) Dialog.alert(gt`Could not open the session page`);
+        });
+      },
     });
   }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {

@@ -2,6 +2,13 @@ import {
   getPromptControlledTraits,
   getTraitSelectChange,
 } from "@t3tools/client-runtime/model-traits";
+import {
+  deriveLatestContextWindowSnapshot,
+  keptProviderTurns,
+  latestProviderTurnTokenUsage,
+  type ContextWindowSnapshot,
+} from "@t3tools/client-runtime/state/context-window";
+import { formatTokens } from "@t3tools/shared/usageFormat";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
@@ -265,6 +272,61 @@ function DisclosureRow(props: {
   );
 }
 
+function ContextRow(props: { readonly usage: ContextWindowSnapshot; readonly isLast?: boolean }) {
+  const gt = useGT();
+  const locale = useLocale();
+  const reportedMaxTokens = props.usage.maxTokens ?? null;
+  const maxTokens = reportedMaxTokens !== null && reportedMaxTokens > 0 ? reportedMaxTokens : null;
+  const used =
+    props.usage.usedPercentage === null
+      ? null
+      : Math.round(Math.max(0, Math.min(100, props.usage.usedPercentage)));
+  const usedTokens =
+    props.usage.usedTokens === null ? null : formatTokens(props.usage.usedTokens, locale);
+  const tokenValue =
+    maxTokens !== null && usedTokens !== null
+      ? `${usedTokens} / ${formatTokens(maxTokens, locale)}`
+      : usedTokens;
+  const value = used !== null ? `${used}%` : (tokenValue ?? gt`Unavailable`);
+  const threshold = props.usage.autoCompactThreshold ?? null;
+  const thresholdPercent =
+    maxTokens !== null && threshold !== null ? Math.round((threshold / maxTokens) * 100) : null;
+  return (
+    <View
+      className={cn("bg-grouped-card px-4 py-2", !props.isLast && "border-b border-border-subtle")}
+    >
+      <View className="flex-row items-center gap-2">
+        <Text className="text-sm font-t3-medium text-foreground">{gt`Context`}</Text>
+        <View className="flex-1" />
+        <Text className="text-sm text-foreground-muted">{value}</Text>
+      </View>
+      {used !== null ? (
+        <View className="mt-1.5 h-1 overflow-hidden rounded-full bg-subtle">
+          <View
+            className={cn(
+              "h-full rounded-full",
+              used >= 90 ? "bg-danger" : used >= 80 ? "bg-warning" : "bg-primary",
+            )}
+            style={{ width: `${used}%` }}
+          />
+        </View>
+      ) : null}
+      {tokenValue !== null || thresholdPercent !== null ? (
+        <View className="mt-1 flex-row flex-wrap items-center gap-x-2">
+          {tokenValue !== null ? (
+            <Text className="text-xs text-foreground-muted">{tokenValue}</Text>
+          ) : null}
+          {thresholdPercent !== null && thresholdPercent > 0 && thresholdPercent < 100 ? (
+            <Text className="text-xs text-foreground-muted">
+              {gt`Auto-compacts at ${{ percent: thresholdPercent }}%`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function SwitchRow(props: {
   readonly label: string;
   readonly value: boolean;
@@ -309,6 +371,7 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  readonly contextWindow?: ContextWindowSnapshot | null;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -332,6 +395,7 @@ type ThreadSettingsSessionValue = {
   readonly runtimeMode: RuntimeMode;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  readonly contextWindow: ContextWindowSnapshot | null;
   readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
@@ -687,6 +751,7 @@ function ThreadSettingsSessionProvider(
     runtimeMode: compatibleRuntimeMode,
     runtimeModeChoices,
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
+    contextWindow: props.contextWindow ?? null,
     displayedDescriptors,
     promptTraits,
     displayedModelSelection: pendingModel?.selection ?? props.selectedModel,
@@ -1137,7 +1202,7 @@ function ThreadSettingsOptionsItem(props: {
         })}
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
           <DisclosureRow
-            isLast
+            isLast={session.contextWindow === null}
             label={gt({ context: "agent permission mode setting" })`Runtime`}
             value={(() => {
               const label = session.runtimeModeChoices.find(
@@ -1147,6 +1212,9 @@ function ThreadSettingsOptionsItem(props: {
             })()}
             onPress={() => props.onOpenSubmenu({ kind: "runtime" })}
           />
+          {session.contextWindow !== null ? (
+            <ContextRow usage={session.contextWindow} isLast />
+          ) : null}
         </Animated.View>
       </Animated.View>
 
@@ -1607,6 +1675,20 @@ export function ExistingThreadSettingsRouteScreen({
   // Streamed text would otherwise re-render the whole model picker on every delta.
   const structure = useQuietThreadStructure(selectedThreadDetailRef);
   const reportedModelSelection = useThreadReportedModelSelection(selectedThreadDetailRef);
+  const activeProviderThread = structure?.projection.providerThreads.find(
+    (thread) => thread.id === structure.projection.thread.activeProviderThreadId,
+  );
+  const contextWindow = structure
+    ? deriveLatestContextWindowSnapshot(
+        structure.projection.visibleTurnItems,
+        latestProviderTurnTokenUsage(
+          keptProviderTurns(structure.projection),
+          structure.projection,
+          activeProviderThread,
+        ),
+        activeProviderThread,
+      )
+    : null;
   const threadKey = scopedThreadKey(route.params.environmentId, route.params.threadId);
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   // A queued edit can end while the sheet is open; the prompt then belongs to the thread's draft.
@@ -1678,6 +1760,7 @@ export function ExistingThreadSettingsRouteScreen({
       }}
       runtimeMode={threadDraftSettings.runtimeMode ?? selectedThread.runtimeMode}
       onUpdateRuntimeMode={(runtimeMode) => updateComposerDraftSettings(threadKey, { runtimeMode })}
+      contextWindow={contextWindow}
       onClose={() => navigation.goBack()}
     />
   );

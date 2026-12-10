@@ -126,6 +126,7 @@ import {
   deriveThreadStructureRuntime,
   limitRecoveryOwnsSnooze,
 } from "@t3tools/client-runtime/state/thread-execution";
+import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   resolveWorkflowOpening,
   workflowOpeningParentThreadId,
@@ -3092,7 +3093,16 @@ export default function ChatView(props: ChatViewProps) {
           ]
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
+    const extensionStatusProvider =
+      serverProjection === null
+        ? undefined
+        : providerStatuses.find(
+            (provider) => provider.instanceId === serverProjection.thread.modelSelection.instanceId,
+          );
     const extensionStatusBanner = extensionStatusBannerItem(
+      extensionStatusProvider === undefined
+        ? null
+        : resolveProviderInstanceDisplayName(extensionStatusProvider),
       deriveProviderExtensionStatuses(serverProjection),
     );
     const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];

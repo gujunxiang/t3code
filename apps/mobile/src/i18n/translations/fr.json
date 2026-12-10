@@ -13380,7 +13380,7 @@
   "10521545b6e92148": "Le projet sélectionné n’est pas disponible. Reconnectez-vous et réessayez.",
   "d34728de093178e2": "Le serveur n’a pas indiqué si ce projet est à la racine du dépôt, ce worktree ne peut donc pas être réutilisé en toute sécurité. Mettez à jour le serveur ou choisissez une autre branche.",
   "19884bc2089327b0": "Ce projet est un sous-répertoire du dépôt. Choisissez une autre branche ou ajoutez la racine du dépôt comme projet pour réutiliser ce worktree.",
-  "3d99040e64e890ed": "Affiche le statut complet de Pi",
+  "1af198c3aad8ae03": "Shows the full status",
   "fb9c21fffbf9a7a4": ["Ouvrir les agents, ", ["agents"]],
   "da53e8b2e6b0f117": "Ouvre les sous-agents de ce tour",
   "f7868e6f4f77c279": [

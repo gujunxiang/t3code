@@ -121,6 +121,16 @@ export function deriveProviderExtensionStatuses(
   );
 }
 
+/** The provider's name followed by its status lines, when the client knows the provider. */
+export function providerExtensionStatusText(
+  providerName: string | null,
+  statuses: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>,
+): string {
+  return [...(providerName ? [providerName] : []), ...statuses.map((status) => status.text)].join(
+    " · ",
+  );
+}
+
 function latestMatchingRun(
   projection: ThreadStructure,
   predicate: (run: OrchestrationV2ThreadProjection["runs"][number]) => boolean,

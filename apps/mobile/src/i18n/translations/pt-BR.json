@@ -13320,7 +13320,7 @@
   "10521545b6e92148": "O projeto selecionado não está disponível. Reconecte e tente novamente.",
   "d34728de093178e2": "O servidor não informou se este projeto está na raiz do repositório, então este worktree não pode ser reutilizado com segurança. Atualize o servidor ou escolha outro branch.",
   "19884bc2089327b0": "Este projeto é um subdiretório do repositório. Escolha outro branch ou adicione a raiz do repositório como projeto para reutilizar este worktree.",
-  "3d99040e64e890ed": "Mostra o status completo do Pi",
+  "1af198c3aad8ae03": "Shows the full status",
   "fb9c21fffbf9a7a4": ["Abrir agentes, ", ["agents"]],
   "da53e8b2e6b0f117": "Abre os subagentes deste turno",
   "f7868e6f4f77c279": [

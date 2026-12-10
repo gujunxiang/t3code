@@ -57,6 +57,11 @@ import {
   kiroCompactionSessionMeta,
   readKiroAutoCompactionThreshold,
 } from "./compactionSettings.ts";
+import {
+  kiroShellEnvironmentSessionMeta,
+  kiroSupportsShellEnvironment,
+  mergeKiroSessionMeta,
+} from "./sessionMeta.ts";
 import { makeKiroSharedProviderSessionAdapter } from "./sharedProviderSession.ts";
 
 export const KIRO_PROVIDER = ProviderDriverKind.make("kiro");
@@ -649,20 +654,41 @@ function makeKiroAcpAdapterFlavor(
     // Kiro run them itself; `enabled` alone hands them to the client as
     // `_kiro/hooks/*` requests, which T3 does not answer.
     clientCapabilitiesMeta: { kiro: { hooks: { enabled: true, v2: true } } },
-    makeRuntime: (input) =>
-      (options.autoCompactionThreshold?.(input.cwd) ?? Effect.undefined).pipe(
+    makeRuntime: (input) => {
+      let shellEnvironmentSupported = true;
+      const shellMeta = () =>
+        kiroShellEnvironmentSessionMeta({
+          threadId: input.threadId,
+          cwd: input.cwd,
+          ...(input.extraRoots === undefined ? {} : { extraRoots: input.extraRoots }),
+        });
+      return (options.autoCompactionThreshold?.(input.cwd) ?? Effect.undefined).pipe(
         Effect.flatMap((threshold) =>
-          makeRuntime(
-            threshold === undefined
-              ? input
-              : {
-                  ...input,
-                  sessionMeta: (initializeResult) =>
-                    kiroCompactionSessionMeta(threshold, initializeResult),
-                },
-          ),
+          makeRuntime({
+            ...input,
+            sessionMeta: (initializeResult) => {
+              shellEnvironmentSupported = kiroSupportsShellEnvironment(initializeResult);
+              return mergeKiroSessionMeta(
+                input.sessionMeta?.(initializeResult),
+                threshold === undefined
+                  ? undefined
+                  : kiroCompactionSessionMeta(threshold, initializeResult),
+                shellEnvironmentSupported ? shellMeta() : undefined,
+              );
+            },
+            mergeSessionMeta: mergeKiroSessionMeta,
+            forkSessionMeta: ({ threadId, cwd, extraRoots }) =>
+              shellEnvironmentSupported
+                ? kiroShellEnvironmentSessionMeta({
+                    threadId,
+                    cwd,
+                    ...(extraRoots === undefined ? {} : { extraRoots }),
+                  })
+                : undefined,
+          }),
         ),
-      ),
+      );
+    },
     promptFailure: kiroPromptFailure,
     ignoreSessionUpdate: makeKiroCloudConfigFilter(),
     normalizeSessionUpdate: (notification) =>

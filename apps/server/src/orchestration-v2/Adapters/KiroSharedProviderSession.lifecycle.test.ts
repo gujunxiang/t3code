@@ -84,8 +84,18 @@ const closeSession = (sessionId: string): ReadonlyArray<Frame> => [
   outbound("session/close", { sessionId }),
   answer("session/close", {}),
 ];
-const loadSession = (sessionId: string): Frame[] => [
-  outbound("session/load", { sessionId, cwd: "<workspace>", mcpServers: "<any>" }),
+const kiroShellMeta = (threadId: string) => ({
+  kiro: {
+    shellEnvironment: { "<workspace>": { T3CODE_THREAD_ID: threadId } },
+  },
+});
+const loadSession = (sessionId: string, threadId: string): Frame[] => [
+  outbound("session/load", {
+    sessionId,
+    cwd: "<workspace>",
+    mcpServers: "<any>",
+    _meta: kiroShellMeta(threadId),
+  }),
   answer("session/load", sessionSetup(sessionId)),
 ];
 
@@ -132,8 +142,12 @@ function sessionSetup(sessionId: string) {
   };
 }
 
-const sessionNew = (sessionId: string): ReadonlyArray<Frame> => [
-  outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+const sessionNew = (sessionId: string, threadId: string): ReadonlyArray<Frame> => [
+  outbound("session/new", {
+    cwd: "<workspace>",
+    mcpServers: "<any>",
+    _meta: kiroShellMeta(threadId),
+  }),
   answer("session/new", sessionSetup(sessionId)),
 ];
 
@@ -388,12 +402,12 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: alphaSessionId,
               entries: [
-                ...sessionNew(alphaSessionId),
+                ...sessionNew(alphaSessionId, "thread-kiro-lifecycle-alpha"),
                 prompt(alphaSessionId),
                 update(alphaSessionId, "alpha first reply"),
                 promptResult(),
                 ...closeSession(alphaSessionId),
-                ...loadSession(alphaSessionId),
+                ...loadSession(alphaSessionId, "thread-kiro-lifecycle-alpha"),
                 prompt(alphaSessionId),
                 update(alphaSessionId, "alpha resumed reply"),
                 promptResult(),
@@ -403,7 +417,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: betaSessionId,
               entries: [
-                ...sessionNew(betaSessionId),
+                ...sessionNew(betaSessionId, "thread-kiro-lifecycle-beta"),
                 prompt(betaSessionId),
                 update(betaSessionId, "beta first reply"),
                 promptResult(),
@@ -416,7 +430,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: gammaSessionId,
               entries: [
-                ...sessionNew(gammaSessionId),
+                ...sessionNew(gammaSessionId, "thread-kiro-lifecycle-gamma"),
                 prompt(gammaSessionId),
                 update(gammaSessionId, "gamma warm reply"),
                 promptResult(),
@@ -576,7 +590,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: alphaSessionId,
               entries: [
-                ...sessionNew(alphaSessionId),
+                ...sessionNew(alphaSessionId, "thread-kiro-warm-alpha"),
                 prompt(alphaSessionId),
                 update(alphaSessionId, "alpha warm reply"),
                 promptResult(),
@@ -586,7 +600,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: betaSessionId,
               entries: [
-                ...sessionNew(betaSessionId),
+                ...sessionNew(betaSessionId, "thread-kiro-warm-beta"),
                 prompt(betaSessionId),
                 update(betaSessionId, "beta warm reply"),
                 promptResult(),
@@ -665,7 +679,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: alphaSessionId,
               entries: [
-                ...sessionNew(alphaSessionId),
+                ...sessionNew(alphaSessionId, "thread-kiro-multi-alpha"),
                 prompt(alphaSessionId),
                 update(alphaSessionId, "alpha multi reply"),
                 promptResult(),
@@ -675,7 +689,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: betaSessionId,
               entries: [
-                ...sessionNew(betaSessionId),
+                ...sessionNew(betaSessionId, "thread-kiro-multi-beta"),
                 prompt(betaSessionId),
                 update(betaSessionId, "beta first reply"),
                 promptResult(),
@@ -775,12 +789,13 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: alphaSessionId,
               entries: [
-                ...sessionNew(alphaSessionId),
+                ...sessionNew(alphaSessionId, "thread-kiro-load-failure-alpha"),
                 ...closeSession(alphaSessionId),
                 outbound("session/load", {
                   sessionId: alphaSessionId,
                   cwd: "<workspace>",
                   mcpServers: "<any>",
+                  _meta: kiroShellMeta("thread-kiro-load-failure-alpha"),
                 }),
                 errorAnswer("session/load", -32000, "native session could not be restored"),
               ],
@@ -788,7 +803,7 @@ describe("Kiro shared provider session lifecycle", () => {
             {
               sessionId: betaSessionId,
               entries: [
-                ...sessionNew(betaSessionId),
+                ...sessionNew(betaSessionId, "thread-kiro-load-failure-beta"),
                 prompt(betaSessionId),
                 update(betaSessionId, "beta survived"),
                 promptResult(),
@@ -863,13 +878,16 @@ describe("Kiro shared provider session lifecycle", () => {
               {
                 sessionId: alphaSessionId,
                 entries: [
-                  ...sessionNew(alphaSessionId),
+                  ...sessionNew(alphaSessionId, "thread-kiro-crash-alpha"),
                   prompt(alphaSessionId),
                   update(alphaSessionId, "fresh process reply"),
                   promptResult(),
                 ],
               },
-              { sessionId: betaSessionId, entries: sessionNew(betaSessionId) },
+              {
+                sessionId: betaSessionId,
+                entries: sessionNew(betaSessionId, "thread-kiro-crash-beta"),
+              },
             ],
           },
           { exitOnFirstPrompt: true },

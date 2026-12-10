@@ -34,9 +34,15 @@ export function assertKiroForkFromTurnOutput(
       : [],
   );
   assert.lengthOf(forks, 1);
-  assert.deepEqual(field(field(forks[0], "params"), "_meta"), {
-    kiro: { messageId: field(firstMessageId, "userMessageId") },
-  });
+  const forkMeta = field(field(forks[0], "params"), "_meta");
+  assert.equal(field(field(forkMeta, "kiro"), "messageId"), field(firstMessageId, "userMessageId"));
+  const shellEnvironment = field(field(forkMeta, "kiro"), "shellEnvironment") as Record<
+    string,
+    unknown
+  >;
+  const shellRoots = Object.keys(shellEnvironment);
+  assert.lengthOf(shellRoots, 1);
+  assert.isString(field(field(shellEnvironment, shellRoots[0]!), "T3CODE_THREAD_ID"));
 
   const targetText = target.turnItems
     .map((item) => (item.type === "assistant_message" ? item.text : ""))

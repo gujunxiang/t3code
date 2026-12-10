@@ -61,6 +61,7 @@ import * as ProviderTurnStartService from "../ProviderTurnStartService.ts";
 import * as ProviderTurnStartServiceTestkit from "../ProviderTurnStartService.testkit.ts";
 import * as McpAppModelContext from "../../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../../preview/PreviewAgentActivity.ts";
+import * as PortScanner from "../../preview/PortScanner.ts";
 import * as RunExecutionService from "../RunExecutionService.ts";
 import * as RunFinalizationService from "../RunFinalizationService.ts";
 import * as ThreadTitleRegenerationService from "../ThreadTitleRegenerationService.ts";
@@ -217,6 +218,8 @@ export function runOrchestratorV2ProviderReplayScenario<
     readonly providerInstances?: Partial<
       ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]
     >;
+    readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
+    readonly idleTimeoutMs?: number;
   } = {},
 ): Effect.Effect<
   OrchestratorV2ScenarioResult,
@@ -264,13 +267,16 @@ export function layerProviderReplay<Transcript extends ProviderReplayTranscript,
     readonly providerInstances?: Partial<
       ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]
     >;
+    readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
+    readonly idleTimeoutMs?: number;
   } = {},
 ): Layer.Layer<
   | Orchestrator.OrchestratorV2
   | EffectWorker.OrchestrationEffectWorkerV2
   | EventSink.EventSinkV2
   | CommandOutputRecorder.CommandOutputRecorder
-  | ProviderSessionManager.ProviderSessionManagerV2,
+  | ProviderSessionManager.ProviderSessionManagerV2
+  | PortScanner.PortDiscovery,
   Error | MigrationError | PlatformError.PlatformError | SqlError
 > {
   const layerRegistry = harness.makeProviderAdapterRegistryLayer(
@@ -306,6 +312,8 @@ export function layerWithRegistry<Error>(
     readonly providerInstances?: Partial<
       ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]
     >;
+    readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
+    readonly idleTimeoutMs?: number;
   } = {},
 ): Layer.Layer<
   | Orchestrator.OrchestratorV2
@@ -314,7 +322,8 @@ export function layerWithRegistry<Error>(
   | EventSink.EventSinkV2
   | ProviderSessionManager.ProviderSessionManagerV2
   | CommandOutputRecorder.CommandOutputRecorder
-  | ThreadCommandExecutor.ThreadCommandExecutor,
+  | ThreadCommandExecutor.ThreadCommandExecutor
+  | PortScanner.PortDiscovery,
   Error | MigrationError | PlatformError.PlatformError | SqlError
 > {
   const layerServerConfig = Layer.effect(
@@ -450,6 +459,7 @@ export function layerWithRegistry<Error>(
   );
   const layerProviderSessionManagerProvided = ProviderSessionManager.layerWithOptions({
     configureMcp: false,
+    ...(options.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: options.idleTimeoutMs }),
   }).pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -463,6 +473,7 @@ export function layerWithRegistry<Error>(
         layerStores,
         ProviderInstallationGate.layer,
         ThreadCommandExecutor.layer,
+        ...(options.portDiscoveryLayer === undefined ? [] : [options.portDiscoveryLayer]),
       ),
     ),
   );
@@ -632,6 +643,7 @@ export function layerWithRegistry<Error>(
     layerContinuationWorkerProvided,
     layerCommandOutputHubProvided,
     ThreadCommandExecutor.layer,
+    ...(options.portDiscoveryLayer === undefined ? [] : [options.portDiscoveryLayer]),
   ).pipe(
     Layer.provide(ProviderTurnStartServiceTestkit.layer),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

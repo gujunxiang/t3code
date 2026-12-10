@@ -274,6 +274,7 @@ const ACP_PROMPT_ACTIVITY_UPDATES: ReadonlySet<string> = new Set([
 
 export interface AcpAdapterV2RuntimeInput {
   readonly cwd: string;
+  readonly threadId?: ThreadId;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly extraRoots?: ReadonlyArray<string>;
   readonly mcpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
@@ -284,6 +285,12 @@ export interface AcpAdapterV2RuntimeInput {
   readonly resumeSessionId?: string;
   readonly interruptPromptOnCancel?: boolean;
   readonly sessionMeta?: NonNullable<AcpSessionRuntime.AcpSessionRuntimeOptions["sessionMeta"]>;
+  readonly forkSessionMeta?: NonNullable<
+    AcpSessionRuntime.AcpSessionRuntimeOptions["forkSessionMeta"]
+  >;
+  readonly mergeSessionMeta?: NonNullable<
+    AcpSessionRuntime.AcpSessionRuntimeOptions["mergeSessionMeta"]
+  >;
   readonly clientCapabilities: EffectAcpSchema.InitializeRequest["clientCapabilities"];
   readonly clientInfo: AcpSessionRuntime.AcpSessionRuntimeOptions["clientInfo"];
   readonly requestLogger?: NonNullable<AcpSessionRuntime.AcpSessionRuntimeOptions["requestLogger"]>;
@@ -550,6 +557,7 @@ export interface AcpAdapterV2Flavor {
     readonly sessionId: string;
     readonly initializeResult: AcpSessionRuntime.AcpSessionRuntimeStartResult["initializeResult"];
     readonly processGeneration: string | undefined;
+    readonly runtimeId: string;
   }) => (() => void) | undefined;
   readonly makeRuntime: (
     input: AcpAdapterV2RuntimeInput,
@@ -3791,6 +3799,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         ): AcpAdapterV2RuntimeInput => {
           return {
             cwd: input.runtimePolicy.cwd ?? process.cwd(),
+            ...(threadId === null ? {} : { threadId }),
             runtimePolicy: input.runtimePolicy,
             ...(input.runtimePolicy.workspace === undefined
               ? {}
@@ -13420,10 +13429,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   );
                   const mcpContext = yield* readMcpContext(forkInput.targetThreadId);
                   prepareTerminalEnvironment(mcpContext);
+                  const forkRuntimePolicy = forkInput.runtimePolicy ?? input.runtimePolicy;
+                  const forkExtraRoots = forkRuntimePolicy.workspace?.extraRoots;
                   const forked = yield* runtime.forkSession(
                     sourceSessionId,
                     acpMcpActivation(mcpContext),
                     forkMeta,
+                    {
+                      threadId: forkInput.targetThreadId,
+                      cwd: forkRuntimePolicy.cwd ?? process.cwd(),
+                      ...(forkExtraRoots === undefined ? {} : { extraRoots: forkExtraRoots }),
+                    },
                   );
                   rememberTerminalEnvironment(
                     forked.sessionId,

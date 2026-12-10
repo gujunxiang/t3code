@@ -28,6 +28,7 @@ import * as EffectAcpClient from "effect-acp/client";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpProtocol from "effect-acp/protocol";
+import type { ThreadId } from "@t3tools/contracts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import { AgentScope, AgentScopeThreadId, RAISE_OOM_SCORE_LINE } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -118,6 +119,7 @@ export interface AcpSessionRuntimeOptions {
         readonly sessionId: string;
         readonly initializeResult: EffectAcpSchema.InitializeResponse;
         readonly processGeneration: string | undefined;
+        readonly runtimeId: string;
       }) => (() => void) | undefined)
     | undefined;
   readonly cwd: string;
@@ -158,6 +160,17 @@ export interface AcpSessionRuntimeOptions {
   /** Session `_meta`, chosen from the negotiated agent before each session setup or activation. */
   readonly sessionMeta?: (
     initializeResult: EffectAcpSchema.InitializeResponse,
+  ) => EffectAcpSchema.NewSessionRequest["_meta"] | undefined;
+  /** The runtime's `sessionMeta` describes its own Thread; a fork target may differ. */
+  readonly forkSessionMeta?: (input: {
+    readonly threadId: ThreadId;
+    readonly cwd: string;
+    readonly extraRoots?: ReadonlyArray<string>;
+  }) => EffectAcpSchema.ForkSessionRequest["_meta"] | undefined;
+  /** Merges session setup metadata with fork-specific metadata instead of replacing it. */
+  readonly mergeSessionMeta?: (
+    base: EffectAcpSchema.NewSessionRequest["_meta"] | undefined,
+    override: EffectAcpSchema.NewSessionRequest["_meta"] | undefined,
   ) => EffectAcpSchema.NewSessionRequest["_meta"] | undefined;
   readonly transformStdout?: EffectAcpClient.AcpClientOptions["transformStdout"];
   readonly transformSessionUpdate?: (
@@ -1197,6 +1210,11 @@ export class AcpSessionRuntime extends Context.Service<
       sessionId: string,
       options?: AcpSessionActivationOptions,
       meta?: NonNullable<EffectAcpSchema.ForkSessionRequest["_meta"]>,
+      target?: {
+        readonly threadId: ThreadId;
+        readonly cwd: string;
+        readonly extraRoots?: ReadonlyArray<string>;
+      },
     ) => Effect.Effect<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>;
     /** `request.cwd: null` lists without a working-directory filter. */
     readonly listSessions: (
@@ -1320,6 +1338,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const transport = options.transport;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const hostPlatform = yield* HostProcess.Platform;
+  const runtimeId = yield* random.uuidV4().pipe(
+    Effect.mapError(
+      (cause) =>
+        new EffectAcpErrors.AcpTransportError({
+          detail: "Failed to generate an ACP runtime identifier.",
+          cause,
+        }),
+    ),
+  );
   const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
   let releaseActivatedSession: (() => void) | undefined;
   const releaseSessionActivation = () =>
@@ -1334,6 +1361,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         sessionId: result.sessionId,
         initializeResult: result.initializeResult,
         processGeneration: options.processGeneration,
+        runtimeId,
       });
       const releasePrevious = releaseActivatedSession;
       releaseActivatedSession = releaseNext;
@@ -2866,16 +2894,24 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         }),
         Effect.flatMap((response) => adoptSession(sessionId, response)),
       ),
-    forkSession: (sessionId, activationOptions, meta) =>
+    forkSession: (sessionId, activationOptions, meta, target) =>
       start.pipe(
         Effect.tap(() => cancelLateSessionLoad),
         Effect.flatMap((started) => {
+          const { _meta: setupMeta, ...setupFields } = sessionSetupFields(started.initializeResult);
+          const forkMetaForTarget =
+            target === undefined ? undefined : options.forkSessionMeta?.(target);
+          const targetMeta =
+            options.mergeSessionMeta?.(setupMeta, forkMetaForTarget) ??
+            forkMetaForTarget ??
+            setupMeta;
+          const mergedMeta = options.mergeSessionMeta?.(targetMeta, meta) ?? meta ?? targetMeta;
           const requestPayload = {
             sessionId,
-            cwd: options.cwd,
-            ...sessionSetupFields(started.initializeResult),
+            cwd: target?.cwd ?? options.cwd,
+            ...setupFields,
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
-            ...(meta === undefined ? {} : { _meta: meta }),
+            ...(mergedMeta === undefined ? {} : { _meta: mergedMeta }),
           } satisfies EffectAcpSchema.ForkSessionRequest;
           return runLoggedRequest(
             "session/fork",

@@ -480,12 +480,16 @@ const parsePsParents = (raw: string): ReadonlyMap<number, number> => {
 
 const windowsAgentListeners = (
   processes: ReadonlyMap<number, WindowsProcessEnvironment.WindowsProcessEnvironment>,
+  pids: ReadonlyArray<number>,
   serverPid: number,
   resolveThread: (variables: ReadonlyMap<string, string>) => AgentThreadOwnership | null,
   launcherPid?: number,
 ): ReadonlyMap<number, AgentListener | null> =>
   new Map(
-    [...processes].map(([pid, { parentPid, values, commandLine }]) => {
+    pids.map((pid) => {
+      const process = processes.get(pid);
+      if (process === undefined) return [pid, null];
+      const { parentPid, values, commandLine } = process;
       const ownership = DEVTOOLS_PORT_ARGUMENT.test(commandLine) ? null : resolveThread(values);
       return [
         pid,
@@ -706,9 +710,11 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
         .get(ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY)
         ?.trim();
       if (!processGeneration) return null;
+      let aliasSeen = false;
       for (const aliasEnvironmentKey of aliasEnvironmentKeys) {
         const aliasValue = variables.get(aliasEnvironmentKey);
         if (aliasValue === undefined) continue;
+        aliasSeen = true;
         const resolution = providerNativeSessions.resolveAlias({
           processGeneration,
           aliasEnvironmentKey,
@@ -728,6 +734,12 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
           return processAmbiguity(resolution.registrations);
         }
       }
+      // A present alias that is unknown or was released must fail closed. Only a process with no
+      // alias at all (older Copilot) can fall back to bounded process ownership.
+      if (aliasSeen) return null;
+      // Windows has no process-group boundary to separate a shared root's runtime children from
+      // user shells, so a process-only match could pin every lane. Require a precise alias there.
+      if (hostPlatform === "win32") return null;
       return processAmbiguity(providerNativeSessions.resolveProcess(processGeneration));
     };
     const readProcListener = Effect.fnUntraced(function* (pid: number) {
@@ -813,7 +825,7 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
       Effect.map((processes) =>
         processes === null
           ? null
-          : windowsAgentListeners(processes, process.pid, resolveThread, launcherPid),
+          : windowsAgentListeners(processes, unread, process.pid, resolveThread, launcherPid),
       ),
       Effect.orElseSucceed(() => null),
       Effect.map((listeners) => {
@@ -1209,9 +1221,10 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     // A server an agent started can outlive the agent, so listeners are read while the last scan
     // still found one.
     const agentsPossible =
-      runningAgents > 0 ||
-      agentScanPending ||
-      [...(yield* Ref.get(agentThreadsRef)).values()].some(({ listener }) => listener !== null);
+      (hostPlatform !== "win32" || providerNativeSessions.hasRegistrations()) &&
+      (runningAgents > 0 ||
+        agentScanPending ||
+        [...(yield* Ref.get(agentThreadsRef)).values()].some(({ listener }) => listener !== null));
     if (terminalOwners.size === 0 && configuredUrls.length === 0 && !agentsPossible) {
       return { discovered: [], configured: new Map() } satisfies WebProbeSnapshot;
     }
@@ -1257,6 +1270,7 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     "PortDiscovery.hasAgentServerForThreads",
   )(function* (threadIds) {
     if (threadIds.size === 0 || !listenerDiscovery) return false;
+    if (hostPlatform === "win32" && !providerNativeSessions.hasRegistrations()) return false;
     return yield* scanSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const state = yield* Ref.get(stateRef);

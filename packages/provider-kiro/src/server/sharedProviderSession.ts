@@ -25,6 +25,12 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import {
+  kiroShellEnvironmentSessionMeta,
+  kiroSupportsShellEnvironment,
+  mergeKiroSessionMeta,
+} from "./sessionMeta.ts";
+
 interface SharedLane {
   readonly appThreadId: ThreadId;
   readonly providerSessionId: ProviderSessionId;
@@ -949,15 +955,8 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           const sourceConfiguration = yield* Ref.get(sourceLane.configuration);
           const modelSelection = forkInput.modelSelection ?? sourceConfiguration.modelSelection;
           const runtimePolicy = forkInput.runtimePolicy ?? sourceConfiguration.runtimePolicy;
-          const forked = yield* currentConnection.value.initialize().pipe(
-            Effect.andThen(
-              currentConnection.value.agent.forkSession({
-                sessionId: sourceNativeThreadId,
-                cwd: runtimePolicy.cwd ?? process.cwd(),
-                mcpServers: [],
-                ...(forkMeta === undefined ? {} : { _meta: forkMeta }),
-              }),
-            ),
+          const forkCwd = runtimePolicy.cwd ?? process.cwd();
+          const initializeResult = yield* currentConnection.value.initialize().pipe(
             Effect.mapError(
               (cause) =>
                 new ProviderAdapter.ProviderAdapterForkThreadError({
@@ -967,6 +966,35 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
                 }),
             ),
           );
+          const mergedForkMeta = mergeKiroSessionMeta(
+            forkMeta,
+            kiroSupportsShellEnvironment(initializeResult)
+              ? kiroShellEnvironmentSessionMeta({
+                  threadId: forkInput.targetThreadId,
+                  cwd: forkCwd,
+                  ...(runtimePolicy.workspace?.extraRoots === undefined
+                    ? {}
+                    : { extraRoots: runtimePolicy.workspace.extraRoots }),
+                })
+              : undefined,
+          );
+          const forked = yield* currentConnection.value.agent
+            .forkSession({
+              sessionId: sourceNativeThreadId,
+              cwd: forkCwd,
+              mcpServers: [],
+              ...(mergedForkMeta === undefined ? {} : { _meta: mergedForkMeta }),
+            })
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterForkThreadError({
+                    driver,
+                    providerThreadId: forkInput.sourceProviderThread.id,
+                    cause,
+                  }),
+              ),
+            );
           const targetLane = yield* createLane({
             appThreadId: forkInput.targetThreadId,
             modelSelection,

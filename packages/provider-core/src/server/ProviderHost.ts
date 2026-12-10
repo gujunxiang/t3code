@@ -37,6 +37,7 @@ export const PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY = "T3CODE_PROVIDER_PROCESS_
 interface ProviderNativeSessionIdentity {
   readonly providerInstanceId: ProviderInstanceId;
   readonly processGeneration: string;
+  readonly runtimeId: string;
   readonly threadId: ThreadId;
 }
 
@@ -84,7 +85,9 @@ export const makeProviderNativeSessionRegistry = (onChange?: () => void) => {
   const registrations = new Map<string, ProviderNativeSessionRegistration>();
   return {
     register: (input: ProviderNativeSessionRegistration) => {
-      const laneKey = JSON.stringify([input.providerInstanceId, input.threadId]);
+      // A replacement runtime registers before the previous one closes, so keep each runtime's
+      // registration separately resolvable until its scope releases it.
+      const laneKey = JSON.stringify([input.providerInstanceId, input.threadId, input.runtimeId]);
       const registration = { ...input };
       registrations.set(laneKey, registration);
       onChange?.();
@@ -119,6 +122,7 @@ export const makeProviderNativeSessionRegistry = (onChange?: () => void) => {
         ),
       ),
     ],
+    hasRegistrations: () => registrations.size > 0,
     clear: () => registrations.clear(),
   };
 };

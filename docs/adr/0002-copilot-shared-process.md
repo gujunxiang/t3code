@@ -28,11 +28,14 @@ A raw ACP probe against the same Copilot version hosted two native sessions in o
   `COPILOT_AGENT_SESSION_ID` to shell children. In shared mode, register that opaque value with the
   owning Thread only after ACP session activation and release it with the lane or shared process
   generation. The shared root also receives an opaque process-generation marker. Listener
-  discovery requires that live marker before resolving a native alias, prefers an explicit T3
-  Thread marker, then terminal ownership, then the live provider-native alias.
+  discovery keeps terminal ownership authoritative, then prefers an explicit T3 Thread marker
+  over the live provider-native alias.
 - Unknown, missing, or released aliases do not establish ownership. Ambiguity can only defer cleanup
   for a candidate lane of the same active provider-process instance; it never assigns an arbitrary
   Thread. Older or unknown Copilot versions do not claim precise alias ownership.
+- Windows has no process-group boundary between a shared root's runtime children and user shells,
+  so process-only ambiguity is not used there. An explicit T3 Thread marker or precise native
+  alias still establishes ownership.
 
 ## Gate
 

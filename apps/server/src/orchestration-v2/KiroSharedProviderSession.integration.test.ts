@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- the seam watches a real listener process write its status.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -14,14 +15,23 @@ import {
 } from "@t3tools/contracts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import { FetchHttpClient, HttpClient } from "effect/http";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 
 import {
   makeKiroSharedProviderSessionReplayHarness,
   type KiroSharedProviderSessionReplayTranscript,
 } from "./Adapters/KiroAdapterV2.testkit.ts";
 import * as Orchestrator from "./Orchestrator.ts";
+import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as PortScanner from "../preview/PortScanner.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import { provideDeterministicTestRuntime } from "./testkit/DeterministicRuntime.ts";
 import { layerProviderReplay } from "./testkit/ProviderReplayHarness.ts";
 
@@ -137,16 +147,23 @@ const laneSessionSetup = (sessionId: string, config: LaneConfig) => ({
   configOptions: laneConfigOptions(config),
 });
 
+const kiroShellMeta = (threadId: string) => ({
+  kiro: {
+    shellEnvironment: { "<workspace>": { T3CODE_THREAD_ID: threadId } },
+  },
+});
+
 const laneSessionNew = (
   sessionId: string,
   config: LaneConfig,
+  threadId: string,
 ): ReadonlyArray<ProviderReplayEntry> => [
   {
     type: "expect_outbound",
     frame: {
       kind: "request",
       method: "session/new",
-      params: { cwd: "<workspace>", mcpServers: "<any>" },
+      params: { cwd: "<workspace>", mcpServers: "<any>", _meta: kiroShellMeta(threadId) },
     },
   },
   {
@@ -200,13 +217,13 @@ const sessionSetup = (sessionId: string) => ({
   configOptions,
 });
 
-const sessionNew = (sessionId: string): ReadonlyArray<ProviderReplayEntry> => [
+const sessionNew = (sessionId: string, threadId: string): ReadonlyArray<ProviderReplayEntry> => [
   {
     type: "expect_outbound",
     frame: {
       kind: "request",
       method: "session/new",
-      params: { cwd: "<workspace>", mcpServers: "<any>" },
+      params: { cwd: "<workspace>", mcpServers: "<any>", _meta: kiroShellMeta(threadId) },
     },
   },
   {
@@ -331,6 +348,85 @@ const assistantText = (projection: OrchestrationV2ThreadProjection) =>
     .flatMap((message) => (message.role === "assistant" ? [message.text] : []))
     .join("\n");
 
+interface ShellListenerStatus {
+  readonly pid: number;
+  readonly port: number;
+  readonly threadId: string | null;
+  readonly workspace: string | null;
+  readonly t3Environment: ReadonlyArray<string>;
+}
+
+const awaitFiles = (directory: string, names: ReadonlyArray<string>) =>
+  Effect.promise(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const paths = names.map((name) => NodePath.join(directory, name));
+        const ready = () => paths.every((path) => NodeFS.existsSync(path));
+        if (ready()) {
+          resolve();
+          return;
+        }
+        let watcher: NodeFS.FSWatcher;
+        const check = () => {
+          if (!ready()) return;
+          watcher.close();
+          resolve();
+        };
+        watcher = NodeFS.watch(directory, check);
+        watcher.on("error", (cause) => {
+          watcher.close();
+          reject(cause);
+        });
+        check();
+      }),
+  );
+
+const readShellListener = (directory: string, sessionId: string) =>
+  Effect.promise(async () => {
+    const raw = await NodeFS.promises.readFile(
+      NodePath.join(directory, `listener-${sessionId}.json`),
+      "utf8",
+    );
+    return JSON.parse(raw) as ShellListenerStatus;
+  });
+
+const stopShellListener = (httpClient: HttpClient.HttpClient, port: number) =>
+  httpClient.get(`http://127.0.0.1:${port}/shutdown`).pipe(
+    Effect.flatMap((response) => response.text),
+    Effect.orDie,
+  );
+
+const makeRealPortDiscoveryLayer = (
+  probes: Queue.Queue<{ readonly threadIds: ReadonlyArray<ThreadId>; readonly found: boolean }>,
+) => {
+  const layerDependencies = Layer.mergeAll(
+    ProcessRunner.layer,
+    Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+      shouldRunOpportunisticWork: Effect.succeed(false),
+    }),
+    FetchHttpClient.layer,
+  ).pipe(Layer.provideMerge(NodeServices.layer));
+  const layerReal = PortScanner.layer.pipe(Layer.provide(layerDependencies));
+  return Layer.effect(
+    PortScanner.PortDiscovery,
+    Effect.gen(function* () {
+      const delegate = yield* PortScanner.PortDiscovery;
+      return PortScanner.PortDiscovery.of({
+        ...delegate,
+        hasAgentServerForThreads: (threadIds) =>
+          delegate.hasAgentServerForThreads(threadIds).pipe(
+            Effect.tap((found) =>
+              Queue.offer(probes, {
+                threadIds: [...threadIds],
+                found,
+              }),
+            ),
+          ),
+      });
+    }),
+  ).pipe(Layer.provide(layerReal));
+};
+
 describe("Kiro shared provider session through OrchestratorV2", () => {
   it.effect("keeps a sibling thread attached when one shared-session run is interrupted", () => {
     let spawnCount = 0;
@@ -365,7 +461,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           {
             sessionId: ALPHA_SESSION_ID,
             entries: [
-              ...sessionNew(ALPHA_SESSION_ID),
+              ...sessionNew(ALPHA_SESSION_ID, alpha.threadId),
               prompt(ALPHA_SESSION_ID),
               update(ALPHA_SESSION_ID, "alpha working"),
               cancel(ALPHA_SESSION_ID),
@@ -375,7 +471,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           {
             sessionId: BETA_SESSION_ID,
             entries: [
-              ...sessionNew(BETA_SESSION_ID),
+              ...sessionNew(BETA_SESSION_ID, beta.threadId),
               prompt(BETA_SESSION_ID),
               update(BETA_SESSION_ID, "beta working"),
               permission(BETA_SESSION_ID),
@@ -597,7 +693,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           {
             sessionId: ALPHA_SESSION_ID,
             entries: [
-              ...laneSessionNew(ALPHA_SESSION_ID, initialConfig),
+              ...laneSessionNew(ALPHA_SESSION_ID, initialConfig, alpha.threadId),
               setLaneConfig(ALPHA_SESSION_ID, "autopilot", "off"),
               laneConfigResult(supervisedConfig),
               prompt(ALPHA_SESSION_ID),
@@ -639,7 +735,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           {
             sessionId: BETA_SESSION_ID,
             entries: [
-              ...laneSessionNew(BETA_SESSION_ID, initialConfig),
+              ...laneSessionNew(BETA_SESSION_ID, initialConfig, beta.threadId),
               setLaneConfig(BETA_SESSION_ID, "autopilot", "off"),
               laneConfigResult(supervisedConfig),
               prompt(BETA_SESSION_ID),
@@ -911,6 +1007,221 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
         assert.notInclude(betaText, "alpha planned");
       }).pipe(
         Effect.provide(layerProviderReplay(scenario, harness)),
+        provideDeterministicTestRuntime,
+        Effect.scoped,
+      );
+    });
+  });
+
+  it.effect("attributes real shell listeners and delays idle unload until they stop", () => {
+    let spawnCount = 0;
+    let replayDirectory: string | undefined;
+    const harness = makeKiroSharedProviderSessionReplayHarness({
+      onSharedSpawn: () => {
+        spawnCount += 1;
+      },
+      shellListeners: true,
+      onReplayDirectory: (directory) => {
+        replayDirectory = directory;
+      },
+    });
+
+    return Effect.gen(function* () {
+      const alphaCwd = yield* checkpointWorkspace("kiro-shared-shell-listeners-alpha").pipe(
+        Effect.provide(NodeServices.layer),
+      );
+      const betaCwd = yield* checkpointWorkspace("kiro-shared-shell-listeners-beta").pipe(
+        Effect.provide(NodeServices.layer),
+      );
+      const alpha = threadCommand({
+        key: "kiro-shared-listener-alpha",
+        title: "Kiro shared listener alpha",
+        cwd: alphaCwd,
+      });
+      const beta = threadCommand({
+        key: "kiro-shared-listener-beta",
+        title: "Kiro shared listener beta",
+        cwd: betaCwd,
+      });
+      const transcript: KiroSharedProviderSessionReplayTranscript = {
+        provider: "kiro",
+        protocol: "acp",
+        version: "1",
+        scenario: "kiro-shared-shell-listeners",
+        entries: [],
+        initialize,
+        sessions: [
+          {
+            sessionId: ALPHA_SESSION_ID,
+            entries: [
+              ...sessionNew(ALPHA_SESSION_ID, alpha.threadId),
+              prompt(ALPHA_SESSION_ID),
+              update(ALPHA_SESSION_ID, "alpha listening"),
+              promptResult("end_turn"),
+            ],
+          },
+          {
+            sessionId: BETA_SESSION_ID,
+            entries: [
+              ...sessionNew(BETA_SESSION_ID, beta.threadId),
+              prompt(BETA_SESSION_ID),
+              update(BETA_SESSION_ID, "beta listening"),
+              promptResult("end_turn"),
+            ],
+          },
+        ],
+      };
+      const scenario = {
+        name: "kiro-shared-shell-listeners",
+        transcript,
+        commands: [] as ReadonlyArray<OrchestrationV2Command>,
+      };
+      const probes = yield* Queue.unbounded<{
+        readonly threadIds: ReadonlyArray<ThreadId>;
+        readonly found: boolean;
+      }>();
+      const portDiscoveryLayer = makeRealPortDiscoveryLayer(probes);
+
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const scanner = yield* PortScanner.PortDiscovery;
+        const httpClient = yield* HttpClient.HttpClient;
+        const storedEvents = yield* orchestrator.streamStoredEvents.pipe(
+          Stream.toQueue({ capacity: "unbounded" }),
+        );
+        const awaitEvents = (
+          predicates: ReadonlyArray<(event: OrchestrationV2DomainEvent) => boolean>,
+        ) =>
+          Effect.gen(function* () {
+            const matched = new Set<number>();
+            while (matched.size < predicates.length) {
+              const stored = yield* Queue.take(storedEvents);
+              predicates.forEach((predicate, index) => {
+                if (!matched.has(index) && predicate(stored.event)) matched.add(index);
+              });
+            }
+          });
+        const awaitRunCompleted = (threadId: ThreadId, key: string) =>
+          awaitEvents([
+            (event) =>
+              event.type === "run.updated" &&
+              event.threadId === threadId &&
+              event.payload.userMessageId === MessageId.make(`message:${key}`) &&
+              ["completed", "failed", "interrupted", "cancelled"].includes(event.payload.status),
+          ]);
+
+        yield* orchestrator.dispatch(alpha.command);
+        yield* orchestrator.dispatch(beta.command);
+        yield* orchestrator.dispatch(
+          messageCommand(alpha.threadId, "kiro-shared-listener-alpha", "alpha listening"),
+        );
+        yield* orchestrator.dispatch(
+          messageCommand(beta.threadId, "kiro-shared-listener-beta", "beta listening"),
+        );
+        yield* awaitRunCompleted(alpha.threadId, "kiro-shared-listener-alpha");
+        yield* awaitRunCompleted(beta.threadId, "kiro-shared-listener-beta");
+
+        const [alphaStarted, betaStarted] = yield* Effect.all([
+          orchestrator.getThreadProjection(alpha.threadId),
+          orchestrator.getThreadProjection(beta.threadId),
+        ]);
+        const alphaProviderThread = alphaStarted.providerThreads.find(
+          (providerThread) => providerThread.nativeThreadRef?.nativeId === ALPHA_SESSION_ID,
+        );
+        const betaProviderThread = betaStarted.providerThreads.find(
+          (providerThread) => providerThread.nativeThreadRef?.nativeId === BETA_SESSION_ID,
+        );
+        assert.isDefined(alphaProviderThread);
+        assert.isDefined(betaProviderThread);
+        const sharedProviderSessionId = alphaProviderThread.providerSessionId;
+        if (sharedProviderSessionId === null) {
+          return yield* Effect.die("shared Kiro provider session was not recorded");
+        }
+        assert.equal(betaProviderThread.providerSessionId, sharedProviderSessionId);
+        assert.equal(spawnCount, 1);
+
+        assert.isDefined(replayDirectory);
+        yield* awaitFiles(replayDirectory, [
+          `listener-${ALPHA_SESSION_ID}.json`,
+          `listener-${BETA_SESSION_ID}.json`,
+        ]);
+        const alphaListener = yield* readShellListener(replayDirectory, ALPHA_SESSION_ID);
+        const betaListener = yield* readShellListener(replayDirectory, BETA_SESSION_ID);
+        assert.equal(alphaListener.threadId, alpha.threadId);
+        assert.equal(betaListener.threadId, beta.threadId);
+        assert.equal(alphaListener.workspace, alphaCwd);
+        assert.equal(betaListener.workspace, betaCwd);
+        assert.deepEqual(alphaListener.t3Environment, ["T3CODE_THREAD_ID"]);
+        assert.deepEqual(betaListener.t3Environment, ["T3CODE_THREAD_ID"]);
+        assert.isAbove(alphaListener.port, 0);
+        assert.isAbove(betaListener.port, 0);
+
+        const servers = yield* scanner.scan([]);
+        assert.equal(
+          servers.find((server) => server.port === alphaListener.port)?.agent?.threadId,
+          alpha.threadId,
+        );
+        assert.equal(
+          servers.find((server) => server.port === betaListener.port)?.agent?.threadId,
+          beta.threadId,
+        );
+
+        yield* TestClock.adjust("61 seconds");
+        const observed = new Set<ThreadId>();
+        while (observed.size < 2) {
+          const probe = yield* Queue.take(probes);
+          assert.isTrue(probe.found, JSON.stringify(probe));
+          for (const threadId of probe.threadIds) observed.add(threadId);
+        }
+        assert.isTrue(yield* manager.isLive(sharedProviderSessionId));
+        const [alphaHeld, betaHeld] = yield* Effect.all([
+          orchestrator.getThreadProjection(alpha.threadId),
+          orchestrator.getThreadProjection(beta.threadId),
+        ]);
+        assert.equal(
+          alphaHeld.providerThreads.find((thread) => thread.id === alphaProviderThread.id)
+            ?.appThreadId,
+          alpha.threadId,
+        );
+        assert.equal(
+          betaHeld.providerThreads.find((thread) => thread.id === betaProviderThread.id)
+            ?.appThreadId,
+          beta.threadId,
+        );
+
+        yield* stopShellListener(httpClient, alphaListener.port);
+        yield* awaitFiles(replayDirectory, [`listener-${ALPHA_SESSION_ID}.exit`]);
+        yield* TestClock.adjust("61 seconds");
+        yield* awaitEvents([
+          (event) =>
+            event.type === "provider-session.detached" && event.threadId === alpha.threadId,
+        ]);
+        assert.isTrue(yield* manager.isLive(sharedProviderSessionId));
+        const betaAfterAlpha = yield* orchestrator.getThreadProjection(beta.threadId);
+        assert.equal(
+          betaAfterAlpha.providerThreads.find((thread) => thread.id === betaProviderThread.id)
+            ?.appThreadId,
+          beta.threadId,
+        );
+
+        yield* stopShellListener(httpClient, betaListener.port);
+        yield* awaitFiles(replayDirectory, [`listener-${BETA_SESSION_ID}.exit`]);
+        yield* TestClock.adjust("61 seconds");
+        yield* awaitEvents([
+          (event) => event.type === "provider-session.detached" && event.threadId === beta.threadId,
+        ]);
+        assert.isFalse(yield* manager.isLive(sharedProviderSessionId));
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            layerProviderReplay(scenario, harness, {
+              idleTimeoutMs: 60_000,
+              portDiscoveryLayer,
+            }),
+            FetchHttpClient.layer,
+          ),
+        ),
         provideDeterministicTestRuntime,
         Effect.scoped,
       );

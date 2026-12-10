@@ -1,5 +1,6 @@
 import { it as effectIt } from "@effect/vitest";
 import { ProviderInstanceId, ThreadId, type DiscoveredLocalServer } from "@t3tools/contracts";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ProcessGroup from "@t3tools/provider-core/server/processGroup";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -71,10 +72,15 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     const processGeneration = "connection-generation-1";
     const replacementGeneration = "connection-generation-2";
     const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
+    const runtimeA = "runtime-a";
+    const runtimeSibling = "runtime-sibling";
+    const runtimeGenerationPeer = "runtime-generation-peer";
+    const runtimeB = "runtime-b";
 
     const releaseOldA = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration,
+      runtimeId: runtimeA,
       aliasEnvironmentKey,
       aliasValue: "session-a-old",
       threadId: threadA,
@@ -90,6 +96,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
       registration: {
         providerInstanceId: instanceA,
         processGeneration,
+        runtimeId: runtimeA,
         aliasEnvironmentKey,
         aliasValue: "session-a-old",
         threadId: threadA,
@@ -99,6 +106,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     const releaseSibling = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration,
+      runtimeId: runtimeSibling,
       aliasEnvironmentKey,
       aliasValue: "session-sibling",
       threadId: sibling,
@@ -106,6 +114,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     const releaseA = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration: replacementGeneration,
+      runtimeId: runtimeA,
       aliasEnvironmentKey,
       aliasValue: "session-shared",
       threadId: threadA,
@@ -132,6 +141,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     const releaseGenerationPeer = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration,
+      runtimeId: runtimeGenerationPeer,
       aliasEnvironmentKey,
       aliasValue: "session-shared",
       threadId: generationPeer,
@@ -155,6 +165,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     const releaseB = scanner.registerProviderNativeSession({
       providerInstanceId: instanceB,
       processGeneration: replacementGeneration,
+      runtimeId: runtimeB,
       aliasEnvironmentKey,
       aliasValue: "session-shared",
       threadId: threadB,
@@ -218,6 +229,53 @@ effectIt.effect("resolves provider-native aliases within their live process scop
   }).pipe(Effect.provide(layerProbeFailure(processProbeFailure))),
 );
 
+effectIt.effect("keeps aliases from a replaced runtime until the candidate commits", () =>
+  Effect.gen(function* () {
+    const scanner = yield* PortScanner.PortDiscovery;
+    const providerInstanceId = ProviderInstanceId.make("copilot");
+    const threadId = ThreadId.make("thread-replaced-runtime");
+    const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
+    const processGeneration = "generation-replaced-runtime";
+    const registration = { providerInstanceId, processGeneration, aliasEnvironmentKey, threadId };
+    const resolve = (aliasValue: string) =>
+      scanner.resolveProviderNativeAlias({
+        processGeneration,
+        aliasEnvironmentKey,
+        aliasValue,
+      });
+
+    const releasePrevious = scanner.registerProviderNativeSession({
+      ...registration,
+      runtimeId: "runtime-previous",
+      aliasValue: "session-previous",
+    });
+    const releaseCandidate = scanner.registerProviderNativeSession({
+      ...registration,
+      runtimeId: "runtime-candidate",
+      aliasValue: "session-candidate",
+    });
+    expect(resolve("session-previous")).toMatchObject({ _tag: "precise" });
+    expect(resolve("session-candidate")).toMatchObject({ _tag: "precise" });
+
+    // A failed candidate releases only its own alias; the live previous runtime stays resolvable.
+    releaseCandidate();
+    expect(resolve("session-previous")).toMatchObject({ _tag: "precise" });
+    expect(resolve("session-candidate")).toEqual({ _tag: "unregistered" });
+
+    const releaseCommitted = scanner.registerProviderNativeSession({
+      ...registration,
+      runtimeId: "runtime-committed",
+      aliasValue: "session-committed",
+    });
+    releasePrevious();
+    expect(resolve("session-previous")).toEqual({ _tag: "unregistered" });
+    expect(resolve("session-committed")).toMatchObject({ _tag: "precise" });
+
+    releaseCommitted();
+    expect(resolve("session-committed")).toEqual({ _tag: "unregistered" });
+  }).pipe(Effect.provide(layerProbeFailure(processProbeFailure))),
+);
+
 effectIt.effect("clears provider-native aliases when the scanner scope closes", () =>
   Effect.gen(function* () {
     let resolve: PortScanner.PortDiscovery["Service"]["resolveProviderNativeAlias"] | undefined;
@@ -229,6 +287,7 @@ effectIt.effect("clears provider-native aliases when the scanner scope closes", 
         scanner.registerProviderNativeSession({
           providerInstanceId: ProviderInstanceId.make("copilot"),
           processGeneration: "generation-1",
+          runtimeId: "runtime-scope",
           aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
           aliasValue: "session-a",
           threadId: ThreadId.make("thread-a"),
@@ -251,12 +310,13 @@ effectIt.effect("resolves provider-native aliases only inside their process scop
   const pid = 42_42;
   let processScope = "other-process";
   const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
-  let aliasValue = "shared-native-session";
+  const registeredAliasValue = "shared-native-session";
+  let aliasValue: string | undefined = registeredAliasValue;
   const fileSystem = FileSystem.layerNoop({
     readFileString: (path) =>
       path === `/proc/${pid}/environ`
         ? Effect.succeed(
-            `${aliasEnvironmentKey}=${aliasValue}\0T3CODE_PROVIDER_PROCESS_ID=${processScope}\0`,
+            `${aliasValue === undefined ? "" : `${aliasEnvironmentKey}=${aliasValue}\0`}${ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY}=${processScope}\0`,
           )
         : path === `/proc/${pid}/stat`
           ? Effect.succeed(`${pid} (node) S 1 ${pid} ${pid} 0`)
@@ -286,8 +346,9 @@ effectIt.effect("resolves provider-native aliases only inside their process scop
     const release = scanner.registerProviderNativeSession({
       providerInstanceId: ProviderInstanceId.make("copilot"),
       processGeneration: "owning-process",
+      runtimeId: "runtime-scoped",
       aliasEnvironmentKey,
-      aliasValue,
+      aliasValue: registeredAliasValue,
       threadId,
     });
 
@@ -295,6 +356,8 @@ effectIt.effect("resolves provider-native aliases only inside their process scop
     processScope = "owning-process";
     expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(true);
     aliasValue = "missing-native-session";
+    expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(false);
+    aliasValue = undefined;
     expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(true);
     release();
     expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(false);
@@ -823,8 +886,7 @@ effectIt.effect.each(["linux", "darwin"] as const)(
     const agentPort = 43_124;
     const otherPort = 43_125;
     // The agent CLI has the thread in its environment too; its own port is not a server.
-    const agentListener =
-      `p4242\ncnode\nn127.0.0.1:${agentPort}\n` + `p4300\ncagy\nn127.0.0.1:43126\n`;
+    const agentListener = `p4242\ncnode\nn127.0.0.1:${agentPort}\np4300\ncagy\nn127.0.0.1:43126\n`;
     const otherListener = `p5000\ncpostgres\nn127.0.0.1:${otherPort}\n`;
     let lsofStdout = otherListener;
     let lsofFails = false;
@@ -1131,7 +1193,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
     const directThread = ThreadId.make("thread-direct");
     const ambiguousThread = ThreadId.make("thread-ambiguous");
     const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
-    const processEnvironmentKey = "T3CODE_PROVIDER_PROCESS_ID";
+    const processEnvironmentKey = ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY;
     let reused = false;
     // Ports: 43130 = A87A (shared by threadA, threadB, and unowned PID 4500),
     // 43131 = A87B (agent CLI), 43132 = A87C (terminal).
@@ -1303,21 +1365,25 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       };
       const releaseA = scanner.registerProviderNativeSession({
         ...registration,
+        runtimeId: "runtime-a",
         aliasValue: "session-a",
         threadId: threadA,
       });
       scanner.registerProviderNativeSession({
         ...registration,
+        runtimeId: "runtime-b",
         aliasValue: "session-b",
         threadId: threadB,
       });
       scanner.registerProviderNativeSession({
         ...registration,
+        runtimeId: "runtime-cli",
         aliasValue: "session-cli",
         threadId: cliThread,
       });
       scanner.registerProviderNativeSession({
         ...registration,
+        runtimeId: "runtime-terminal",
         aliasValue: "session-terminal",
         threadId: terminalThread,
       });
@@ -1333,6 +1399,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       const releaseCollision = scanner.registerProviderNativeSession({
         ...registration,
         providerInstanceId: ProviderInstanceId.make("copilot-other"),
+        runtimeId: "runtime-collision",
         aliasValue: "session-a",
         threadId: threadB,
       });
@@ -1342,6 +1409,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       const releaseGenerationCollision = scanner.registerProviderNativeSession({
         ...registration,
         processGeneration: "generation-2",
+        runtimeId: "runtime-generation-collision",
         aliasValue: "session-a",
         threadId: ambiguousThread,
       });
@@ -1359,6 +1427,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(false);
       scanner.registerProviderNativeSession({
         ...registration,
+        runtimeId: "runtime-a",
         aliasValue: "session-a",
         threadId: threadA,
       });
@@ -1369,3 +1438,181 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
     }).pipe(Effect.scoped, Effect.provide(layer));
   },
 );
+
+effectIt.effect("attributes Windows listeners from precise thread and native-alias markers", () => {
+  const directPid = 4_301;
+  const aliasPid = 4_302;
+  const directThread = ThreadId.make("thread-windows-direct");
+  const aliasThread = ThreadId.make("thread-windows-alias");
+  const processGeneration = "generation-windows-alias";
+  const aliasValue = "session-windows-alias";
+  const layer = layerScanner.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        layerNoProc,
+        Layer.succeed(ProcessRunner.ProcessRunner, {
+          run: (input) => {
+            if (input.command === "netstat.exe") {
+              return Effect.succeed(
+                processOutput(
+                  input.args.includes("tcpv6")
+                    ? ""
+                    : "  TCP    127.0.0.1:43150        0.0.0.0:0              LISTENING       4301\r\n" +
+                        "  TCP    127.0.0.1:43151        0.0.0.0:0              LISTENING       4302\r\n",
+                ),
+              );
+            }
+            if (input.command.endsWith("powershell.exe")) {
+              return Effect.succeed(
+                processOutput(
+                  `${directPid}\t1\tT3CODE_THREAD_ID\t${directThread}\tnode direct.js\r\n` +
+                    `${aliasPid}\t1\tCOPILOT_AGENT_SESSION_ID\t${aliasValue}\tnode alias.js\r\n` +
+                    `${aliasPid}\t1\t${ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY}\t${processGeneration}\tnode alias.js`,
+                ),
+              );
+            }
+            return processProbeFailure(input);
+          },
+        }),
+        Layer.succeed(HostProcess.Platform, "win32"),
+        Layer.succeed(HostProcess.Environment, {}),
+        FetchHttpClient.layer.pipe(
+          Layer.provide(
+            Layer.succeed(FetchHttpClient.Fetch, (() =>
+              Promise.resolve(
+                new Response("not found", { status: 404 }),
+              )) as typeof globalThis.fetch),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const scanner = yield* PortScanner.PortDiscovery;
+    scanner.registerProviderNativeSession({
+      providerInstanceId: ProviderInstanceId.make("copilot-windows"),
+      processGeneration,
+      runtimeId: "runtime-windows-alias",
+      aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+      aliasValue,
+      threadId: aliasThread,
+    });
+
+    expect(yield* scanner.hasAgentServerForThreads(new Set([aliasThread]))).toBe(true);
+    expect(yield* scanner.hasAgentServerForThreads(new Set([directThread]))).toBe(true);
+  }).pipe(Effect.provide(layer));
+});
+
+effectIt.effect(
+  "queries unreadable Windows listener environments once per alias generation",
+  () => {
+    let powershellRuns = 0;
+    const layer = layerScanner.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          layerNoProc,
+          Layer.succeed(ProcessRunner.ProcessRunner, {
+            run: (input) => {
+              if (input.command === "netstat.exe") {
+                return Effect.succeed(
+                  processOutput(
+                    input.args.includes("tcpv6")
+                      ? ""
+                      : "  TCP    127.0.0.1:43152        0.0.0.0:0              LISTENING       4303\r\n",
+                  ),
+                );
+              }
+              if (input.command.endsWith("powershell.exe")) {
+                powershellRuns += 1;
+                return Effect.succeed(processOutput(""));
+              }
+              if (input.command.endsWith("tasklist.exe")) {
+                return Effect.succeed(processOutput(""));
+              }
+              return processProbeFailure(input);
+            },
+          }),
+          Layer.succeed(HostProcess.Platform, "win32"),
+          Layer.succeed(HostProcess.Environment, {}),
+          FetchHttpClient.layer.pipe(
+            Layer.provide(
+              Layer.succeed(FetchHttpClient.Fetch, (() =>
+                Promise.resolve(
+                  new Response("not found", { status: 404 }),
+                )) as typeof globalThis.fetch),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Effect.gen(function* () {
+      const scanner = yield* PortScanner.PortDiscovery;
+      scanner.registerProviderNativeSession({
+        providerInstanceId: ProviderInstanceId.make("copilot-windows"),
+        processGeneration: "generation-windows-unreadable",
+        runtimeId: "runtime-windows-unreadable",
+        aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+        aliasValue: "session-windows-unreadable",
+        threadId: ThreadId.make("thread-windows-unreadable"),
+      });
+
+      yield* scanner.scan();
+      expect(powershellRuns).toBe(1);
+      yield* scanner.scan();
+      expect(powershellRuns).toBe(1);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+effectIt.effect("does not pin Windows lanes from provider processes without an alias", () => {
+  const pid = 4_304;
+  const processGeneration = "generation-windows-runtime-child";
+  const threadId = ThreadId.make("thread-windows-runtime-child");
+  const layer = layerScanner.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        layerNoProc,
+        Layer.succeed(ProcessRunner.ProcessRunner, {
+          run: (input) => {
+            if (input.command === "netstat.exe") {
+              return Effect.succeed(
+                processOutput(
+                  input.args.includes("tcpv6")
+                    ? ""
+                    : "  TCP    127.0.0.1:43153        0.0.0.0:0              LISTENING       4304\r\n",
+                ),
+              );
+            }
+            if (input.command.endsWith("powershell.exe")) {
+              return Effect.succeed(
+                processOutput(
+                  `${pid}\t1\t${ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY}\t${processGeneration}\tnode runtime-child.js`,
+                ),
+              );
+            }
+            return processProbeFailure(input);
+          },
+        }),
+        Layer.succeed(HostProcess.Platform, "win32"),
+        Layer.succeed(HostProcess.Environment, {}),
+        FetchHttpClient.layer,
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const scanner = yield* PortScanner.PortDiscovery;
+    scanner.registerProviderNativeSession({
+      providerInstanceId: ProviderInstanceId.make("copilot-windows"),
+      processGeneration,
+      runtimeId: "runtime-windows-runtime-child",
+      aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+      aliasValue: "session-windows-runtime-child",
+      threadId,
+    });
+
+    expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(false);
+  }).pipe(Effect.provide(layer));
+});

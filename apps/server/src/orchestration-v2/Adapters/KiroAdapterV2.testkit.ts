@@ -139,6 +139,8 @@ function layerKiroSharedProviderSessionReplay(
   options: {
     readonly replayGate?: ProviderReplayGate;
     readonly onSharedSpawn?: () => void;
+    readonly shellListeners?: boolean;
+    readonly onReplayDirectory?: (directory: string) => void;
   } = {},
 ) {
   const layerHost = TestProviderHost.layer().pipe(
@@ -152,6 +154,7 @@ function layerKiroSharedProviderSessionReplay(
       const replayDir = yield* fileSystem
         .makeTempDirectory({ prefix: `t3-orchestration-v2-kiro-shared-${transcript.scenario}-` })
         .pipe(Effect.orDie);
+      options.onReplayDirectory?.(replayDir);
       const statusPath = path.join(replayDir, "status.json");
       const transcriptPath = path.join(replayDir, "shared-transcript.json");
       const scriptPath = yield* path
@@ -186,6 +189,9 @@ function layerKiroSharedProviderSessionReplay(
               T3_ACP_REPLAY_TRANSCRIPT_PATH: transcriptPath,
               T3_ACP_REPLAY_STATUS_PATH: statusPath,
               T3_ACP_REPLAY_WORKSPACE: input.cwd,
+              ...(options.shellListeners === true
+                ? { T3_ACP_REPLAY_SHELL_LISTENERS_DIR: replayDir }
+                : {}),
             },
           };
         },
@@ -212,6 +218,8 @@ function layerKiroSharedProviderSessionReplay(
 export function makeKiroSharedProviderSessionReplayHarness(
   options: {
     readonly onSharedSpawn?: () => void;
+    readonly shellListeners?: boolean;
+    readonly onReplayDirectory?: (directory: string) => void;
   } = {},
 ): OrchestratorV2ProviderReplayHarness<KiroSharedProviderSessionReplayTranscript, never> {
   return {
@@ -222,6 +230,10 @@ export function makeKiroSharedProviderSessionReplayHarness(
       layerKiroSharedProviderSessionReplay(transcript, {
         ...layerOptions,
         ...(options.onSharedSpawn === undefined ? {} : { onSharedSpawn: options.onSharedSpawn }),
+        ...(options.shellListeners === undefined ? {} : { shellListeners: options.shellListeners }),
+        ...(options.onReplayDirectory === undefined
+          ? {}
+          : { onReplayDirectory: options.onReplayDirectory }),
       }),
   };
 }

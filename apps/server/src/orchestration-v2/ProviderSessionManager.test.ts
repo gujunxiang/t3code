@@ -5411,6 +5411,7 @@ it.effect(
         scanner.registerProviderNativeSession({
           providerInstanceId: modelSelection.instanceId,
           processGeneration,
+          runtimeId: "runtime-owner",
           threadId,
           aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
           aliasValue,
@@ -5418,6 +5419,7 @@ it.effect(
         scanner.registerProviderNativeSession({
           providerInstanceId: ProviderInstanceId.make("copilot-other-process"),
           processGeneration: "copilot-process-impostor",
+          runtimeId: "runtime-impostor",
           threadId: ThreadId.make("thread-other-process"),
           aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
           aliasValue,

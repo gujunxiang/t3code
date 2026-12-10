@@ -283,16 +283,34 @@ const turnPrompt = outbound("session/prompt", {
   prompt: "<any>",
 });
 
+const kiroShellMeta = (threadId: string) => ({
+  kiro: {
+    shellEnvironment: {
+      "<workspace>": { T3CODE_THREAD_ID: threadId },
+    },
+  },
+});
+
+const kiroShellEnvironment = (threadId: string, roots: ReadonlyArray<string>) => ({
+  kiro: {
+    shellEnvironment: Object.fromEntries(
+      roots.map((root) => [root, { T3CODE_THREAD_ID: threadId }]),
+    ),
+  },
+});
+
 const openSessionFrames = (input: {
   readonly initialize: unknown;
   readonly configOptions: ReadonlyArray<unknown>;
   readonly mcpServers?: unknown;
+  readonly threadId: string;
 }): ReadonlyArray<Frame> => [
   outbound("initialize"),
   answer("initialize", input.initialize),
   outbound("session/new", {
     cwd: "<workspace>",
     mcpServers: input.mcpServers ?? "<any>",
+    _meta: kiroShellMeta(input.threadId),
   }),
   ...kiroSessionNoise,
   answer("session/new", sessionSetup(input.configOptions)),
@@ -323,6 +341,8 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
   readonly mcpSessionConfig?: Pick<McpProviderSessionConfig, "endpoint" | "authorizationHeader">;
   /** The threshold read from the user's Kiro `cli.json`. */
   readonly autoCompactionThreshold?: number;
+  /** Loads this native session instead of creating a fresh one. */
+  readonly initialNativeThreadId?: string;
   /** Wraps the runtime's `session/cancel` send. */
   readonly wrapCancel?: (
     send: AcpSessionRuntime.AcpSessionRuntime["Service"]["cancel"],
@@ -424,6 +444,12 @@ const runKiroScript = Effect.fn("runKiroScript")(function* (input: {
       providerSessionId: ProviderSessionId.make(`provider-session-kiro-${input.scenario}`),
       modelSelection,
       runtimePolicy,
+      ...(input.initialNativeThreadId === undefined
+        ? {}
+        : {
+            initialNativeThreadId: input.initialNativeThreadId,
+            requireInitialNativeThreadLoad: true,
+          }),
     });
     const providerThread = yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
     const now = yield* DateTime.now;
@@ -518,6 +544,7 @@ describe("KiroAdapterV2", () => {
         ...openSessionFrames({
           initialize: KIRO_V3_INITIALIZE,
           configOptions: [modeOption, modelOption("auto"), autopilotOption("on")],
+          threadId: "thread-kiro-context-usage",
         }),
         turnPrompt,
         update({
@@ -564,7 +591,11 @@ describe("KiroAdapterV2", () => {
       frames: [
         outbound("initialize"),
         answer("initialize", KIRO_V3_INITIALIZE_WITHOUT_EXTENSIONS),
-        outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        outbound("session/new", {
+          cwd: "<workspace>",
+          mcpServers: "<any>",
+          _meta: kiroShellMeta("thread-kiro-no-extensions"),
+        }),
         // No autopilot option advertised, so T3 sends no config write.
         answer("session/new", sessionSetup([modeOption])),
         turnPrompt,
@@ -590,6 +621,22 @@ describe("KiroAdapterV2", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("omits shell metadata for a parsed older Kiro", () =>
+    runKiroScript({
+      scenario: "old-shell-environment",
+      frames: [
+        outbound("initialize"),
+        answer("initialize", {
+          ...KIRO_V3_INITIALIZE_WITHOUT_EXTENSIONS,
+          agentInfo: { name: "kiro-acp", version: "3.9.9" },
+        }),
+        outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        answer("session/new", sessionSetup([modeOption])),
+      ],
+      drive: () => Effect.void,
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("sends the user's cli.json compaction threshold within Kiro's advertised range", () =>
     runKiroScript({
       scenario: "compaction-threshold",
@@ -607,7 +654,12 @@ describe("KiroAdapterV2", () => {
           cwd: "<workspace>",
           mcpServers: "<any>",
           _meta: {
-            kiro: { settings: { compaction: { enabled: true, autoCompactionThreshold: 35 } } },
+            kiro: {
+              settings: { compaction: { enabled: true, autoCompactionThreshold: 35 } },
+              shellEnvironment: {
+                "<workspace>": { T3CODE_THREAD_ID: "thread-kiro-compaction-threshold" },
+              },
+            },
           },
         }),
         answer("session/new", sessionSetup([modeOption])),
@@ -623,8 +675,45 @@ describe("KiroAdapterV2", () => {
       frames: [
         outbound("initialize"),
         answer("initialize", KIRO_V3_INITIALIZE_WITHOUT_EXTENSIONS),
-        outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        outbound("session/new", {
+          cwd: "<workspace>",
+          mcpServers: "<any>",
+          _meta: kiroShellMeta("thread-kiro-compaction-threshold-unadvertised"),
+        }),
         answer("session/new", sessionSetup([modeOption])),
+      ],
+      drive: () => Effect.void,
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps compaction and shell metadata when loading a native session", () =>
+    runKiroScript({
+      scenario: "load-metadata",
+      autoCompactionThreshold: 35,
+      initialNativeThreadId: SESSION_ID,
+      frames: [
+        outbound("initialize"),
+        answer("initialize", {
+          ...KIRO_V3_INITIALIZE_WITHOUT_EXTENSIONS,
+          agentCapabilities: {
+            ...KIRO_V3_INITIALIZE_WITHOUT_EXTENSIONS.agentCapabilities,
+            _meta: { kiro: { autoCompactionThreshold: { min: 0, max: 80, default: 80 } } },
+          },
+        }),
+        outbound("session/load", {
+          sessionId: SESSION_ID,
+          cwd: "<workspace>",
+          mcpServers: "<any>",
+          _meta: {
+            kiro: {
+              settings: { compaction: { enabled: true, autoCompactionThreshold: 35 } },
+              shellEnvironment: {
+                "<workspace>": { T3CODE_THREAD_ID: "thread-kiro-load-metadata" },
+              },
+            },
+          },
+        }),
+        answer("session/load", sessionSetup([modeOption])),
       ],
       drive: () => Effect.void,
     }).pipe(Effect.provide(testLayer)),
@@ -637,6 +726,7 @@ describe("KiroAdapterV2", () => {
         ...openSessionFrames({
           initialize: KIRO_V3_INITIALIZE,
           configOptions: [modeOption, modelOption("auto"), autopilotOption("on")],
+          threadId: "thread-kiro-default-after-named",
         }),
         turnPrompt,
         answer("session/prompt", { stopReason: "end_turn" }),
@@ -684,7 +774,11 @@ describe("KiroAdapterV2", () => {
       frames: [
         outbound("initialize"),
         answer("initialize", KIRO_V3_INITIALIZE),
-        outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        outbound("session/new", {
+          cwd: "<workspace>",
+          mcpServers: "<any>",
+          _meta: kiroShellMeta("thread-kiro-effort-after-model"),
+        }),
         // On `auto` Kiro offers no effort option.
         answer(
           "session/new",
@@ -765,7 +859,11 @@ describe("KiroAdapterV2", () => {
       frames: [
         outbound("initialize"),
         answer("initialize", KIRO_V3_INITIALIZE),
-        outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        outbound("session/new", {
+          cwd: "<workspace>",
+          mcpServers: "<any>",
+          _meta: kiroShellMeta("thread-kiro-effort-after-advert"),
+        }),
         // Kiro 2.27.0 leaves `model` out of `session/new`.
         answer("session/new", sessionSetup([modeOption, autopilotOption("on")])),
         // Written before Kiro advertised anything: the result carries neither
@@ -816,6 +914,7 @@ describe("KiroAdapterV2", () => {
         ...openSessionFrames({
           initialize: KIRO_V3_INITIALIZE,
           configOptions: [modeOption, autopilotOption("on")],
+          threadId: "thread-kiro-stale-session-approval",
         }),
         turnPrompt,
         {
@@ -888,7 +987,11 @@ describe("KiroAdapterV2 agents", () => {
       frames: [
         outbound("initialize"),
         answer("initialize", KIRO_V3_INITIALIZE),
-        outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        outbound("session/new", {
+          cwd: "<workspace>",
+          mcpServers: "<any>",
+          _meta: kiroShellMeta("thread-kiro-agent-then-model"),
+        }),
         answer(
           "session/new",
           sessionSetup([agentModeOption("vibe"), kiroModelOption("auto"), autopilotOption("on")]),
@@ -1005,6 +1108,7 @@ describe("KiroAdapterV2 early Stop", () => {
           ...openSessionFrames({
             initialize: KIRO_V3_INITIALIZE,
             configOptions: [modeOption, autopilotOption("on")],
+            threadId: "thread-kiro-early-stop",
           }),
           turnPrompt,
           ...input.frames,
@@ -1158,6 +1262,7 @@ describe("KiroAdapterV2 MCP tools", () => {
           ...openSessionFrames({
             initialize: KIRO_V3_INITIALIZE,
             configOptions: [modeOption, autopilotOption("on")],
+            threadId: "thread-kiro-mcp-html-render",
             mcpServers: [
               {
                 type: "http",
@@ -1248,9 +1353,22 @@ describe("KiroAdapterV2 unknown model", () => {
       );
       const frames = recorded.entries.slice(0, firstPromptAnswer + 1).map((entry) => {
         const frame = entry.type === "runtime_exit" ? undefined : (entry.frame as Frame);
-        return frame?.method === "session/prompt" && frame.kind === "request"
-          ? { ...entry, frame: { ...frame, params: "<any>" } }
-          : entry;
+        if (frame?.method === "session/prompt" && frame.kind === "request") {
+          return { ...entry, frame: { ...frame, params: "<any>" } };
+        }
+        if (frame?.method === "session/new" && frame.kind === "request") {
+          return {
+            ...entry,
+            frame: {
+              ...frame,
+              params: {
+                ...(frame.params as Record<string, unknown>),
+                _meta: kiroShellMeta("thread-kiro-unknown-model"),
+              },
+            },
+          };
+        }
+        return entry;
       });
       const sessionId = recorded.entries.flatMap((entry) => {
         const frame = entry.type === "runtime_exit" ? undefined : (entry.frame as Frame);
@@ -1698,7 +1816,11 @@ describe("KiroAdapterV2 shared connection", () => {
               {
                 sessionId: alphaSessionId,
                 entries: [
-                  outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+                  outbound("session/new", {
+                    cwd: "<workspace>",
+                    mcpServers: "<any>",
+                    _meta: kiroShellMeta("thread-kiro-shared-state-alpha"),
+                  }),
                   sharedSessionSetup(alphaSessionId, alphaConfigOptions),
                   sharedSetConfig(alphaSessionId, "model", alphaModel),
                   sharedConfigResult(alphaConfiguredOptions),
@@ -1719,7 +1841,11 @@ describe("KiroAdapterV2 shared connection", () => {
               {
                 sessionId: betaSessionId,
                 entries: [
-                  outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+                  outbound("session/new", {
+                    cwd: "<workspace>",
+                    mcpServers: "<any>",
+                    _meta: kiroShellMeta("thread-kiro-shared-state-beta"),
+                  }),
                   sharedSessionSetup(betaSessionId, betaConfigOptions),
                   sharedSetConfig(betaSessionId, "autopilot", "off"),
                   sharedConfigResult(betaConfiguredOptions),
@@ -1996,8 +2122,12 @@ describe("KiroAdapterV2 shared connection", () => {
           sessionId,
           _meta: { ...sessionSetup(configOptions)._meta, id: sessionId },
         });
-        const sessionNew = (sessionId: string): ReadonlyArray<Frame> => [
-          outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
+        const sessionNew = (sessionId: string, threadId: string): ReadonlyArray<Frame> => [
+          outbound("session/new", {
+            cwd: "<workspace>",
+            mcpServers: "<any>",
+            _meta: kiroShellMeta(threadId),
+          }),
           sharedSessionSetup(sessionId, configOptions),
         ];
         const transcript: KiroMultiSessionTranscript = {
@@ -2008,7 +2138,7 @@ describe("KiroAdapterV2 shared connection", () => {
             {
               sessionId: alphaSessionId,
               entries: [
-                ...sessionNew(alphaSessionId),
+                ...sessionNew(alphaSessionId, "thread-kiro-shared-provider-alpha"),
                 sharedPrompt(alphaSessionId),
                 sharedUpdate(alphaSessionId, "alpha reply"),
                 sharedCancel(alphaSessionId),
@@ -2018,7 +2148,7 @@ describe("KiroAdapterV2 shared connection", () => {
             {
               sessionId: betaSessionId,
               entries: [
-                ...sessionNew(betaSessionId),
+                ...sessionNew(betaSessionId, "thread-kiro-shared-provider-beta"),
                 sharedPrompt(betaSessionId),
                 sharedUpdate(betaSessionId, "beta working"),
                 sharedPermission(betaSessionId),
@@ -2035,11 +2165,12 @@ describe("KiroAdapterV2 shared connection", () => {
             {
               sessionId: alphaRolledSessionId,
               entries: [
-                ...sessionNew(alphaRolledSessionId),
+                ...sessionNew(alphaRolledSessionId, "thread-kiro-shared-provider-alpha"),
                 outbound("session/fork", {
                   sessionId: alphaRolledSessionId,
                   cwd: "<workspace>",
                   mcpServers: "<any>",
+                  _meta: kiroShellMeta("thread-kiro-shared-provider-fork"),
                 }),
                 answer("session/fork", sessionSetupFor(forkSessionId)),
               ],
@@ -2051,6 +2182,7 @@ describe("KiroAdapterV2 shared connection", () => {
                   sessionId: forkSessionId,
                   cwd: "<workspace>",
                   mcpServers: "<any>",
+                  _meta: kiroShellMeta("thread-kiro-shared-provider-fork"),
                 }),
                 answer("session/load", sessionSetupFor(forkSessionId)),
                 sharedPrompt(forkSessionId),
@@ -2388,6 +2520,7 @@ describe("KiroAdapterV2 shared connection", () => {
         });
         const alphaDirectory = path.join(replayDir, "alpha");
         const betaDirectory = path.join(replayDir, "beta");
+        const alphaNested = path.join(alphaDirectory, "packages", "api");
         const alphaExtra = path.join(replayDir, "alpha-extra");
         const betaExtra = path.join(replayDir, "beta-extra");
         yield* fileSystem.makeDirectory(alphaDirectory, { recursive: true });
@@ -2430,8 +2563,13 @@ describe("KiroAdapterV2 shared connection", () => {
               entries: [
                 outbound("session/new", {
                   cwd: alphaDirectory,
-                  additionalDirectories: [alphaExtra],
+                  additionalDirectories: [alphaExtra, alphaNested],
                   mcpServers: [httpMcpServer(alphaEndpoint, alphaAuthorization)],
+                  _meta: kiroShellEnvironment("thread-kiro-shared-routing-alpha", [
+                    alphaDirectory,
+                    alphaExtra,
+                    alphaNested,
+                  ]),
                 }),
                 sharedSessionSetup(alphaSessionId, configOptions),
                 sharedPrompt(alphaSessionId),
@@ -2471,6 +2609,10 @@ describe("KiroAdapterV2 shared connection", () => {
                   cwd: betaDirectory,
                   additionalDirectories: [betaExtra],
                   mcpServers: [httpMcpServer(betaEndpoint, betaAuthorization)],
+                  _meta: kiroShellEnvironment("thread-kiro-shared-routing-beta", [
+                    betaDirectory,
+                    betaExtra,
+                  ]),
                 }),
                 sharedSessionSetup(betaSessionId, configOptions),
               ],
@@ -2535,31 +2677,31 @@ describe("KiroAdapterV2 shared connection", () => {
           },
         });
         const modelSelection = { instanceId, model: "default" };
-        const runtimePolicyFor = (cwd: string, extraRoot: string) =>
+        const runtimePolicyFor = (cwd: string, extraRoots: ReadonlyArray<string>) =>
           ProviderAdapterV2RuntimePolicy.make({
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd,
             workspace: {
               folders: [{ name: path.basename(cwd), path: cwd, isGitRepository: false }],
-              extraRoots: [extraRoot],
+              extraRoots,
             },
           });
         const session = yield* adapter.openSession({
           threadId: threadA,
           providerSessionId,
           modelSelection,
-          runtimePolicy: runtimePolicyFor(alphaDirectory, alphaExtra),
+          runtimePolicy: runtimePolicyFor(alphaDirectory, [alphaExtra, alphaNested]),
         });
         const providerThreadA = yield* session.ensureThread({
           threadId: threadA,
           modelSelection,
-          runtimePolicy: runtimePolicyFor(alphaDirectory, alphaExtra),
+          runtimePolicy: runtimePolicyFor(alphaDirectory, [alphaExtra, alphaNested]),
         });
         const providerThreadB = yield* session.ensureThread({
           threadId: threadB,
           modelSelection,
-          runtimePolicy: runtimePolicyFor(betaDirectory, betaExtra),
+          runtimePolicy: runtimePolicyFor(betaDirectory, [betaExtra]),
         });
 
         assert.equal(spawnCount, 1);
@@ -2595,7 +2737,7 @@ describe("KiroAdapterV2 shared connection", () => {
             threadId: threadA,
             providerThread: providerThreadA,
             instanceId,
-            runtimePolicy: runtimePolicyFor(alphaDirectory, alphaExtra),
+            runtimePolicy: runtimePolicyFor(alphaDirectory, [alphaExtra, alphaNested]),
             now,
             messageText: "alpha",
             modelSelection,

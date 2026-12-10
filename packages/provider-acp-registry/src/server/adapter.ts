@@ -411,6 +411,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
             return registerProviderNativeSession({
               providerInstanceId: options.instanceId,
               processGeneration: activation.processGeneration,
+              runtimeId: activation.runtimeId,
               threadId: activation.threadId,
               ...(supportsNativeAlias
                 ? {

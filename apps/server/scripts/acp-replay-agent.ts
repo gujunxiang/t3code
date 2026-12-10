@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 
 interface ReplayEntry {
@@ -126,11 +128,14 @@ function matchesExpected(expected: unknown, actual: unknown, context: ReplayCont
     if (typeof actual !== "object" || actual === null || Array.isArray(actual)) return false;
     const expectedRecord = expected as Record<string, unknown>;
     const actualRecord = actual as Record<string, unknown>;
-    const expectedKeys = Object.keys(expectedRecord).toSorted();
+    const expectedEntries = Object.entries(expectedRecord).map(
+      ([key, value]) => [expandExpectedString(key, context), value] as const,
+    );
+    const expectedKeys = expectedEntries.map(([key]) => key).toSorted();
     const actualKeys = Object.keys(actualRecord).toSorted();
     return (
       stableStringify(expectedKeys) === stableStringify(actualKeys) &&
-      expectedKeys.every((key) => matchesExpected(expectedRecord[key], actualRecord[key], context))
+      expectedEntries.every(([key, value]) => matchesExpected(value, actualRecord[key], context))
     );
   }
   return Object.is(expected, actual);
@@ -390,6 +395,131 @@ const DEFAULT_INITIALIZE = {
   authMethods: [],
 };
 
+const SHELL_LISTENER_ENVIRONMENT_DIR = process.env.T3_ACP_REPLAY_SHELL_LISTENERS_DIR;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const stripTrailingSeparators = (folder: string): string => folder.replace(/[\\/]+$/, "");
+
+/**
+ * Kiro applies the longest workspace folder containing the command's cwd. Match that here so a
+ * replay listener carries the identity of the same lane a real Kiro command would.
+ */
+function shellEnvironmentForWorkspace(
+  meta: unknown,
+  workspace: string,
+): { readonly workspace: string; readonly environment: Record<string, string> } | null {
+  if (!isRecord(meta) || !isRecord(meta.kiro) || !isRecord(meta.kiro.shellEnvironment)) {
+    return null;
+  }
+  const normalizedWorkspace = stripTrailingSeparators(workspace);
+  const match = Object.entries(meta.kiro.shellEnvironment)
+    .filter(([folder, values]) => {
+      if (!isRecord(values)) return false;
+      const normalizedFolder = stripTrailingSeparators(folder);
+      return (
+        normalizedWorkspace === normalizedFolder ||
+        normalizedWorkspace.startsWith(`${normalizedFolder}${NodePath.sep}`)
+      );
+    })
+    .toSorted(
+      ([left], [right]) =>
+        stripTrailingSeparators(right).length - stripTrailingSeparators(left).length,
+    )[0];
+  if (match === undefined || !isRecord(match[1])) return null;
+  return {
+    workspace: match[0],
+    environment: Object.fromEntries(
+      Object.entries(match[1]).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    ),
+  };
+}
+
+/**
+ * A real loopback HTTP server, so Port Discovery can attribute the listener from the child's
+ * inherited environment. `/shutdown` lets the automated seam stop the service deterministically.
+ */
+const SHELL_LISTENER_SCRIPT = `
+const NodeFS = require("node:fs");
+const NodeHTTP = require("node:http");
+const server = NodeHTTP.createServer((request, response) => {
+  if (request.url === "/shutdown") {
+    response.end("stopping");
+    server.close(() => process.exit(0));
+    return;
+  }
+  response.end("ok");
+});
+server.listen(0, "127.0.0.1", () => {
+  const address = server.address();
+  NodeFS.writeFileSync(
+    process.env.T3_ACP_REPLAY_LISTENER_STATUS_PATH,
+    JSON.stringify({
+      pid: process.pid,
+      port: typeof address === "object" && address !== null ? address.port : null,
+      threadId: process.env.T3CODE_THREAD_ID ?? null,
+      workspace: process.env.T3_ACP_REPLAY_LISTENER_WORKSPACE,
+      t3Environment: Object.keys(process.env)
+        .filter((key) => key.startsWith("T3CODE_"))
+        .sort(),
+    }),
+  );
+});
+const recordExit = () => {
+  try {
+    NodeFS.writeFileSync(process.env.T3_ACP_REPLAY_LISTENER_EXIT_PATH, "exited");
+  } catch {}
+};
+process.on("exit", recordExit);
+process.on("SIGTERM", () => {
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 250);
+});
+`;
+
+function spawnShellListener(input: {
+  readonly sessionId: string;
+  readonly workspace: string;
+  readonly environment: Record<string, string>;
+}): void {
+  if (SHELL_LISTENER_ENVIRONMENT_DIR === undefined) return;
+  const statusPath = NodePath.join(
+    SHELL_LISTENER_ENVIRONMENT_DIR,
+    `listener-${input.sessionId}.json`,
+  );
+  const exitPath = NodePath.join(
+    SHELL_LISTENER_ENVIRONMENT_DIR,
+    `listener-${input.sessionId}.exit`,
+  );
+  shellListenerChildren.get(input.sessionId)?.kill("SIGTERM");
+  const child = NodeChildProcess.spawn(process.execPath, ["-e", SHELL_LISTENER_SCRIPT], {
+    env: {
+      ...process.env,
+      ...input.environment,
+      T3_ACP_REPLAY_LISTENER_WORKSPACE: input.workspace,
+      T3_ACP_REPLAY_LISTENER_STATUS_PATH: statusPath,
+      T3_ACP_REPLAY_LISTENER_EXIT_PATH: exitPath,
+    },
+    // A real Kiro shell command leads its own process group; only then is its listener not
+    // mistaken for the agent CLI's own port.
+    detached: true,
+    stdio: "ignore",
+  });
+  shellListenerChildren.set(input.sessionId, child);
+  child.on("exit", () => {
+    if (shellListenerChildren.get(input.sessionId) === child)
+      shellListenerChildren.delete(input.sessionId);
+  });
+}
+
+const shellListenerChildren = new Map<string, NodeChildProcess.ChildProcess>();
+process.on("exit", () => {
+  for (const child of shellListenerChildren.values()) child.kill("SIGKILL");
+});
+
 function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): void {
   const sessions = new Map<string, MultiSessionState>();
   const closedSessions = new Map<string, MultiSessionState>();
@@ -467,6 +597,12 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
     workspace: state.workspace,
     sessionId: state.sessionId,
   });
+
+  const activateShellListener = (state: MultiSessionState, meta: unknown): void => {
+    const shell = shellEnvironmentForWorkspace(meta, state.workspace);
+    if (shell === null) return;
+    spawnShellListener({ sessionId: state.sessionId, ...shell });
+  };
 
   const logicalIncoming = (
     state: MultiSessionState,
@@ -780,8 +916,9 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
         sendError(message.id, -32602, "No replay session remains for session/new");
         return;
       }
-      const params = message.params as { cwd?: unknown } | undefined;
+      const params = message.params as { cwd?: unknown; _meta?: unknown } | undefined;
       const state = createSession(spec, typeof params?.cwd === "string" ? params.cwd : undefined);
+      activateShellListener(state, params?._meta);
       const actual = logicalIncoming(state, message);
       if (actual !== undefined && state.entries[0]?.type === "expect_outbound") {
         handleStateMessage(state, message, actual);
@@ -792,7 +929,9 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
     }
 
     if (message.method === "session/load") {
-      const params = message.params as { sessionId?: unknown; cwd?: unknown } | undefined;
+      const params = message.params as
+        | { sessionId?: unknown; cwd?: unknown; _meta?: unknown }
+        | undefined;
       const requestedId = params?.sessionId;
       const spec = transcript.sessions.find((session) => session.sessionId === requestedId);
       if (spec === undefined) {
@@ -806,6 +945,7 @@ function runMultiSessionTranscript(transcript: MultiSessionReplayTranscript): vo
         closedSessions.delete(spec.sessionId);
         sessions.set(spec.sessionId, existing);
       }
+      activateShellListener(state, params?._meta);
       const actual = logicalIncoming(state, message);
       if (actual !== undefined && state.entries[state.cursor]?.type === "expect_outbound") {
         handleStateMessage(state, message, actual);

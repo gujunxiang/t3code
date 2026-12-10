@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -17,6 +18,7 @@ interface PeerSession {
 
 const sessions = new Map<string, PeerSession>();
 const heldPrompts = new Map<string, Deferred.Deferred<void>>();
+const listeners = new Map<string, NodeChildProcess.ChildProcess>();
 let nextSession = 1;
 const exitOnPrompt = process.env.T3_ACP_EXIT_ON_PROMPT;
 const elicitOnPrompt = process.env.T3_ACP_ELICIT_ON_PROMPT === "1";
@@ -44,6 +46,62 @@ const peerSession = (
   };
 };
 
+const startSessionListener = (sessionId: string) =>
+  Effect.promise(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const child = NodeChildProcess.spawn(
+          process.execPath,
+          [
+            "-e",
+            [
+              'const net = require("node:net");',
+              "const server = net.createServer((socket) => socket.end('ok'));",
+              'server.listen(0, "127.0.0.1", () => {',
+              "  console.log(JSON.stringify({ port: server.address().port, alias: process.env.COPILOT_AGENT_SESSION_ID, t3Thread: process.env.T3CODE_THREAD_ID ?? null }));",
+              "});",
+            ].join(""),
+          ],
+          {
+            detached: true,
+            env: {
+              ...Object.fromEntries(
+                Object.entries(process.env).filter(([key]) => key !== "T3CODE_THREAD_ID"),
+              ),
+              COPILOT_AGENT_SESSION_ID: sessionId,
+            },
+            stdio: ["ignore", "pipe", "inherit"],
+          },
+        );
+        listeners.set(sessionId, child);
+        let stdout = "";
+        child.stdout!.on("data", (chunk) => {
+          stdout += String(chunk);
+          const newline = stdout.indexOf("\n");
+          if (newline < 0) return;
+          const payload = JSON.parse(stdout.slice(0, newline)) as {
+            readonly port: number;
+            readonly alias: string;
+            readonly t3Thread: string | null;
+          };
+          child.stdout!.destroy();
+          child.stdout!.unref();
+          child.unref();
+          if (payload.alias !== sessionId || payload.t3Thread !== null) {
+            reject(new Error(`Unexpected listener environment: ${JSON.stringify(payload)}`));
+            return;
+          }
+          resolve(payload.port);
+        });
+        child.once("error", reject);
+        child.once("exit", (code) => {
+          if (child.stdout !== null && child.stdout.readable) {
+            reject(new Error(`Listener exited before readiness (code ${code})`));
+          }
+        });
+      }),
+  );
+
 const program = Effect.gen(function* () {
   const agent = yield* AcpAgent.AcpAgent;
 
@@ -51,7 +109,10 @@ const program = Effect.gen(function* () {
     return Effect.succeed({
       protocolVersion: 2,
       capabilities: { session: { additionalDirectories: {} } },
-      info: { name: "multi-session-peer", version: "1.0.0" },
+      info: {
+        name: "multi-session-peer",
+        version: process.env.T3_ACP_PEER_VERSION ?? "1.0.124",
+      },
       authMethods: [],
     });
   });
@@ -101,6 +162,9 @@ const program = Effect.gen(function* () {
       const promptText = request.prompt.flatMap((block) =>
         block.type === "text" ? [block.text] : [],
       );
+      if (promptText.some((text) => text.includes("crash"))) {
+        process.exit(17);
+      }
       if (promptText.some((text) => text.includes("security"))) {
         const session = sessions.get(request.sessionId);
         if (session === undefined) return { stopReason: "cancelled" };
@@ -297,6 +361,44 @@ const program = Effect.gen(function* () {
         yield* Deferred.await(released);
         heldPrompts.delete(request.sessionId);
         return { stopReason: "cancelled" };
+      }
+      if (promptText.some((text) => text.includes("close-listener"))) {
+        const target = promptText
+          .find((text) => text.includes("close-listener"))
+          ?.replace("close-listener:", "");
+        const child = target === undefined ? undefined : listeners.get(target);
+        const closed = child?.kill() === true;
+        if (target !== undefined) listeners.delete(target);
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: `listener-closed:${target ?? "none"}:${closed}` },
+          },
+        });
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
+        });
+        return { stopReason: "end_turn" };
+      }
+      if (promptText.some((text) => text.includes("listener"))) {
+        const port = yield* startSessionListener(request.sessionId);
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: {
+              type: "text",
+              text: `listener:${request.sessionId}:alias=${request.sessionId}:t3Thread=unset:port=${port}`,
+            },
+          },
+        });
+        yield* agent.client.sessionUpdate({
+          sessionId: request.sessionId,
+          update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
+        });
+        return { stopReason: "end_turn" };
       }
       if (promptText.some((text) => text.includes("session-count"))) {
         yield* agent.client.sessionUpdate({

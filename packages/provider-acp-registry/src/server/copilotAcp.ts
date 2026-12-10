@@ -12,6 +12,8 @@ import type {
 
 const COPILOT_META_KEY = "github.com/copilot";
 const COPILOT_SESSION_EVENT = "github.com/copilot/sessionEvent";
+export const COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY = "COPILOT_AGENT_SESSION_ID";
+export const COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION = "1.0.124";
 
 export const copilotClientCapabilitiesMeta = {
   [COPILOT_META_KEY]: {

@@ -16,6 +16,8 @@ import { extractOmpElicitationForm } from "./ompAcp.ts";
 import { extractOpenCodeElicitationForm } from "./opencodeAcp.ts";
 import {
   copilotClientCapabilitiesMeta,
+  COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY,
+  COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION,
   extractCopilotSubagentUpdate,
   isCopilotLostSessionError,
   makeCopilotSubagentRouting,
@@ -23,6 +25,7 @@ import {
 import { prefersHttpMcpTransport } from "./mcpTransport.ts";
 import { defaultInstanceIdForDriver, ProviderDriverKind } from "@t3tools/contracts";
 import { readCustomModelEntries } from "@t3tools/shared/model";
+import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
@@ -198,6 +201,8 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
   options: AcpRegistryAdapterV2Options,
 ) {
   const catalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
+  const providerHost = yield* ProviderHost.ProviderHost;
+  const registerProviderNativeAlias = providerHost.registerProviderNativeAlias;
   const runtimeCoordinator = Option.getOrUndefined(
     yield* Effect.serviceOption(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator),
   );
@@ -391,6 +396,28 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
         }),
     mcpOverHttp: useHttpMcpServers,
     makeRuntime,
+    ...(sharedProcess && registerProviderNativeAlias !== undefined
+      ? {
+          onNativeSessionActivated: (activation) => {
+            const version = activation.initializeResult.agentInfo?.version?.trim();
+            if (
+              activation.processGeneration === undefined ||
+              version === undefined ||
+              parseSemver(version) === null ||
+              compareSemverVersions(version, COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION) < 0
+            ) {
+              return undefined;
+            }
+            return registerProviderNativeAlias({
+              providerInstanceId: options.instanceId,
+              processGeneration: activation.processGeneration,
+              aliasEnvironmentKey: COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY,
+              aliasValue: activation.sessionId,
+              threadId: activation.threadId,
+            });
+          },
+        }
+      : {}),
     ...(runtimeCoordinator === undefined
       ? {}
       : {

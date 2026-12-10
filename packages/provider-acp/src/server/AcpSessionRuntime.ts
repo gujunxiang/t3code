@@ -112,6 +112,14 @@ export interface AcpSessionRuntimeOptions {
   readonly spawn: AcpSpawnInput;
   /** Internal stage-one sharing: use a connection-owned client instead of spawning a child. */
   readonly transport?: AcpSessionRuntimeTransport;
+  readonly processGeneration?: string;
+  readonly onSessionActivated?:
+    | ((input: {
+        readonly sessionId: string;
+        readonly initializeResult: EffectAcpSchema.InitializeResponse;
+        readonly processGeneration: string | undefined;
+      }) => (() => void) | undefined)
+    | undefined;
   readonly cwd: string;
   readonly resumeSessionId?: string;
   readonly resumeMethod?: "load" | "resume";
@@ -1313,6 +1321,25 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const hostPlatform = yield* HostProcess.Platform;
   const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
+  let releaseActivatedSession: (() => void) | undefined;
+  const releaseSessionActivation = () =>
+    Effect.sync(() => {
+      const release = releaseActivatedSession;
+      releaseActivatedSession = undefined;
+      release?.();
+    });
+  const activateSession = (result: AcpSessionRuntimeStartResult) =>
+    Effect.sync(() => {
+      const releaseNext = options.onSessionActivated?.({
+        sessionId: result.sessionId,
+        initializeResult: result.initializeResult,
+        processGeneration: options.processGeneration,
+      });
+      const releasePrevious = releaseActivatedSession;
+      releaseActivatedSession = releaseNext;
+      releasePrevious?.();
+    });
+  yield* Scope.addFinalizer(runtimeScope, releaseSessionActivation());
   const eventQueue = yield* Queue.unbounded<AcpSessionRuntimeEvent>();
   const modeStateRef = yield* Ref.make<AcpSessionModeState | undefined>(undefined);
   const toolCallsRef = yield* Ref.make(new Map<string, AcpToolCallTrackedState>());
@@ -1422,6 +1449,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       return yield* Deferred.await(terminationRecorded);
     }
     yield* Effect.gen(function* () {
+      yield* releaseSessionActivation();
       yield* closeActiveAssistantSegment({ queue: eventQueue, assistantSegmentRef });
       yield* Queue.offer(eventQueue, { _tag: "ConnectionTerminated", error: enriched });
       yield* options.onTermination?.(enriched) ?? Effect.void;
@@ -2110,6 +2138,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         options.acceptsUnadvertisedHttpMcp,
       ),
     } satisfies AcpStartedState;
+    yield* activateSession(nextState);
     yield* Ref.set(toolCallsRef, new Map());
     yield* Ref.set(assistantSegmentRef, { nextSegmentIndex: 0 });
     yield* Ref.set(startStateRef, { _tag: "Started", result: nextState });
@@ -2614,6 +2643,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         options.acceptsUnadvertisedHttpMcp,
       ),
     } satisfies AcpStartedState;
+    yield* activateSession(nextState);
     return nextState;
   });
 
@@ -2885,6 +2915,12 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
             "session/close",
             requestPayload,
             acp.agent.closeSession(requestPayload),
+          ).pipe(
+            Effect.tap(() =>
+              requestPayload.sessionId === started.sessionId
+                ? releaseSessionActivation()
+                : Effect.void,
+            ),
           );
         }),
       ),

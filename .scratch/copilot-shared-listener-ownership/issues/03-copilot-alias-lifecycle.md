@@ -78,3 +78,19 @@ the owning app Thread and release it on replacement, failure, close, or process 
 Start this ticket in its own worktree only after ticket 01's commit is merged into the integration
 branch. It may run in parallel with ticket 02 and must stay independently testable from scanner
 implementation details through public ProviderHost/ownership behavior.
+
+## Answer
+
+Added a provider-neutral ACP native-session activation hook and connected Copilot Shared process
+mode to the ProviderHost alias registry. Successful new/load activations register only for Copilot
+versions with reliable alias support, while native-session replacement, explicit close, scope
+cleanup, and shared transport termination release the lane's handle. Each shared connection carries
+a unique process generation so a replacement cannot inherit the old process's ownership.
+
+The shared-process replay now covers exact two-lane attribution, old-version and unknown-version
+fail-closed behavior, a detached child listener carrying only Copilot's native session identity,
+lane close, process replacement/load, and process-crash invalidation. Validation:
+
+- `pnpm exec vp test run apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts apps/server/src/orchestration-v2/ProviderSessionManager.test.ts` (109 passed)
+- `pnpm exec vp run typecheck` (passed)
+- `pnpm exec vp run check:changed --format --compact --concurrency 1` (passed)

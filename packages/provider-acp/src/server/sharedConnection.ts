@@ -1,4 +1,4 @@
-import type * as SecureRandom from "effect/crypto/SecureRandom";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -55,10 +55,12 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
   options: SharedAcpConnectionOptions,
 ) {
   const sharedScope = yield* Scope.fork(yield* Scope.Scope);
+  const random = yield* SecureRandom.SecureRandom;
   interface ConnectionEntry {
     readonly connection: AcpConnection.AcpConnection["Service"];
     readonly scope: Scope.Closeable;
     readonly spawn: AcpSessionRuntime.AcpSpawnInput;
+    readonly processGeneration: string;
   }
   const connectionRef = yield* Ref.make<Option.Option<ConnectionEntry>>(Option.none());
   const activeLaneCountRef = yield* Ref.make(0);
@@ -154,7 +156,12 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
         const connection = yield* Effect.service(AcpConnection.AcpConnection).pipe(
           Effect.provide(context),
         );
-        const entry: ConnectionEntry = { connection, scope: connectionScope, spawn };
+        const entry: ConnectionEntry = {
+          connection,
+          scope: connectionScope,
+          spawn,
+          processGeneration: yield* random.uuidV4(),
+        };
         yield* Ref.set(connectionRef, Option.some(entry));
         yield* connection.termination.pipe(
           Effect.tap(() =>
@@ -184,7 +191,7 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
     ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
   > =>
     getConnection(input).pipe(
-      Effect.flatMap(({ connection, spawn }) => {
+      Effect.flatMap(({ connection, spawn, processGeneration }) => {
         const {
           runtimePolicy: _runtimePolicy,
           processEnvironment: _processEnvironment,
@@ -193,6 +200,7 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
         return AcpSessionRuntime.make({
           ...runtimeInput,
           ...options.runtimeOptions,
+          processGeneration,
           spawn,
           transport: AcpConnection.makeSessionTransport(connection, {
             ...(runtimeInput.onIncomingRequest === undefined

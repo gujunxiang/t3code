@@ -35,6 +35,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import {
   makeProviderReplayGate,
@@ -1149,161 +1150,257 @@ describe("AcpRegistryAdapterV2", () => {
       },
     );
 
-    it.effect("hosts two Copilot sessions on one process and closes it warm", () =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fileSystem = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const root = yield* fileSystem.makeTempDirectoryScoped({
-            prefix: "t3-copilot-shared-",
-          });
-          const alphaDirectory = path.join(root, "alpha");
-          const betaDirectory = path.join(root, "beta");
-          yield* fileSystem.makeDirectory(alphaDirectory, { recursive: true });
-          yield* fileSystem.makeDirectory(betaDirectory, { recursive: true });
-          const peerPath = yield* path.fromFileUrl(
-            new URL(
-              "../../../../../packages/provider-acp/test/fixtures/multi-session-acp-peer.ts",
-              import.meta.url,
-            ),
-          );
-          const instanceId = ProviderInstanceId.make("copilot-shared");
-          let spawnCount = 0;
-          const spawnCwds: Array<string> = [];
-          const adapter = yield* makeAcpRegistryAdapterV2({
-            instanceId,
-            settings: yield* decodeAcpRegistryAdapterSettings({
-              agentId: "github-copilot-cli",
-              processMode: "shared",
-            }),
-            environment: {},
-            selfInvocation: yield* resolveSelfInvocation(),
-            internalSharedSpawn: (input) => {
-              spawnCount += 1;
-              spawnCwds.push(input.cwd);
-              return Effect.succeed({
-                command: process.execPath,
-                args: ["--experimental-strip-types", peerPath],
-                cwd: input.cwd,
-                env: { ...process.env },
-              });
-            },
-          }).pipe(Effect.provide(layerInjectedRuntimeCatalog));
-          const capabilities = yield* adapter.getCapabilities();
-          assert.isFalse(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
-
-          const modelSelection = { instanceId, model: "default" } as const;
-          const policyFor = (cwd: string) =>
-            ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-              runtimeMode: "full-access",
-              interactionMode: "default",
-              cwd,
+    it.effect.each([
+      { version: "1.0.124", expectedTag: "precise" },
+      { version: "1.0.123", expectedTag: "unregistered" },
+      { version: "development", expectedTag: "unregistered" },
+    ] as const)(
+      "hosts two Copilot sessions on one process and closes it warm at $version",
+      ({ version, expectedTag }) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            const root = yield* fileSystem.makeTempDirectoryScoped({
+              prefix: "t3-copilot-shared-",
             });
-          const threadA = ThreadId.make("thread-copilot-shared-alpha");
-          const threadB = ThreadId.make("thread-copilot-shared-beta");
-          const sessionAScope = yield* Scope.make();
-          const sessionA = yield* adapter
-            .openSession({
+            const alphaDirectory = path.join(root, "alpha");
+            const betaDirectory = path.join(root, "beta");
+            yield* fileSystem.makeDirectory(alphaDirectory, { recursive: true });
+            yield* fileSystem.makeDirectory(betaDirectory, { recursive: true });
+            const peerPath = yield* path.fromFileUrl(
+              new URL(
+                "../../../../../packages/provider-acp/test/fixtures/multi-session-acp-peer.ts",
+                import.meta.url,
+              ),
+            );
+            const instanceId = ProviderInstanceId.make("copilot-shared");
+            let spawnCount = 0;
+            const spawnCwds: Array<string> = [];
+            const spawnEnvironments: Array<NodeJS.ProcessEnv> = [];
+            const adapter = yield* makeAcpRegistryAdapterV2({
+              instanceId,
+              settings: yield* decodeAcpRegistryAdapterSettings({
+                agentId: "github-copilot-cli",
+                processMode: "shared",
+              }),
+              environment: { T3_ACP_PEER_VERSION: version },
+              selfInvocation: yield* resolveSelfInvocation(),
+              internalSharedSpawn: (input, environment) => {
+                spawnCount += 1;
+                spawnCwds.push(input.cwd);
+                spawnEnvironments.push(environment);
+                return Effect.succeed({
+                  command: process.execPath,
+                  args: ["--experimental-strip-types", peerPath],
+                  cwd: input.cwd,
+                  env: { ...process.env, ...environment },
+                });
+              },
+            }).pipe(Effect.provide(layerInjectedRuntimeCatalog));
+            const capabilities = yield* adapter.getCapabilities();
+            assert.isFalse(capabilities.sessions.supportsMultipleProviderThreadsPerSession);
+
+            const modelSelection = { instanceId, model: "default" } as const;
+            const policyFor = (cwd: string) =>
+              ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                runtimeMode: "full-access",
+                interactionMode: "default",
+                cwd,
+              });
+            const threadA = ThreadId.make("thread-copilot-shared-alpha");
+            const threadB = ThreadId.make("thread-copilot-shared-beta");
+            const sessionAScope = yield* Scope.make();
+            const sessionA = yield* adapter
+              .openSession({
+                threadId: threadA,
+                providerSessionId: ProviderSessionId.make("provider-session-copilot-alpha"),
+                modelSelection,
+                runtimePolicy: policyFor(alphaDirectory),
+              })
+              .pipe(Effect.provideService(Scope.Scope, sessionAScope));
+            const sessionBScope = yield* Scope.make();
+            const sessionB = yield* adapter
+              .openSession({
+                threadId: threadB,
+                providerSessionId: ProviderSessionId.make("provider-session-copilot-beta"),
+                modelSelection,
+                runtimePolicy: policyFor(betaDirectory),
+              })
+              .pipe(Effect.provideService(Scope.Scope, sessionBScope));
+            const providerThreadA = yield* sessionA.ensureThread({
               threadId: threadA,
-              providerSessionId: ProviderSessionId.make("provider-session-copilot-alpha"),
               modelSelection,
               runtimePolicy: policyFor(alphaDirectory),
-            })
-            .pipe(Effect.provideService(Scope.Scope, sessionAScope));
-          const sessionBScope = yield* Scope.make();
-          const sessionB = yield* adapter
-            .openSession({
+            });
+            const providerThreadB = yield* sessionB.ensureThread({
               threadId: threadB,
-              providerSessionId: ProviderSessionId.make("provider-session-copilot-beta"),
               modelSelection,
               runtimePolicy: policyFor(betaDirectory),
-            })
-            .pipe(Effect.provideService(Scope.Scope, sessionBScope));
-          const providerThreadA = yield* sessionA.ensureThread({
-            threadId: threadA,
-            modelSelection,
-            runtimePolicy: policyFor(alphaDirectory),
-          });
-          const providerThreadB = yield* sessionB.ensureThread({
-            threadId: threadB,
-            modelSelection,
-            runtimePolicy: policyFor(betaDirectory),
-          });
-          assert.equal(spawnCount, 1);
-          assert.deepEqual(spawnCwds, [alphaDirectory]);
-          assert.notEqual(
-            providerThreadA.nativeThreadRef?.nativeId,
-            providerThreadB.nativeThreadRef?.nativeId,
-          );
+            });
+            assert.equal(spawnCount, 1);
+            assert.deepEqual(spawnCwds, [alphaDirectory]);
+            assert.notEqual(
+              providerThreadA.nativeThreadRef?.nativeId,
+              providerThreadB.nativeThreadRef?.nativeId,
+            );
+            const nativeAliasA = providerThreadA.nativeThreadRef?.nativeId;
+            const nativeAliasB = providerThreadB.nativeThreadRef?.nativeId;
+            if (nativeAliasA == null || nativeAliasB == null) {
+              throw new Error("Expected shared Copilot native session aliases");
+            }
+            const host = yield* ProviderHost.ProviderHost;
+            const resolveCopilotAlias = (aliasValue: string) =>
+              host.resolveProviderNativeAlias?.({
+                aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+                aliasValue,
+              });
+            const alphaAlias = resolveCopilotAlias(nativeAliasA);
+            const betaAlias = resolveCopilotAlias(nativeAliasB);
+            assert.equal(alphaAlias?._tag, expectedTag);
+            assert.equal(
+              alphaAlias?._tag === "precise" ? alphaAlias.registration.threadId : undefined,
+              expectedTag === "precise" ? threadA : undefined,
+            );
+            assert.equal(betaAlias?._tag, expectedTag);
+            assert.equal(
+              betaAlias?._tag === "precise" ? betaAlias.registration.threadId : undefined,
+              expectedTag === "precise" ? threadB : undefined,
+            );
+            assert.notProperty(spawnEnvironments[0], "T3CODE_THREAD_ID");
+            assert.notProperty(spawnEnvironments[0], "T3_ACP_MCP_ENDPOINT");
+            assert.notProperty(spawnEnvironments[0], "T3_ACP_MCP_AUTHORIZATION");
 
-          const now = yield* DateTime.now;
-          const eventsA = yield* collectTurn(sessionA.events).pipe(Effect.forkChild);
-          const eventsB = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
-          yield* sessionA.startTurn(
-            makeTurnInput({
-              threadId: threadA,
-              providerThread: providerThreadA,
-              instanceId,
+            const now = yield* DateTime.now;
+            const eventsA = yield* collectTurn(sessionA.events).pipe(Effect.forkChild);
+            const eventsB = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
+            yield* sessionA.startTurn(
+              makeTurnInput({
+                threadId: threadA,
+                providerThread: providerThreadA,
+                instanceId,
+                runtimePolicy: policyFor(alphaDirectory),
+                now,
+                messageText: "listener",
+              }),
+            );
+            yield* sessionB.startTurn(
+              makeTurnInput({
+                threadId: threadB,
+                providerThread: providerThreadB,
+                instanceId,
+                runtimePolicy: policyFor(betaDirectory),
+                now,
+              }),
+            );
+            const alphaEvents = yield* Fiber.join(eventsA);
+            const betaEvents = yield* Fiber.join(eventsB);
+            assert.equal(terminalStatus(alphaEvents), "completed");
+            assert.equal(terminalStatus(betaEvents), "completed");
+            const alphaText = JSON.stringify(alphaEvents);
+            const betaText = JSON.stringify(betaEvents);
+            assert.include(
+              alphaText,
+              `listener:${nativeAliasA}:alias=${nativeAliasA}:t3Thread=unset`,
+            );
+            assert.include(betaText, "reply:sess-2");
+            assert.notInclude(betaText, "reply:sess-1");
+
+            yield* Scope.close(sessionAScope, Exit.void);
+            assert.equal(resolveCopilotAlias(nativeAliasA)?._tag, "unregistered");
+            assert.equal(resolveCopilotAlias(nativeAliasB)?._tag, expectedTag);
+            const betaAgain = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
+            yield* sessionB.startTurn(
+              makeTurnInput({
+                threadId: threadB,
+                providerThread: providerThreadB,
+                instanceId,
+                runtimePolicy: policyFor(betaDirectory),
+                now,
+                ordinal: 2,
+                messageText: "session-count",
+              }),
+            );
+            const betaAgainEvents = yield* Fiber.join(betaAgain);
+            assert.equal(terminalStatus(betaAgainEvents), "completed");
+            assert.include(JSON.stringify(betaAgainEvents), "sessions:1");
+            assert.equal(spawnCount, 1);
+            const listenerClose = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
+            yield* sessionB.startTurn(
+              makeTurnInput({
+                threadId: threadB,
+                providerThread: providerThreadB,
+                instanceId,
+                runtimePolicy: policyFor(betaDirectory),
+                now,
+                ordinal: 3,
+                messageText: `close-listener:${nativeAliasA}`,
+              }),
+            );
+            const listenerCloseEvents = yield* Fiber.join(listenerClose);
+            assert.equal(terminalStatus(listenerCloseEvents), "completed");
+            assert.include(
+              JSON.stringify(listenerCloseEvents),
+              `listener-closed:${nativeAliasA}:true`,
+            );
+
+            yield* Scope.close(sessionBScope, Exit.void);
+            yield* TestClock.adjust("60 seconds");
+            const threadC = ThreadId.make("thread-copilot-shared-gamma");
+            const sessionC = yield* adapter.openSession({
+              threadId: threadC,
+              providerSessionId: ProviderSessionId.make("provider-session-copilot-gamma"),
+              modelSelection,
               runtimePolicy: policyFor(alphaDirectory),
-              now,
-            }),
-          );
-          yield* sessionB.startTurn(
-            makeTurnInput({
-              threadId: threadB,
-              providerThread: providerThreadB,
-              instanceId,
-              runtimePolicy: policyFor(betaDirectory),
-              now,
-            }),
-          );
-          const alphaEvents = yield* Fiber.join(eventsA);
-          const betaEvents = yield* Fiber.join(eventsB);
-          assert.equal(terminalStatus(alphaEvents), "completed");
-          assert.equal(terminalStatus(betaEvents), "completed");
-          const alphaText = JSON.stringify(alphaEvents);
-          const betaText = JSON.stringify(betaEvents);
-          assert.include(alphaText, "reply:sess-1");
-          assert.notInclude(alphaText, "reply:sess-2");
-          assert.include(betaText, "reply:sess-2");
-          assert.notInclude(betaText, "reply:sess-1");
-
-          yield* Scope.close(sessionAScope, Exit.void);
-          const betaAgain = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
-          yield* sessionB.startTurn(
-            makeTurnInput({
-              threadId: threadB,
-              providerThread: providerThreadB,
-              instanceId,
-              runtimePolicy: policyFor(betaDirectory),
-              now,
-              ordinal: 2,
-              messageText: "session-count",
-            }),
-          );
-          const betaAgainEvents = yield* Fiber.join(betaAgain);
-          assert.equal(terminalStatus(betaAgainEvents), "completed");
-          assert.include(JSON.stringify(betaAgainEvents), "sessions:1");
-          assert.equal(spawnCount, 1);
-
-          yield* Scope.close(sessionBScope, Exit.void);
-          yield* TestClock.adjust("60 seconds");
-          const threadC = ThreadId.make("thread-copilot-shared-gamma");
-          const sessionC = yield* adapter.openSession({
-            threadId: threadC,
-            providerSessionId: ProviderSessionId.make("provider-session-copilot-gamma"),
-            modelSelection,
-            runtimePolicy: policyFor(alphaDirectory),
-          });
-          const providerThreadC = yield* sessionC.ensureThread({
-            threadId: threadC,
-            modelSelection,
-            runtimePolicy: policyFor(alphaDirectory),
-          });
-          assert.equal(spawnCount, 2);
-          assert.isDefined(providerThreadC.nativeThreadRef?.nativeId);
-        }),
-      ).pipe(Effect.provide(layerTest)),
+              initialNativeThreadId: "persisted-copilot-gamma",
+              requireInitialNativeThreadLoad: true,
+            });
+            const providerThreadC = yield* sessionC.ensureThread({
+              threadId: threadC,
+              modelSelection,
+              runtimePolicy: policyFor(alphaDirectory),
+            });
+            assert.equal(spawnCount, 2);
+            assert.isDefined(providerThreadC.nativeThreadRef?.nativeId);
+            const nativeAliasC = providerThreadC.nativeThreadRef?.nativeId;
+            if (nativeAliasC == null)
+              throw new Error("Expected replacement Copilot native session");
+            assert.equal(nativeAliasC, "persisted-copilot-gamma");
+            const gammaAlias = resolveCopilotAlias(nativeAliasC);
+            assert.equal(gammaAlias?._tag, expectedTag);
+            if (expectedTag === "precise" && gammaAlias?._tag === "precise") {
+              assert.equal(
+                gammaAlias.registration.threadId,
+                threadC,
+                "the replacement process owns the new lane",
+              );
+              assert.notEqual(
+                gammaAlias.registration.processGeneration,
+                alphaAlias?._tag === "precise"
+                  ? alphaAlias.registration.processGeneration
+                  : undefined,
+              );
+            }
+            assert.equal(resolveCopilotAlias(nativeAliasB)?._tag, "unregistered");
+            const crashEvents = yield* collectTurn(sessionC.events).pipe(Effect.forkChild);
+            yield* sessionC.startTurn(
+              makeTurnInput({
+                threadId: threadC,
+                providerThread: providerThreadC,
+                instanceId,
+                runtimePolicy: policyFor(alphaDirectory),
+                now,
+                messageText: "crash",
+              }),
+            );
+            yield* Fiber.join(crashEvents);
+            assert.equal(
+              resolveCopilotAlias(nativeAliasC)?._tag,
+              "unregistered",
+              "transport termination invalidates the dead process generation",
+            );
+          }),
+        ).pipe(Effect.provide(layerTest)),
     );
 
     it.effect.each([

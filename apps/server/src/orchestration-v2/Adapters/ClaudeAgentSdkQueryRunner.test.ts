@@ -692,8 +692,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
               releaseAgent();
             };
           },
-          registerProviderNativeAlias: () => () => undefined,
+          registerProviderNativeSession: () => () => undefined,
           resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
+          resolveProviderNativeProcess: () => [],
         }),
       ),
       Layer.provide(

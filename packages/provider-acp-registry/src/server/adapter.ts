@@ -202,7 +202,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
 ) {
   const catalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
   const providerHost = yield* ProviderHost.ProviderHost;
-  const registerProviderNativeAlias = providerHost.registerProviderNativeAlias;
+  const registerProviderNativeSession = providerHost.registerProviderNativeSession;
   const runtimeCoordinator = Option.getOrUndefined(
     yield* Effect.serviceOption(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator),
   );
@@ -281,6 +281,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
   const sharedConnection = sharedProcess
     ? yield* makeSharedAcpConnectionAccess({
         environment: options.environment,
+        markProviderProcess: isCopilot,
         spawn: (input, environment) =>
           options.internalSharedSpawn === undefined
             ? catalog.resolve(options.settings, input.cwd, environment).pipe(
@@ -396,24 +397,27 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
         }),
     mcpOverHttp: useHttpMcpServers,
     makeRuntime,
-    ...(sharedProcess && registerProviderNativeAlias !== undefined
+    ...(sharedProcess && registerProviderNativeSession !== undefined
       ? {
           onNativeSessionActivated: (activation) => {
             const version = activation.initializeResult.agentInfo?.version?.trim();
-            if (
-              activation.processGeneration === undefined ||
-              version === undefined ||
-              parseSemver(version) === null ||
-              compareSemverVersions(version, COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION) < 0
-            ) {
+            if (activation.processGeneration === undefined) {
               return undefined;
             }
-            return registerProviderNativeAlias({
+            const supportsNativeAlias =
+              version !== undefined &&
+              parseSemver(version) !== null &&
+              compareSemverVersions(version, COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION) >= 0;
+            return registerProviderNativeSession({
               providerInstanceId: options.instanceId,
               processGeneration: activation.processGeneration,
-              aliasEnvironmentKey: COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY,
-              aliasValue: activation.sessionId,
               threadId: activation.threadId,
+              ...(supportsNativeAlias
+                ? {
+                    aliasEnvironmentKey: COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY,
+                    aliasValue: activation.sessionId,
+                  }
+                : {}),
             });
           },
         }

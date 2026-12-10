@@ -32,46 +32,96 @@ export interface ProviderCredentials {
   readonly remove: Effect.Effect<void, ProviderCredentialError>;
 }
 
-export interface ProviderNativeAliasRegistration {
+export const PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY = "T3CODE_PROVIDER_PROCESS_ID";
+
+interface ProviderNativeSessionIdentity {
   readonly providerInstanceId: ProviderInstanceId;
   readonly processGeneration: string;
-  readonly aliasEnvironmentKey: string;
-  readonly aliasValue: string;
   readonly threadId: ThreadId;
 }
 
-export type ProviderNativeAliasLookup = {
+export type ProviderNativeSessionRegistration = ProviderNativeSessionIdentity &
+  (
+    | {
+        readonly aliasEnvironmentKey: string;
+        readonly aliasValue: string;
+      }
+    | {
+        readonly aliasEnvironmentKey?: never;
+        readonly aliasValue?: never;
+      }
+  );
+
+export interface ProviderNativeAliasLookup {
+  readonly processGeneration: string;
   readonly aliasEnvironmentKey: string;
   readonly aliasValue: string;
-} & (
-  | {
-      readonly providerInstanceId?: never;
-      readonly processGeneration?: never;
-    }
-  | {
-      readonly providerInstanceId: ProviderInstanceId;
-      readonly processGeneration: string;
-    }
-);
+}
 
 export type ProviderNativeAliasResolution =
   | { readonly _tag: "unregistered" }
   | {
       readonly _tag: "precise";
-      readonly registration: ProviderNativeAliasRegistration;
+      readonly registration: ProviderNativeSessionRegistration;
     }
   | {
       readonly _tag: "ambiguous";
-      readonly registrations: ReadonlyArray<ProviderNativeAliasRegistration>;
+      readonly registrations: ReadonlyArray<ProviderNativeSessionRegistration>;
     };
 
-export interface ProviderNativeAliasRegistry {
+export interface ProviderNativeSessionRegistry {
   /** Registers one lane and returns an idempotent release for this exact registration. */
-  readonly registerProviderNativeAlias: (input: ProviderNativeAliasRegistration) => () => void;
+  readonly registerProviderNativeSession: (input: ProviderNativeSessionRegistration) => () => void;
   readonly resolveProviderNativeAlias: (
     input: ProviderNativeAliasLookup,
   ) => ProviderNativeAliasResolution;
+  readonly resolveProviderNativeProcess: (
+    processGeneration: string,
+  ) => ReadonlyArray<ProviderNativeSessionRegistration>;
 }
+
+export const makeProviderNativeSessionRegistry = (onChange?: () => void) => {
+  const registrations = new Map<string, ProviderNativeSessionRegistration>();
+  return {
+    register: (input: ProviderNativeSessionRegistration) => {
+      const laneKey = JSON.stringify([input.providerInstanceId, input.threadId]);
+      const registration = { ...input };
+      registrations.set(laneKey, registration);
+      onChange?.();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        if (registrations.get(laneKey) !== registration) return;
+        registrations.delete(laneKey);
+        onChange?.();
+      };
+    },
+    resolveAlias: (input: ProviderNativeAliasLookup): ProviderNativeAliasResolution => {
+      const matches = [...registrations.values()].filter(
+        (registration) =>
+          registration.processGeneration === input.processGeneration &&
+          registration.aliasEnvironmentKey === input.aliasEnvironmentKey &&
+          registration.aliasValue === input.aliasValue,
+      );
+      if (matches.length === 0) return { _tag: "unregistered" };
+      if (matches.length === 1) return { _tag: "precise", registration: matches[0]! };
+      return { _tag: "ambiguous", registrations: matches };
+    },
+    resolveProcess: (processGeneration: string): ReadonlyArray<ProviderNativeSessionRegistration> =>
+      [...registrations.values()].filter(
+        (registration) => registration.processGeneration === processGeneration,
+      ),
+    aliasEnvironmentKeys: (): ReadonlyArray<string> => [
+      ...new Set(
+        [...registrations.values()].flatMap(({ aliasEnvironmentKey }) =>
+          aliasEnvironmentKey === undefined ? [] : [aliasEnvironmentKey],
+        ),
+      ),
+    ],
+    clear: () => registrations.clear(),
+  };
+};
 
 export class ProviderHost extends Context.Service<
   ProviderHost,
@@ -98,8 +148,9 @@ export class ProviderHost extends Context.Service<
      * T3CODE_THREAD_ID show under its thread. Call the returned function when it stops.
      */
     readonly trackAgent?: () => () => void;
-    readonly registerProviderNativeAlias?: ProviderNativeAliasRegistry["registerProviderNativeAlias"];
-    readonly resolveProviderNativeAlias?: ProviderNativeAliasRegistry["resolveProviderNativeAlias"];
+    readonly registerProviderNativeSession?: ProviderNativeSessionRegistry["registerProviderNativeSession"];
+    readonly resolveProviderNativeAlias?: ProviderNativeSessionRegistry["resolveProviderNativeAlias"];
+    readonly resolveProviderNativeProcess?: ProviderNativeSessionRegistry["resolveProviderNativeProcess"];
     readonly credentials: (
       namespace: string,
       bindingId: string,

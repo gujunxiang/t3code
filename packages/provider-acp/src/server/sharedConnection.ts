@@ -10,6 +10,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpErrors from "effect-acp/errors";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 
 import * as AcpConnection from "./AcpConnection.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
@@ -41,6 +42,7 @@ export interface SharedAcpConnectionOptions {
     environment: NodeJS.ProcessEnv,
   ) => Effect.Effect<AcpSessionRuntime.AcpSpawnInput, EffectAcpErrors.AcpError, Scope.Scope>;
   readonly environment: NodeJS.ProcessEnv;
+  readonly markProviderProcess?: boolean;
   readonly warmTimeout?: Duration.Input;
   readonly runtimeOptions?: Partial<
     Pick<AcpSessionRuntime.AcpSessionRuntimeOptions, "authMethodId" | "customModels">
@@ -131,9 +133,15 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
           yield* Ref.set(connectionRef, Option.none());
           yield* closeConnectionScope(existing.value.scope);
         }
+        const processGeneration = yield* random.uuidV4();
         const environment = withoutThreadScopedEnvironment({
           ...options.environment,
           ...input.processEnvironment,
+          ...(options.markProviderProcess
+            ? {
+                [ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY]: processGeneration,
+              }
+            : {}),
         });
         const connectionScope = yield* Scope.make();
         yield* Scope.addFinalizer(sharedScope, closeConnectionScope(connectionScope));
@@ -160,7 +168,7 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
           connection,
           scope: connectionScope,
           spawn,
-          processGeneration: yield* random.uuidV4(),
+          processGeneration,
         };
         yield* Ref.set(connectionRef, Option.some(entry));
         yield* connection.termination.pipe(

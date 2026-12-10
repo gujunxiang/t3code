@@ -27,10 +27,11 @@ A raw ACP probe against the same Copilot version hosted two native sessions in o
 - Copilot CLI 1.0.124 and newer exposes the active native session as
   `COPILOT_AGENT_SESSION_ID` to shell children. In shared mode, register that opaque value with the
   owning Thread only after ACP session activation and release it with the lane or shared process
-  generation. Listener discovery prefers an explicit T3 Thread marker, then terminal ownership,
-  then this live provider-native alias.
+  generation. The shared root also receives an opaque process-generation marker. Listener
+  discovery requires that live marker before resolving a native alias, prefers an explicit T3
+  Thread marker, then terminal ownership, then the live provider-native alias.
 - Unknown, missing, or released aliases do not establish ownership. Ambiguity can only defer cleanup
-  for the complete candidate lane set of the same provider instance; it never assigns an arbitrary
+  for a candidate lane of the same active provider-process instance; it never assigns an arbitrary
   Thread. Older or unknown Copilot versions do not claim precise alias ownership.
 
 ## Gate
@@ -47,8 +48,9 @@ Sharing a process does not add a sandbox. With the normal Copilot home, Copilot'
 
 The native session alias is process-discovery attribution, not authentication or authorization.
 It does not place `T3CODE_THREAD_ID`, a T3 MCP endpoint, or T3 MCP authorization on the shared root
-process. This is distinct from Kiro's metadata-based per-session shell environment: Copilot executes
-shell commands itself, and its native session environment supplies the attribution signal.
+process. The process-generation marker is also attribution-only. This is distinct from Kiro's
+metadata-based per-session shell environment: Copilot executes shell commands itself, and its native
+session environment supplies the precise attribution signal.
 
 ## Consequences
 

@@ -38,9 +38,11 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { TestClock } from "effect/testing";
-import { HttpServer } from "effect/http";
+import { FetchHttpClient, HttpServer } from "effect/http";
 
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -63,12 +65,14 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
@@ -875,8 +879,89 @@ function layerTest(input: {
         ),
       ),
     ),
+    ...(input.portDiscoveryLayer === undefined ? [] : [input.portDiscoveryLayer]),
   ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 }
+
+const layerAliasListenerPortDiscovery = (input: {
+  readonly listenerLive: Ref.Ref<boolean>;
+  readonly scans: Queue.Queue<void>;
+  readonly port: number;
+  readonly pid: number;
+  readonly processGeneration: string;
+  readonly aliasValue: string;
+}) => {
+  const fileSystem = FileSystem.layerNoop({
+    readDirectory: (path) => {
+      if (path === "/proc") return Effect.succeed([String(input.pid)]);
+      if (path === `/proc/${input.pid}/fd`) return Effect.succeed(["3"]);
+      return Effect.succeed([]);
+    },
+    readLink: (path) => Effect.succeed(path === `/proc/${input.pid}/fd/3` ? "socket:[5001]" : ""),
+    readFileString: (path) => {
+      if (path === "/proc/net/tcp") {
+        const port = input.port.toString(16).toUpperCase();
+        return Queue.offer(input.scans, undefined).pipe(
+          Effect.andThen(
+            Ref.get(input.listenerLive).pipe(
+              Effect.map(
+                (live) =>
+                  "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n" +
+                  (live
+                    ? `   0: 0100007F:${port} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 5001\n`
+                    : ""),
+              ),
+            ),
+          ),
+        );
+      }
+      if (path === "/proc/net/tcp6") {
+        return Effect.succeed(
+          "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n",
+        );
+      }
+      if (path === `/proc/${input.pid}/comm`) return Effect.succeed("node\n");
+      if (path === `/proc/${input.pid}/environ`) {
+        return Effect.succeed(
+          `COPILOT_AGENT_SESSION_ID=${input.aliasValue}\0${ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY}=${input.processGeneration}\0`,
+        );
+      }
+      if (path === `/proc/${input.pid}/stat`) {
+        return Effect.succeed(`${input.pid} (node) S 1 ${input.pid} ${input.pid} 0`);
+      }
+      if (path === `/proc/${input.pid}/cmdline`) {
+        return Effect.succeed("node\0dev.js\0");
+      }
+      return Effect.succeed("");
+    },
+  });
+  return PortScanner.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        fileSystem,
+        Layer.succeed(ProcessRunner.ProcessRunner, {
+          run: () =>
+            Effect.succeed({
+              stdout: "",
+              stderr: "",
+              code: ChildProcessSpawner.ExitCode(0),
+              timedOut: false,
+              stdoutTruncated: false,
+              stderrTruncated: false,
+              stdoutInvalidUtf8: false,
+              stderrInvalidUtf8: false,
+            }),
+        }),
+        Layer.succeed(HostProcess.Platform, "linux"),
+        Layer.succeed(HostProcess.Environment, {}),
+        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+          shouldRunOpportunisticWork: Effect.succeed(false),
+        }),
+        FetchHttpClient.layer,
+      ),
+    ),
+  );
+};
 
 const fakeHttpServer = HttpServer.HttpServer.of({
   address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 43123),
@@ -5284,6 +5369,88 @@ it.effect(
     }),
 );
 
+it.effect(
+  "ProviderSessionManagerV2 defers and releases idle unload from a process-scoped provider alias",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const listenerLive = yield* Ref.make(true);
+      const scans = yield* Queue.unbounded<void>();
+      const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
+      const processGeneration = "copilot-process-owner";
+      const aliasValue = "copilot-native-session";
+      const portDiscoveryLayer = layerAliasListenerPortDiscovery({
+        listenerLive,
+        scans,
+        port: 43_134,
+        pid: 42_42,
+        processGeneration,
+        aliasValue,
+      });
+
+      yield* Effect.gen(function* () {
+        const scanner = yield* PortScanner.PortDiscovery;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const projectId = yield* idAllocator.allocate.project({
+          fixtureName: "provider-session-manager-alias-listener",
+        });
+        const threadId = yield* idAllocator.allocate.thread({
+          fixtureName: "provider-session-manager-alias-listener",
+          projectId,
+        });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        scanner.registerProviderNativeSession({
+          providerInstanceId: modelSelection.instanceId,
+          processGeneration,
+          threadId,
+          aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+          aliasValue,
+        });
+        scanner.registerProviderNativeSession({
+          providerInstanceId: ProviderInstanceId.make("copilot-other-process"),
+          processGeneration: "copilot-process-impostor",
+          threadId: ThreadId.make("thread-other-process"),
+          aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
+          aliasValue,
+        });
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+
+        yield* TestClock.adjust("1 minute");
+        yield* Queue.take(scans);
+        assert.isTrue(yield* manager.isLive(providerSessionId));
+        assert.isTrue(Option.isNone(yield* Queue.poll(eventStreamsEnded)));
+
+        yield* Ref.set(listenerLive, false);
+        yield* TestClock.adjust("1 minute");
+        yield* Queue.take(scans);
+        assert.equal(yield* Queue.take(eventStreamsEnded), providerSessionId);
+        assert.isFalse(yield* manager.isLive(providerSessionId));
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            capabilities: ExclusiveCapabilities,
+            idleTimeoutMs: 60_000,
+            maxIdlePinMs: 60_000,
+            backgroundTasksEndWithProcess: false,
+            eventStreamsEnded,
+            portDiscoveryLayer,
+          }),
+        ),
+        Effect.scoped,
+      );
+    }),
+);
+
 // regression: #41178 idle release closed the agent scope/descendant tracker and killed dev servers
 it.effect(
   "ProviderSessionManagerV2 defers idle release while an attached thread has a listening agent server, and releases on stop or detach",
@@ -5295,8 +5462,9 @@ it.effect(
       const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
       const portDiscoveryLayer = Layer.mock(PortScanner.PortDiscovery)({
         trackAgent: () => () => undefined,
-        registerProviderNativeAlias: () => () => undefined,
+        registerProviderNativeSession: () => () => undefined,
         resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
+        resolveProviderNativeProcess: () => [],
         hasAgentServerForThreads: (threadIds) =>
           Ref.get(listeningThreads).pipe(
             Effect.map((active) => [...threadIds].some((id) => active.has(id))),
@@ -5383,8 +5551,9 @@ it.effect(
       const unloads = yield* Queue.unbounded<string>();
       const portDiscoveryLayer = Layer.mock(PortScanner.PortDiscovery)({
         trackAgent: () => () => undefined,
-        registerProviderNativeAlias: () => () => undefined,
+        registerProviderNativeSession: () => () => undefined,
         resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
+        resolveProviderNativeProcess: () => [],
         hasAgentServerForThreads: (threadIds) =>
           Ref.get(listeningThreads).pipe(
             Effect.map((active) => [...threadIds].some((id) => active.has(id))),

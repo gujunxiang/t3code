@@ -1650,8 +1650,9 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ThreadHandoff.ThreadHandoff)({}),
   Layer.mock(PortScanner.PortDiscovery)({
     trackAgent: () => () => undefined,
-    registerProviderNativeAlias: () => () => undefined,
+    registerProviderNativeSession: () => () => undefined,
     resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
+    resolveProviderNativeProcess: () => [],
   }),
   Layer.mock(PreviewManager.PreviewManager)({}),
   Layer.mock(ProcessDiagnostics.ProcessDiagnostics)({}),

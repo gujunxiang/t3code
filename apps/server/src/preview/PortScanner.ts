@@ -6,7 +6,7 @@ import {
   type DiscoveredLocalServer,
   type PreviewStopLocalServerInput,
 } from "@t3tools/contracts";
-import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
@@ -62,11 +62,14 @@ export class PortDiscovery extends Context.Service<
      * outside Effect.
      */
     readonly trackAgent: () => () => void;
-    readonly registerProviderNativeAlias: NonNullable<
-      ProviderHost.ProviderHost["Service"]["registerProviderNativeAlias"]
+    readonly registerProviderNativeSession: NonNullable<
+      ProviderHost.ProviderHost["Service"]["registerProviderNativeSession"]
     >;
     readonly resolveProviderNativeAlias: NonNullable<
       ProviderHost.ProviderHost["Service"]["resolveProviderNativeAlias"]
+    >;
+    readonly resolveProviderNativeProcess: NonNullable<
+      ProviderHost.ProviderHost["Service"]["resolveProviderNativeProcess"]
     >;
     /**
      * Tells an agent CLI's adapter which of its commands a user stop is about to signal, so the
@@ -501,6 +504,22 @@ interface AgentThreadOwnership {
   readonly ambiguousAgentThreads: ReadonlySet<ThreadId> | null;
 }
 
+const processAmbiguity = (
+  registrations: ReadonlyArray<ProviderHost.ProviderNativeSessionRegistration>,
+): AgentThreadOwnership | null => {
+  const providerInstanceId = registrations[0]?.providerInstanceId;
+  if (
+    providerInstanceId === undefined ||
+    registrations.some((registration) => registration.providerInstanceId !== providerInstanceId)
+  ) {
+    return null;
+  }
+  return {
+    threadId: null,
+    ambiguousAgentThreads: new Set(registrations.map(({ threadId }) => threadId)),
+  };
+};
+
 const parsePsCommandLines = (raw: string): ReadonlyMap<number, string> => {
   const lines = new Map<number, string>();
   for (const line of raw.split("\n")) {
@@ -652,9 +671,12 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
   // scanner, since unscanned pids can be reused.
   const agentThreadsRef = yield* Ref.make<ReadonlyMap<number, AgentListenerCacheEntry>>(new Map());
   const agentCommandStopWatchers = new Set<AgentCommandStopWatcher>();
-  const providerNativeAliases = new Map<string, ProviderHost.ProviderNativeAliasRegistration>();
-  yield* Effect.addFinalizer(() => Effect.sync(() => providerNativeAliases.clear()));
   let providerNativeAliasGeneration = 0;
+  const providerNativeSessions = ProviderHost.makeProviderNativeSessionRegistry(() => {
+    providerNativeAliasGeneration += 1;
+    agentScanPending = true;
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(providerNativeSessions.clear));
   let runningAgents = 0;
   // An agent that exited, or a cache cleared with a marked listener, owes one listener read: the
   // servers it left may still run. So does startup, for agents that ran before a restart.
@@ -669,21 +691,29 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
       (pid) => cached.get(pid)?.providerNativeAliasGeneration !== generation,
     );
     const launcherPid = unread.length === 0 ? undefined : yield* processLauncher.currentPid;
-    const aliasEnvironmentKeys = [
-      ...new Set(
-        [...providerNativeAliases.values()].map(({ aliasEnvironmentKey }) => aliasEnvironmentKey),
-      ),
+    const aliasEnvironmentKeys = providerNativeSessions.aliasEnvironmentKeys();
+    const environmentNames = [
+      AGENT_THREAD_ENV,
+      ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY,
+      ...aliasEnvironmentKeys,
     ];
-    const environmentNames = [AGENT_THREAD_ENV, ...aliasEnvironmentKeys];
     const resolveThread = (variables: ReadonlyMap<string, string>): AgentThreadOwnership | null => {
       const direct = variables.get(AGENT_THREAD_ENV)?.trim();
       if (direct) {
         return { threadId: ThreadId.make(direct), ambiguousAgentThreads: null };
       }
+      const processGeneration = variables
+        .get(ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY)
+        ?.trim();
+      if (!processGeneration) return null;
       for (const aliasEnvironmentKey of aliasEnvironmentKeys) {
         const aliasValue = variables.get(aliasEnvironmentKey);
         if (aliasValue === undefined) continue;
-        const resolution = resolveProviderNativeAlias({ aliasEnvironmentKey, aliasValue });
+        const resolution = providerNativeSessions.resolveAlias({
+          processGeneration,
+          aliasEnvironmentKey,
+          aliasValue,
+        });
         if (resolution._tag === "precise") {
           return { threadId: resolution.registration.threadId, ambiguousAgentThreads: null };
         }
@@ -695,15 +725,10 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
               providerInstanceId === resolution.registrations[0]!.providerInstanceId,
           )
         ) {
-          return {
-            threadId: null,
-            ambiguousAgentThreads: new Set(
-              resolution.registrations.map(({ threadId }) => threadId),
-            ),
-          };
+          return processAmbiguity(resolution.registrations);
         }
       }
-      return null;
+      return processAmbiguity(providerNativeSessions.resolveProcess(processGeneration));
     };
     const readProcListener = Effect.fnUntraced(function* (pid: number) {
       const ownership = yield* fileSystem.readFileString(`/proc/${pid}/environ`).pipe(
@@ -1263,7 +1288,7 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
             owner.terminal === null &&
             ((owner.agent != null && threadIds.has(owner.agent.threadId)) ||
               (owner.ambiguousAgentThreads !== undefined &&
-                [...owner.ambiguousAgentThreads].every((threadId) => threadIds.has(threadId)))),
+                [...owner.ambiguousAgentThreads].some((threadId) => threadIds.has(threadId)))),
         );
       }).pipe(
         Effect.ensuring(
@@ -1414,50 +1439,12 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     };
   };
 
-  const registerProviderNativeAlias: PortDiscovery["Service"]["registerProviderNativeAlias"] = (
-    input,
-  ) => {
-    const laneKey = JSON.stringify([input.providerInstanceId, input.threadId]);
-    const registration = { ...input };
-    providerNativeAliases.set(laneKey, registration);
-    providerNativeAliasGeneration += 1;
-    agentScanPending = true;
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      if (providerNativeAliases.get(laneKey) === registration) {
-        providerNativeAliases.delete(laneKey);
-        providerNativeAliasGeneration += 1;
-        agentScanPending = true;
-      }
-    };
-  };
-
-  const resolveProviderNativeAlias: PortDiscovery["Service"]["resolveProviderNativeAlias"] = (
-    input,
-  ) => {
-    const scoped = input.providerInstanceId !== undefined || input.processGeneration !== undefined;
-    if (
-      scoped &&
-      (input.providerInstanceId === undefined || input.processGeneration === undefined)
-    ) {
-      return { _tag: "ambiguous", registrations: [] };
-    }
-    const registrations = [...providerNativeAliases.values()].filter(
-      (registration) =>
-        registration.aliasEnvironmentKey === input.aliasEnvironmentKey &&
-        registration.aliasValue === input.aliasValue &&
-        (!scoped ||
-          (registration.providerInstanceId === input.providerInstanceId &&
-            registration.processGeneration === input.processGeneration)),
-    );
-    if (registrations.length === 0) return { _tag: "unregistered" };
-    if (registrations.length === 1) {
-      return { _tag: "precise", registration: registrations[0]! };
-    }
-    return { _tag: "ambiguous", registrations };
-  };
+  const registerProviderNativeSession: PortDiscovery["Service"]["registerProviderNativeSession"] =
+    providerNativeSessions.register;
+  const resolveProviderNativeAlias: PortDiscovery["Service"]["resolveProviderNativeAlias"] =
+    providerNativeSessions.resolveAlias;
+  const resolveProviderNativeProcess: PortDiscovery["Service"]["resolveProviderNativeProcess"] =
+    providerNativeSessions.resolveProcess;
 
   const watchAgentCommandStops: PortDiscovery["Service"]["watchAgentCommandStops"] = (watcher) =>
     Effect.acquireRelease(
@@ -1636,8 +1623,9 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     registerTerminalProcesses,
     unregisterTerminal,
     trackAgent,
-    registerProviderNativeAlias,
+    registerProviderNativeSession,
     resolveProviderNativeAlias,
+    resolveProviderNativeProcess,
     watchAgentCommandStops,
     stopServer,
     hasAgentServerForThreads,
@@ -1649,8 +1637,9 @@ export const layer = Layer.effect(PortDiscovery, make);
 /** A scanner that tracks nothing, for tests that build provider runners without a host. */
 export const layerTest = Layer.mock(PortDiscovery)({
   trackAgent: () => () => undefined,
-  registerProviderNativeAlias: () => () => undefined,
+  registerProviderNativeSession: () => () => undefined,
   resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
+  resolveProviderNativeProcess: () => [],
   watchAgentCommandStops: () => Effect.void,
   hasAgentServerForThreads: () => Effect.succeed(false),
 });

@@ -70,10 +70,10 @@ export const layer = Layer.effect(
       ...Option.match(portDiscovery, {
         onNone: () => ({}),
         onSome: (discovery) => {
-          const registerProviderNativeAlias = (
-            input: Parameters<typeof discovery.registerProviderNativeAlias>[0],
+          const registerProviderNativeSession = (
+            input: Parameters<typeof discovery.registerProviderNativeSession>[0],
           ) => {
-            const releaseRegistration = discovery.registerProviderNativeAlias(input);
+            const releaseRegistration = discovery.registerProviderNativeSession(input);
             let released = false;
             const release = () => {
               if (released) return;
@@ -86,8 +86,9 @@ export const layer = Layer.effect(
           };
           return {
             trackAgent: discovery.trackAgent,
-            registerProviderNativeAlias,
+            registerProviderNativeSession,
             resolveProviderNativeAlias: discovery.resolveProviderNativeAlias,
+            resolveProviderNativeProcess: discovery.resolveProviderNativeProcess,
           };
         },
       }),

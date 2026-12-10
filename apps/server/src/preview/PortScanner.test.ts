@@ -72,7 +72,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     const replacementGeneration = "connection-generation-2";
     const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
 
-    const releaseOldA = scanner.registerProviderNativeAlias({
+    const releaseOldA = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration,
       aliasEnvironmentKey,
@@ -81,7 +81,6 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     });
     expect(
       scanner.resolveProviderNativeAlias({
-        providerInstanceId: instanceA,
         processGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-a-old",
@@ -97,14 +96,14 @@ effectIt.effect("resolves provider-native aliases within their live process scop
       },
     });
 
-    const releaseSibling = scanner.registerProviderNativeAlias({
+    const releaseSibling = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration,
       aliasEnvironmentKey,
       aliasValue: "session-sibling",
       threadId: sibling,
     });
-    const releaseA = scanner.registerProviderNativeAlias({
+    const releaseA = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration: replacementGeneration,
       aliasEnvironmentKey,
@@ -114,12 +113,14 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     releaseOldA();
     expect(
       scanner.resolveProviderNativeAlias({
+        processGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-a-old",
       }),
     ).toEqual({ _tag: "unregistered" });
     expect(
       scanner.resolveProviderNativeAlias({
+        processGeneration: replacementGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-shared",
       }),
@@ -128,7 +129,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
       registration: { providerInstanceId: instanceA, threadId: threadA },
     });
 
-    const releaseGenerationPeer = scanner.registerProviderNativeAlias({
+    const releaseGenerationPeer = scanner.registerProviderNativeSession({
       providerInstanceId: instanceA,
       processGeneration,
       aliasEnvironmentKey,
@@ -137,19 +138,21 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     });
     expect(
       scanner.resolveProviderNativeAlias({
+        processGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-shared",
       }),
     ).toMatchObject({
-      _tag: "ambiguous",
-      registrations: [
-        { providerInstanceId: instanceA, processGeneration: replacementGeneration },
-        { providerInstanceId: instanceA, processGeneration },
-      ],
+      _tag: "precise",
+      registration: {
+        providerInstanceId: instanceA,
+        processGeneration,
+        threadId: generationPeer,
+      },
     });
     releaseGenerationPeer();
 
-    const releaseB = scanner.registerProviderNativeAlias({
+    const releaseB = scanner.registerProviderNativeSession({
       providerInstanceId: instanceB,
       processGeneration: replacementGeneration,
       aliasEnvironmentKey,
@@ -158,6 +161,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     });
     expect(
       scanner.resolveProviderNativeAlias({
+        processGeneration: replacementGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-shared",
       }),
@@ -170,21 +174,22 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     });
     expect(
       scanner.resolveProviderNativeAlias({
-        providerInstanceId: instanceB,
         processGeneration: replacementGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-shared",
       }),
     ).toMatchObject({
-      _tag: "precise",
-      registration: { providerInstanceId: instanceB, threadId: threadB },
+      _tag: "ambiguous",
+      registrations: [
+        { providerInstanceId: instanceA, threadId: threadA },
+        { providerInstanceId: instanceB, threadId: threadB },
+      ],
     });
 
     releaseA();
     releaseA();
     expect(
       scanner.resolveProviderNativeAlias({
-        providerInstanceId: instanceB,
         processGeneration: replacementGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-shared",
@@ -192,7 +197,6 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     ).toMatchObject({ _tag: "precise" });
     expect(
       scanner.resolveProviderNativeAlias({
-        providerInstanceId: instanceA,
         processGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-sibling",
@@ -206,6 +210,7 @@ effectIt.effect("resolves provider-native aliases within their live process scop
     releaseSibling();
     expect(
       scanner.resolveProviderNativeAlias({
+        processGeneration: replacementGeneration,
         aliasEnvironmentKey,
         aliasValue: "session-shared",
       }),
@@ -221,7 +226,7 @@ effectIt.effect("clears provider-native aliases when the scanner scope closes", 
       Effect.gen(function* () {
         const scanner = yield* PortScanner.PortDiscovery;
         resolve = scanner.resolveProviderNativeAlias;
-        scanner.registerProviderNativeAlias({
+        scanner.registerProviderNativeSession({
           providerInstanceId: ProviderInstanceId.make("copilot"),
           processGeneration: "generation-1",
           aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
@@ -233,12 +238,68 @@ effectIt.effect("clears provider-native aliases when the scanner scope closes", 
 
     expect(
       resolve?.({
+        processGeneration: "generation-1",
         aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
         aliasValue: "session-a",
       }),
     ).toEqual({ _tag: "unregistered" });
   }),
 );
+
+effectIt.effect("resolves provider-native aliases only inside their process scope", () => {
+  const port = 43_128;
+  const pid = 42_42;
+  let processScope = "other-process";
+  const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
+  let aliasValue = "shared-native-session";
+  const fileSystem = FileSystem.layerNoop({
+    readFileString: (path) =>
+      path === `/proc/${pid}/environ`
+        ? Effect.succeed(
+            `${aliasEnvironmentKey}=${aliasValue}\0T3CODE_PROVIDER_PROCESS_ID=${processScope}\0`,
+          )
+        : path === `/proc/${pid}/stat`
+          ? Effect.succeed(`${pid} (node) S 1 ${pid} ${pid} 0`)
+          : path === `/proc/${pid}/cmdline`
+            ? Effect.succeed("node\0dev.js\0")
+            : Effect.fail(
+                PlatformError.systemError({
+                  _tag: "NotFound",
+                  module: "FileSystem",
+                  method: "readFileString",
+                  description: `No fixture for ${path}`,
+                }),
+              ),
+  });
+  const layer = layerProbeFailure(
+    (input) =>
+      input.command === "lsof"
+        ? Effect.succeed(processOutput(`p${pid}\ncnode\nn127.0.0.1:${port}\n`))
+        : processProbeFailure(input),
+    globalThis.fetch,
+    fileSystem,
+  );
+
+  return Effect.gen(function* () {
+    const scanner = yield* PortScanner.PortDiscovery;
+    const threadId = ThreadId.make("thread-scoped-alias");
+    const release = scanner.registerProviderNativeSession({
+      providerInstanceId: ProviderInstanceId.make("copilot"),
+      processGeneration: "owning-process",
+      aliasEnvironmentKey,
+      aliasValue,
+      threadId,
+    });
+
+    expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(false);
+    processScope = "owning-process";
+    expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(true);
+    aliasValue = "missing-native-session";
+    expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(true);
+    release();
+    expect(yield* scanner.hasAgentServerForThreads(new Set([threadId]))).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(layer));
+});
 
 const processOutput = (stdout: string): ProcessRunner.ProcessRunOutput => ({
   stdout,
@@ -1070,6 +1131,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
     const directThread = ThreadId.make("thread-direct");
     const ambiguousThread = ThreadId.make("thread-ambiguous");
     const aliasEnvironmentKey = "COPILOT_AGENT_SESSION_ID";
+    const processEnvironmentKey = "T3CODE_PROVIDER_PROCESS_ID";
     let reused = false;
     // Ports: 43130 = A87A (shared by threadA, threadB, and unowned PID 4500),
     // 43131 = A87B (agent CLI), 43132 = A87C (terminal).
@@ -1117,31 +1179,39 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
               if (path === "/proc/4242/environ") {
                 return Effect.succeed(
                   reused
-                    ? `${PortScanner.AGENT_THREAD_ENV}=${directThread}\0${aliasEnvironmentKey}=session-a\0`
-                    : `${aliasEnvironmentKey}=session-a\0`,
+                    ? `${PortScanner.AGENT_THREAD_ENV}=${directThread}\0${aliasEnvironmentKey}=session-a\0${processEnvironmentKey}=generation-1\0`
+                    : `${aliasEnvironmentKey}=session-a\0${processEnvironmentKey}=generation-1\0`,
                 );
               }
               if (path === "/proc/4242/stat") return Effect.succeed("4242 (node) S 1 4242 4242 0");
               if (path === "/proc/4242/cmdline") return Effect.succeed("node\0dev-a.js\0");
               if (path === "/proc/4243/environ") {
-                return Effect.succeed(`${aliasEnvironmentKey}=session-b\0`);
+                return Effect.succeed(
+                  `${aliasEnvironmentKey}=session-b\0${processEnvironmentKey}=generation-1\0`,
+                );
               }
               if (path === "/proc/4243/stat") return Effect.succeed("4243 (node) S 1 4243 4243 0");
               if (path === "/proc/4243/cmdline") return Effect.succeed("node\0dev-b.js\0");
               if (path === "/proc/4500/environ") {
-                return Effect.succeed(`${aliasEnvironmentKey}=session-unknown\0`);
+                return Effect.succeed(
+                  `${aliasEnvironmentKey}=session-unknown\0${processEnvironmentKey}=other-process\0`,
+                );
               }
               if (path === "/proc/4500/stat") return Effect.succeed("4500 (nginx) S 1 4500 4500 0");
               if (path === "/proc/4500/cmdline") return Effect.succeed("nginx\0");
               if (path === "/proc/4300/environ") {
-                return Effect.succeed(`${aliasEnvironmentKey}=session-cli\0`);
+                return Effect.succeed(
+                  `${aliasEnvironmentKey}=session-cli\0${processEnvironmentKey}=generation-1\0`,
+                );
               }
               if (path === "/proc/4300/stat") {
                 return Effect.succeed(`4300 (claude) S ${process.pid} 4300 4300 0`);
               }
               if (path === "/proc/4300/cmdline") return Effect.succeed("claude\0");
               if (path === "/proc/4400/environ") {
-                return Effect.succeed(`${aliasEnvironmentKey}=session-terminal\0`);
+                return Effect.succeed(
+                  `${aliasEnvironmentKey}=session-terminal\0${processEnvironmentKey}=generation-1\0`,
+                );
               }
               if (path === "/proc/4400/stat") {
                 return Effect.succeed("4400 (vite) S 4399 4400 4400 0");
@@ -1170,13 +1240,23 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
               if (input.command.endsWith("powershell.exe")) {
                 const rows: Record<string, string> = {
                   "4242":
-                    `4242\t1\t${aliasEnvironmentKey}\tsession-a\tnode dev-a.js` +
+                    `4242\t1\t${aliasEnvironmentKey}\tsession-a\tnode dev-a.js\r\n` +
+                    `4242\t1\t${processEnvironmentKey}\tgeneration-1\tnode dev-a.js` +
                     (reused
                       ? `\r\n4242\t1\t${PortScanner.AGENT_THREAD_ENV}\t${directThread}\tnode dev-a.js`
                       : ""),
-                  "4243": `4243\t1\t${aliasEnvironmentKey}\tsession-b\tnode dev-b.js`,
-                  "4500": `4500\t1\t${aliasEnvironmentKey}\tsession-unknown\tnginx`,
-                  "4300": `4300\t${process.pid}\t${aliasEnvironmentKey}\tsession-cli\tclaude`,
+                  "4243":
+                    `4243\t1\t${aliasEnvironmentKey}\tsession-b\tnode dev-b.js\r\n` +
+                    `4243\t1\t${processEnvironmentKey}\tgeneration-1\tnode dev-b.js`,
+                  "4500":
+                    `4500\t1\t${aliasEnvironmentKey}\tsession-unknown\tnginx\r\n` +
+                    `4500\t1\t${processEnvironmentKey}\tother-process\tnginx`,
+                  "4300":
+                    `4300\t${process.pid}\t${aliasEnvironmentKey}\tsession-cli\tclaude\r\n` +
+                    `4300\t${process.pid}\t${processEnvironmentKey}\tgeneration-1\tclaude`,
+                  "4400":
+                    `4400\t1\t${aliasEnvironmentKey}\tsession-terminal\tvite\r\n` +
+                    `4400\t1\t${processEnvironmentKey}\tgeneration-1\tvite`,
                 };
                 const requested = (input.stdin ?? "").split(",");
                 return Effect.succeed(
@@ -1198,11 +1278,11 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
               }
               return Effect.succeed(
                 processOutput(
-                  `  4242 1 4242 node dev-a.js ${reused ? `${PortScanner.AGENT_THREAD_ENV}=${directThread}` : ""} ${aliasEnvironmentKey}=session-a\n` +
-                    `  4243 1 4243 node dev-b.js ${aliasEnvironmentKey}=session-b\n` +
-                    `  4500 1 4500 nginx ${aliasEnvironmentKey}=session-unknown\n` +
-                    `  4300 ${process.pid} 4300 claude ${aliasEnvironmentKey}=session-cli\n` +
-                    `  4400 4399 4400 vite ${aliasEnvironmentKey}=session-terminal\n`,
+                  `  4242 1 4242 node dev-a.js ${reused ? `${PortScanner.AGENT_THREAD_ENV}=${directThread}` : ""} ${aliasEnvironmentKey}=session-a ${processEnvironmentKey}=generation-1\n` +
+                    `  4243 1 4243 node dev-b.js ${aliasEnvironmentKey}=session-b ${processEnvironmentKey}=generation-1\n` +
+                    `  4500 1 4500 nginx ${aliasEnvironmentKey}=session-unknown ${processEnvironmentKey}=other-process\n` +
+                    `  4300 ${process.pid} 4300 claude ${aliasEnvironmentKey}=session-cli ${processEnvironmentKey}=generation-1\n` +
+                    `  4400 4399 4400 vite ${aliasEnvironmentKey}=session-terminal ${processEnvironmentKey}=generation-1\n`,
                 ),
               );
             },
@@ -1221,22 +1301,22 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
         processGeneration: "generation-1",
         aliasEnvironmentKey,
       };
-      const releaseA = scanner.registerProviderNativeAlias({
+      const releaseA = scanner.registerProviderNativeSession({
         ...registration,
         aliasValue: "session-a",
         threadId: threadA,
       });
-      scanner.registerProviderNativeAlias({
+      scanner.registerProviderNativeSession({
         ...registration,
         aliasValue: "session-b",
         threadId: threadB,
       });
-      scanner.registerProviderNativeAlias({
+      scanner.registerProviderNativeSession({
         ...registration,
         aliasValue: "session-cli",
         threadId: cliThread,
       });
-      scanner.registerProviderNativeAlias({
+      scanner.registerProviderNativeSession({
         ...registration,
         aliasValue: "session-terminal",
         threadId: terminalThread,
@@ -1250,7 +1330,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       // Both threads sharing port 43130 with an unowned listener are still detected.
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(true);
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadB]))).toBe(true);
-      const releaseCollision = scanner.registerProviderNativeAlias({
+      const releaseCollision = scanner.registerProviderNativeSession({
         ...registration,
         providerInstanceId: ProviderInstanceId.make("copilot-other"),
         aliasValue: "session-a",
@@ -1259,16 +1339,14 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(false);
       releaseCollision();
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(true);
-      const releaseGenerationCollision = scanner.registerProviderNativeAlias({
+      const releaseGenerationCollision = scanner.registerProviderNativeSession({
         ...registration,
         processGeneration: "generation-2",
         aliasValue: "session-a",
         threadId: ambiguousThread,
       });
-      expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(false);
-      expect(yield* scanner.hasAgentServerForThreads(new Set([threadA, ambiguousThread]))).toBe(
-        true,
-      );
+      expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(true);
+      expect(yield* scanner.hasAgentServerForThreads(new Set([ambiguousThread]))).toBe(false);
       releaseGenerationCollision();
       // Agent CLI and terminal-owned servers remain excluded.
       expect(yield* scanner.hasAgentServerForThreads(new Set([cliThread]))).toBe(false);
@@ -1279,7 +1357,7 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(true);
       releaseA();
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(false);
-      scanner.registerProviderNativeAlias({
+      scanner.registerProviderNativeSession({
         ...registration,
         aliasValue: "session-a",
         threadId: threadA,

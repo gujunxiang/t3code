@@ -1250,13 +1250,19 @@ describe("AcpRegistryAdapterV2", () => {
               throw new Error("Expected shared Copilot native session aliases");
             }
             const host = yield* ProviderHost.ProviderHost;
-            const resolveCopilotAlias = (aliasValue: string) =>
+            const firstProcessGeneration =
+              spawnEnvironments[0]?.[ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY];
+            if (firstProcessGeneration === undefined) {
+              throw new Error("Expected a marked shared Copilot process");
+            }
+            const resolveCopilotAlias = (aliasValue: string, processGeneration: string) =>
               host.resolveProviderNativeAlias?.({
+                processGeneration,
                 aliasEnvironmentKey: "COPILOT_AGENT_SESSION_ID",
                 aliasValue,
               });
-            const alphaAlias = resolveCopilotAlias(nativeAliasA);
-            const betaAlias = resolveCopilotAlias(nativeAliasB);
+            const alphaAlias = resolveCopilotAlias(nativeAliasA, firstProcessGeneration);
+            const betaAlias = resolveCopilotAlias(nativeAliasB, firstProcessGeneration);
             assert.equal(alphaAlias?._tag, expectedTag);
             assert.equal(
               alphaAlias?._tag === "precise" ? alphaAlias.registration.threadId : undefined,
@@ -1307,8 +1313,14 @@ describe("AcpRegistryAdapterV2", () => {
             assert.notInclude(betaText, "reply:sess-1");
 
             yield* Scope.close(sessionAScope, Exit.void);
-            assert.equal(resolveCopilotAlias(nativeAliasA)?._tag, "unregistered");
-            assert.equal(resolveCopilotAlias(nativeAliasB)?._tag, expectedTag);
+            assert.equal(
+              resolveCopilotAlias(nativeAliasA, firstProcessGeneration)?._tag,
+              "unregistered",
+            );
+            assert.equal(
+              resolveCopilotAlias(nativeAliasB, firstProcessGeneration)?._tag,
+              expectedTag,
+            );
             const betaAgain = yield* collectTurn(sessionB.events).pipe(Effect.forkChild);
             yield* sessionB.startTurn(
               makeTurnInput({
@@ -1366,7 +1378,12 @@ describe("AcpRegistryAdapterV2", () => {
             if (nativeAliasC == null)
               throw new Error("Expected replacement Copilot native session");
             assert.equal(nativeAliasC, "persisted-copilot-gamma");
-            const gammaAlias = resolveCopilotAlias(nativeAliasC);
+            const replacementProcessGeneration =
+              spawnEnvironments[1]?.[ProviderHost.PROVIDER_NATIVE_PROCESS_ENVIRONMENT_KEY];
+            if (replacementProcessGeneration === undefined) {
+              throw new Error("Expected a marked replacement Copilot process");
+            }
+            const gammaAlias = resolveCopilotAlias(nativeAliasC, replacementProcessGeneration);
             assert.equal(gammaAlias?._tag, expectedTag);
             if (expectedTag === "precise" && gammaAlias?._tag === "precise") {
               assert.equal(
@@ -1381,7 +1398,10 @@ describe("AcpRegistryAdapterV2", () => {
                   : undefined,
               );
             }
-            assert.equal(resolveCopilotAlias(nativeAliasB)?._tag, "unregistered");
+            assert.equal(
+              resolveCopilotAlias(nativeAliasB, replacementProcessGeneration)?._tag,
+              "unregistered",
+            );
             const crashEvents = yield* collectTurn(sessionC.events).pipe(Effect.forkChild);
             yield* sessionC.startTurn(
               makeTurnInput({
@@ -1395,7 +1415,7 @@ describe("AcpRegistryAdapterV2", () => {
             );
             yield* Fiber.join(crashEvents);
             assert.equal(
-              resolveCopilotAlias(nativeAliasC)?._tag,
+              resolveCopilotAlias(nativeAliasC, replacementProcessGeneration)?._tag,
               "unregistered",
               "transport termination invalidates the dead process generation",
             );

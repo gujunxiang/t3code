@@ -86,7 +86,9 @@ import {
   presentPendingBackgroundWork,
   presentProviderGoal,
   providerGoalControls,
+  providerExtensionStatusText,
 } from "@t3tools/client-runtime/state/thread-execution";
+import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
@@ -827,11 +829,20 @@ function ThreadDetailBody(
     props.selectedThread.pendingBackgroundTasks,
     messages,
   );
+  const extensionStatusProvider = props.serverConfig?.providers.find(
+    (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
+  );
+  const extensionStatusProviderName = extensionStatusProvider
+    ? resolveProviderInstanceDisplayName(extensionStatusProvider)
+    : null;
   const extensionStatus = props.extensionStatuses?.length
     ? {
-        label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
+        label: providerExtensionStatusText(extensionStatusProviderName, props.extensionStatuses),
         onPress: () =>
-          Dialog.alert("Pi", props.extensionStatuses?.map((status) => status.text).join("\n\n")),
+          Dialog.alert(
+            extensionStatusProviderName ?? gt`Status`,
+            props.extensionStatuses?.map((status) => status.text).join("\n\n"),
+          ),
       }
     : null;
   const backgroundLine = ((): ThreadStatusLineModel | null => {

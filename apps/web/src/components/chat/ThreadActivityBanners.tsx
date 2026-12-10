@@ -16,6 +16,7 @@ import {
   presentPendingBackgroundWork,
   presentProviderGoal,
   providerGoalControls,
+  providerExtensionStatusText,
   type RunStopPresentation,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
@@ -45,14 +46,15 @@ import type { ThreadNowItem } from "./ThreadNow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function extensionStatusBannerItem(
+  providerName: string | null,
   statuses: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>,
 ): ComposerBannerStackItem | null {
   if (statuses.length === 0) return null;
   return {
-    id: "pi-extension-status",
+    id: "provider-extension-status",
     variant: "default",
     icon: <span>▸</span>,
-    title: <output>{`Pi · ${statuses.map((status) => status.text).join(" · ")}`}</output>,
+    title: <output>{providerExtensionStatusText(providerName, statuses)}</output>,
   };
 }
 

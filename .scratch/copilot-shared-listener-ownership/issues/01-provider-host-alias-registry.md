@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: none
 
 # Add the live native-session alias registry to ProviderHost
@@ -64,3 +64,18 @@ packages only register and release aliases through `ProviderHost`.
 
 This ticket is the dependency frontier. Its branch may be implemented in an isolated worktree from
 the integration branch and merged before tickets 02 and 03 start.
+
+## Answer
+
+Added a provider-neutral native-alias contract to `ProviderHost` with scoped registration,
+tri-state lookup, collision-safe process/instance identity, and idempotent release handles.
+Port Discovery owns the live in-memory registry, while the test host implements the same boundary
+and both layers clear registrations when their scopes close. Re-registering a lane replaces its
+prior alias, and releasing an older handle cannot remove the replacement or a sibling lane.
+
+Focused Port Scanner tests cover exact and global resolution, process-generation and provider-
+instance collisions, replacement, idempotent/sibling releases, and scope cleanup. Validation:
+
+- `pnpm exec vp test run apps/server/src/preview/PortScanner.test.ts` (29 passed)
+- `pnpm exec vp run typecheck` (passed)
+- `pnpm exec vp run check:changed` (passed)

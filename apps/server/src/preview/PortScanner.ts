@@ -6,6 +6,7 @@ import {
   type DiscoveredLocalServer,
   type PreviewStopLocalServerInput,
 } from "@t3tools/contracts";
+import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
@@ -61,6 +62,12 @@ export class PortDiscovery extends Context.Service<
      * outside Effect.
      */
     readonly trackAgent: () => () => void;
+    readonly registerProviderNativeAlias: NonNullable<
+      ProviderHost.ProviderHost["Service"]["registerProviderNativeAlias"]
+    >;
+    readonly resolveProviderNativeAlias: NonNullable<
+      ProviderHost.ProviderHost["Service"]["resolveProviderNativeAlias"]
+    >;
     /**
      * Tells an agent CLI's adapter which of its commands a user stop is about to signal, so the
      * exit is not reported to the agent as the command finishing by itself.
@@ -630,6 +637,8 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
   // scanner, since unscanned pids can be reused.
   const agentThreadsRef = yield* Ref.make<ReadonlyMap<number, AgentListener | null>>(new Map());
   const agentCommandStopWatchers = new Set<AgentCommandStopWatcher>();
+  const providerNativeAliases = new Map<string, ProviderHost.ProviderNativeAliasRegistration>();
+  yield* Effect.addFinalizer(() => Effect.sync(() => providerNativeAliases.clear()));
   let runningAgents = 0;
   // An agent that exited, or a cache cleared with a marked listener, owes one listener read: the
   // servers it left may still run. So does startup, for agents that ran before a restart.
@@ -1317,6 +1326,47 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     };
   };
 
+  const registerProviderNativeAlias: PortDiscovery["Service"]["registerProviderNativeAlias"] = (
+    input,
+  ) => {
+    const laneKey = JSON.stringify([input.providerInstanceId, input.threadId]);
+    const registration = { ...input };
+    providerNativeAliases.set(laneKey, registration);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (providerNativeAliases.get(laneKey) === registration) {
+        providerNativeAliases.delete(laneKey);
+      }
+    };
+  };
+
+  const resolveProviderNativeAlias: PortDiscovery["Service"]["resolveProviderNativeAlias"] = (
+    input,
+  ) => {
+    const scoped = input.providerInstanceId !== undefined || input.processGeneration !== undefined;
+    if (
+      scoped &&
+      (input.providerInstanceId === undefined || input.processGeneration === undefined)
+    ) {
+      return { _tag: "ambiguous", registrations: [] };
+    }
+    const registrations = [...providerNativeAliases.values()].filter(
+      (registration) =>
+        registration.aliasEnvironmentKey === input.aliasEnvironmentKey &&
+        registration.aliasValue === input.aliasValue &&
+        (!scoped ||
+          (registration.providerInstanceId === input.providerInstanceId &&
+            registration.processGeneration === input.processGeneration)),
+    );
+    if (registrations.length === 0) return { _tag: "unregistered" };
+    if (registrations.length === 1) {
+      return { _tag: "precise", registration: registrations[0]! };
+    }
+    return { _tag: "ambiguous", registrations };
+  };
+
   const watchAgentCommandStops: PortDiscovery["Service"]["watchAgentCommandStops"] = (watcher) =>
     Effect.acquireRelease(
       Effect.sync(() => {
@@ -1494,6 +1544,8 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     registerTerminalProcesses,
     unregisterTerminal,
     trackAgent,
+    registerProviderNativeAlias,
+    resolveProviderNativeAlias,
     watchAgentCommandStops,
     stopServer,
     hasAgentServerForThreads,
@@ -1505,6 +1557,8 @@ export const layer = Layer.effect(PortDiscovery, make);
 /** A scanner that tracks nothing, for tests that build provider runners without a host. */
 export const layerTest = Layer.mock(PortDiscovery)({
   trackAgent: () => () => undefined,
+  registerProviderNativeAlias: () => () => undefined,
+  resolveProviderNativeAlias: () => ({ _tag: "unregistered" }),
   watchAgentCommandStops: () => Effect.void,
   hasAgentServerForThreads: () => Effect.succeed(false),
 });

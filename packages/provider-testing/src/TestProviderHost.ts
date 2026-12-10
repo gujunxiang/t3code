@@ -47,6 +47,48 @@ export const layer = (
       }
       const settings = yield* Ref.make(options.settings ?? DEFAULT_SERVER_SETTINGS);
       const credentials = new Map<string, Uint8Array>();
+      const providerNativeAliases = new Map<string, ProviderHost.ProviderNativeAliasRegistration>();
+      yield* Effect.addFinalizer(() => Effect.sync(() => providerNativeAliases.clear()));
+      const registerProviderNativeAlias: NonNullable<
+        ProviderHost.ProviderHost["Service"]["registerProviderNativeAlias"]
+      > = (input) => {
+        const laneKey = JSON.stringify([input.providerInstanceId, input.threadId]);
+        const registration = { ...input };
+        providerNativeAliases.set(laneKey, registration);
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          if (providerNativeAliases.get(laneKey) === registration) {
+            providerNativeAliases.delete(laneKey);
+          }
+        };
+      };
+      const resolveProviderNativeAlias: NonNullable<
+        ProviderHost.ProviderHost["Service"]["resolveProviderNativeAlias"]
+      > = (input) => {
+        const scoped =
+          input.providerInstanceId !== undefined || input.processGeneration !== undefined;
+        if (
+          scoped &&
+          (input.providerInstanceId === undefined || input.processGeneration === undefined)
+        ) {
+          return { _tag: "ambiguous", registrations: [] };
+        }
+        const registrations = [...providerNativeAliases.values()].filter(
+          (registration) =>
+            registration.aliasEnvironmentKey === input.aliasEnvironmentKey &&
+            registration.aliasValue === input.aliasValue &&
+            (!scoped ||
+              (registration.providerInstanceId === input.providerInstanceId &&
+                registration.processGeneration === input.processGeneration)),
+        );
+        if (registrations.length === 0) return { _tag: "unregistered" };
+        if (registrations.length === 1) {
+          return { _tag: "precise", registration: registrations[0]! };
+        }
+        return { _tag: "ambiguous", registrations };
+      };
       const host = ProviderHost.ProviderHost.of({
         compatibility: options.compatibility ?? noCompatibilityPolicy,
         paths: {
@@ -65,6 +107,8 @@ export const layer = (
         shouldRunBackgroundWork: Effect.fn("ProviderHost.shouldRunBackgroundWork")(function () {
           return Effect.succeed(options.runBackgroundWork ?? true);
         }),
+        registerProviderNativeAlias,
+        resolveProviderNativeAlias,
         resolveAttachmentPath: (attachment) => path.join(attachmentsDir, attachment.id),
         credentials: Effect.fn("ProviderHost.credentials")(function (namespace, bindingId) {
           return Effect.sync(() => {

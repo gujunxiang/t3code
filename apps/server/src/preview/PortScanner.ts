@@ -154,7 +154,7 @@ const UNOWNED: ServerOwner = { terminal: null, agent: null };
 
 const presentableOwner = (owner: ResolvedServerOwner): ServerOwner => ({
   terminal: owner.terminal,
-  agent: owner.agent,
+  agent: owner.agent ?? null,
 });
 
 const isOwned = (server: DiscoveredLocalServer): boolean =>
@@ -841,7 +841,9 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
             ? {
                 terminal: null,
                 agent: null,
-                ambiguousAgentThreads: listener.ambiguousAgentThreads ?? undefined,
+                ...(listener.ambiguousAgentThreads === null
+                  ? {}
+                  : { ambiguousAgentThreads: listener.ambiguousAgentThreads }),
               }
             : { terminal: null, agent: { threadId: listener.threadId } },
         );

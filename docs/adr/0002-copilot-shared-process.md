@@ -24,6 +24,14 @@ A raw ACP probe against the same Copilot version hosted two native sessions in o
 - Close only the owning native session on unload. Keep the process warm briefly after the last provider session unloads, then terminate it. A new lane during the warm period reuses the connection.
 - A shared process exit fails every attached lane. The next turn may open a fresh process. Do not auto-restart or fall back to per-thread mode.
 - Route permissions, elicitation, file, terminal, MCP, subagent, and compaction traffic by native session ID. Fail closed for an unknown native session ID.
+- Copilot CLI 1.0.124 and newer exposes the active native session as
+  `COPILOT_AGENT_SESSION_ID` to shell children. In shared mode, register that opaque value with the
+  owning Thread only after ACP session activation and release it with the lane or shared process
+  generation. Listener discovery prefers an explicit T3 Thread marker, then terminal ownership,
+  then this live provider-native alias.
+- Unknown, missing, or released aliases do not establish ownership. Ambiguity can only defer cleanup
+  for the complete candidate lane set of the same provider instance; it never assigns an arbitrary
+  Thread. Older or unknown Copilot versions do not claim precise alias ownership.
 
 ## Gate
 
@@ -36,6 +44,11 @@ The shared path passed the three-thread gate on Copilot CLI 1.0.121: one provide
 ## Security boundary
 
 Sharing a process does not add a sandbox. With the normal Copilot home, Copilot's own saved trust and allow rules can run tools without asking T3, including outside the current workspace. `approval-required` governs only requests Copilot delegates to T3 and is not a security boundary. Different accounts or process-level settings require different provider instances.
+
+The native session alias is process-discovery attribution, not authentication or authorization.
+It does not place `T3CODE_THREAD_ID`, a T3 MCP endpoint, or T3 MCP authorization on the shared root
+process. This is distinct from Kiro's metadata-based per-session shell environment: Copilot executes
+shell commands itself, and its native session environment supplies the attribution signal.
 
 ## Consequences
 

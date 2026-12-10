@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02, 03
 
 # Integrate, document, and validate listener alias ownership
@@ -66,3 +66,33 @@ the native alias without exposing T3 credentials.
 Start this ticket in its own worktree only after the resolved implementations of tickets 02 and 03
 are merged into the integration branch. This is the final integration gate and therefore intentionally
 depends on both parallel branches.
+
+## Answer
+
+Integrated tickets 01-03 on `feat/copilot-shared-listener-ownership` at `ebe3e7a777` and reconciled
+the Port Discovery presentation types without changing ownership behavior. Explicit T3 Thread
+identity still wins, terminal ownership and agent-CLI exclusion remain authoritative, same-instance
+ambiguity is bounded to the complete candidate Thread set, and unknown, missing, released, stale, or
+cross-process aliases fail closed. The final shared-process decision records the Copilot 1.0.124
+minimum, attribution-not-authentication boundary, and distinction from Kiro's metadata-based shell
+environment.
+
+An isolated acceptance probe used one real Copilot 1.0.124 ACP process with two native sessions, an
+ephemeral `COPILOT_HOME`, and a token-only environment. Each session's shell child reported a
+`COPILOT_AGENT_SESSION_ID` exactly equal to its ACP session ID, with `T3CODE_THREAD_ID` and
+`T3_ACP_MCP_AUTHORIZATION` unset. Port Discovery independently attributed one real loopback
+listener to each synthetic app Thread, released both listeners after process exit, and no longer
+resolved either released alias. The temporary probe and its state were removed.
+
+Validation:
+
+- `pnpm exec vp test run apps/server/src/preview/PortScanner.test.ts` (29 passed)
+- `pnpm exec vp test run apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts apps/server/src/orchestration-v2/ProviderSessionManager.test.ts --maxWorkers=1` (109 passed)
+- Isolated real Copilot acceptance probe (1 passed, two sessions/listeners)
+- `pnpm exec vp run typecheck` (46/46 tasks passed)
+- `pnpm exec vp run check:changed` (passed)
+
+Integration status: tickets 01/02/03 are in ancestry, ticket 04 is integrated directly on the
+integration branch, no client wire contract or UI surface changed, and local, remote, and tunnel
+behavior continue to use the server-owned live registry. The unrelated
+`.scratch/kiro-shared-shell-environment` directory remains untracked and unmodified.

@@ -9,16 +9,18 @@ const QUERY_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 
 export interface WindowsProcessEnvironment {
   readonly parentPid: number;
-  /** The variable's value, or null when the process does not have it. */
-  readonly value: string | null;
+  readonly values: ReadonlyMap<string, string>;
   readonly commandLine: string;
 }
 
 // Windows exposes no other process's environment through WMI or a CLI, so this reads it from the
 // process's PEB, which is what Process Explorer does. x64 offsets; WOW64 processes still carry an
 // x64 PEB. A process this user cannot open (another user's, protected) is left out.
-const script = (variable: string) => `$ErrorActionPreference = 'Stop'
+const powershellSingleQuoted = (value: string) => `'${value.replaceAll("'", "''")}'`;
+
+const script = (variables: ReadonlyArray<string>) => `$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$names = @(${variables.map(powershellSingleQuoted).join(",")})
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -55,7 +57,7 @@ public static class T3ProcessEnvironment {
       foreach (var entry in Encoding.Unicode.GetString(environment).Split('\\0')) {
         if (entry.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase)) { value = entry.Substring(name.Length + 1); break; }
       }
-      return pid + "\\t" + info[5].ToInt64() + "\\t" + (value == null ? "0\\t" : "1\\t" + Field(value)) + "\\t" + Field(Encoding.Unicode.GetString(commandLine));
+      return pid + "\\t" + info[5].ToInt64() + "\\t" + (value == null ? "\\t" : name + "\\t" + Field(value)) + "\\t" + Field(Encoding.Unicode.GetString(commandLine));
     } finally {
       CloseHandle(handle);
     }
@@ -63,37 +65,43 @@ public static class T3ProcessEnvironment {
 }
 '@
 foreach ($id in ([Console]::In.ReadToEnd() -split ',')) {
-  $row = [T3ProcessEnvironment]::Describe([int]$id, '${variable}')
-  if ($row) { Write-Output $row }
+  foreach ($name in $names) {
+    $row = [T3ProcessEnvironment]::Describe([int]$id, $name)
+    if ($row) { Write-Output $row }
+  }
 }
 `;
 
 const encodePowerShell = (source: string) => Buffer.from(source, "utf16le").toString("base64");
 
-/** Reads `pid\tparent\thas\tvalue\tcommand line` rows. */
+/** Reads `pid\tparent\tvariable\tvalue\tcommand line` rows. */
 const parseWindowsProcessEnvironments = (
   raw: string,
 ): ReadonlyMap<number, WindowsProcessEnvironment> => {
   const processes = new Map<number, WindowsProcessEnvironment>();
   for (const line of raw.split(/\r?\n/g)) {
-    const [pid, parentPid, has, value, ...commandLine] = line.split("\t");
+    const [pid, parentPid, name, value, ...commandLine] = line.split("\t");
     if (!/^\d+$/.test(pid ?? "") || !/^\d+$/.test(parentPid ?? "")) continue;
-    processes.set(Number(pid), {
+    const processId = Number(pid);
+    const current = processes.get(processId);
+    const values = new Map(current?.values ?? []);
+    if (name) values.set(name, value ?? "");
+    processes.set(processId, {
       parentPid: Number(parentPid),
-      value: has === "1" ? (value ?? "") : null,
+      values,
       commandLine: commandLine.join("\t"),
     });
   }
   return processes;
 };
 
-/** Each readable process's parent, command line and value of `variable`; null when PowerShell exits nonzero. */
+/** Each readable process's parent, command line and selected environment values. */
 export const queryWindowsProcessEnvironments = Effect.fn("windowsProcessEnvironment.query")(
   function* (
     processRunner: ProcessRunner.ProcessRunner["Service"],
     environment: NodeJS.ProcessEnv,
     pids: ReadonlyArray<number>,
-    variable: string,
+    variables: ReadonlyArray<string>,
   ) {
     const result = yield* processRunner.run({
       command: windowsPowerShellPath(environment),
@@ -103,7 +111,7 @@ export const queryWindowsProcessEnvironments = Effect.fn("windowsProcessEnvironm
         "-ExecutionPolicy",
         "Bypass",
         "-EncodedCommand",
-        encodePowerShell(script(variable)),
+        encodePowerShell(script(variables)),
       ],
       stdin: pids.join(","),
       timeout: QUERY_TIMEOUT,

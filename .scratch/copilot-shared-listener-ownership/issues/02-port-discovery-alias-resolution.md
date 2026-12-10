@@ -1,5 +1,5 @@
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 # Resolve provider aliases during listener discovery
@@ -63,3 +63,27 @@ alias while preserving every existing direct-owner, terminal-owner, PID-reuse, a
 Start this ticket in its own worktree only after ticket 01's commit is merged into the integration
 branch. Do not depend on ticket 03; the scanner may use synthetic aliases and provider process
 identity.
+
+## Answer
+
+Port Discovery now resolves provider-native environment aliases from Linux `/proc`, macOS `ps -E`,
+and batched Windows PEB reads through the live ProviderHost registry. Direct `T3CODE_THREAD_ID`
+ownership wins, terminal ownership remains authoritative, and ambiguous, unknown, or released
+aliases never produce a precise Thread owner. Same-provider ambiguity can hold only the complete
+candidate lane set during a shared-instance idle check; it cannot pin an individual lane or another
+provider instance. Alias registration changes invalidate retained owner caches, while the existing
+per-PID idle checks, agent-CLI exclusions, shared-port handling, and PID-reuse behavior remain in
+place.
+
+The existing cross-platform Port Scanner fixture now covers two exact Copilot-like aliases,
+conflicting direct identity, terminal and agent-CLI precedence, unknown and colliding aliases,
+release, detached/shared-port ownership, IPv4/IPv6, and retained PID reuse.
+
+Validation:
+
+- `pnpm exec vp test run apps/server/src/preview/PortScanner.test.ts` (29 passed)
+- `pnpm exec vp run typecheck` passed 46/46 tasks before the final ambiguity refinement; reruns
+  reached no code diagnostics but failed in unrelated workspace tasks (`evals` exit 2 and
+  provider/marketing exit 137) under shared-machine resource pressure.
+- `pnpm exec vp run check:changed` passed format, lint, knip, GraphQL, i18n, and 171/171 tests;
+  its final typecheck step was blocked by the same workspace failures.

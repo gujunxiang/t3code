@@ -2838,7 +2838,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     // binary as Node, and that mode still accepts inspector flags.
     electronFuses: {
       enableNodeCliInspectArguments: false,
-      // Nothing signs an unsigned macOS build after the flip, which voids its ad hoc signature.
+      // The fuse flip invalidates the shipped signature. The ad-hoc pass keeps nested
+      // code valid; the macOS sign hook below then stabilizes the outer requirement.
       resetAdHocDarwinSignature: platform === "mac" && !signed,
     },
     files: [
@@ -2940,7 +2941,11 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           role: "Viewer",
         },
       ],
-      ...(signed ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") } : {}),
+      // Unsigned macOS builds still need a stable signature for Squirrel.Mac. The
+      // fuse flip re-signs nested code ad hoc; this hook replaces only the outer
+      // bundle's designated requirement with an identifier-only requirement.
+      sign: path.join(repoRoot, "scripts/sign-macos.ts"),
+      ...(signed ? {} : { identity: "-" }),
       ...(macPasskeySigning
         ? {
             entitlements: macPasskeySigning.entitlementsPath,
@@ -3624,29 +3629,187 @@ export class MacPackagedAppMissingError extends Schema.TaggedError<MacPackagedAp
   }
 }
 
-export const validateMacPackagedPayload = Effect.fn("desktopArtifact.validateMacPackagedPayload")(
-  function* (input: { readonly stageDistDir: string; readonly verbose?: boolean }) {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const asarPaths: string[] = [];
-    for (const entry of yield* fs.readDirectory(input.stageDistDir)) {
-      if (!entry.startsWith("mac")) continue;
-      const outputDir = path.join(input.stageDistDir, entry);
-      const apps = yield* fs.readDirectory(outputDir).pipe(Effect.orElseSucceed(() => []));
-      for (const app of apps) {
-        if (app.endsWith(".app")) {
-          asarPaths.push(path.join(outputDir, app, "Contents/Resources/app.asar"));
-        }
+const findMacAppBundles = Effect.fn("desktopArtifact.findMacAppBundles")(function* (
+  stageDistDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const appPaths: string[] = [];
+  for (const entry of yield* fs.readDirectory(stageDistDir)) {
+    if (!entry.startsWith("mac")) continue;
+    const outputDir = path.join(stageDistDir, entry);
+    const apps = yield* fs.readDirectory(outputDir).pipe(Effect.orElseSucceed(() => []));
+    for (const app of apps) {
+      if (app.endsWith(".app")) {
+        appPaths.push(path.join(outputDir, app));
       }
     }
-    if (asarPaths.length === 0) {
+  }
+  return appPaths;
+});
+
+export const validateMacPackagedPayload = Effect.fn("desktopArtifact.validateMacPackagedPayload")(
+  function* (input: { readonly stageDistDir: string; readonly verbose?: boolean }) {
+    const path = yield* Path.Path;
+    const appPaths = yield* findMacAppBundles(input.stageDistDir);
+    if (appPaths.length === 0) {
       return yield* new MacPackagedAppMissingError({ stageDistDir: input.stageDistDir });
     }
-    for (const asarPath of asarPaths) {
-      yield* verifyPackagedBundleIsSelfContained({ asarPath, verbose: input.verbose ?? false });
+    for (const appPath of appPaths) {
+      yield* verifyPackagedBundleIsSelfContained({
+        asarPath: path.join(appPath, "Contents/Resources/app.asar"),
+        verbose: input.verbose ?? false,
+      });
     }
     yield* Effect.log(
-      `[desktop-artifact] Validated macOS payload (${String(asarPaths.length)} app bundle(s)).`,
+      `[desktop-artifact] Validated macOS payload (${String(appPaths.length)} app bundle(s)).`,
+    );
+  },
+);
+
+const MacAdHocSignatureValidationReason = Schema.Literals([
+  "bundle-identifier-missing",
+  "requirement-missing",
+  "requirement-unstable",
+  "verification-failed",
+]);
+
+export class MacAdHocSignatureValidationError extends Schema.TaggedError<MacAdHocSignatureValidationError>()(
+  "MacAdHocSignatureValidationError",
+  {
+    appPath: Schema.String,
+    reason: MacAdHocSignatureValidationReason,
+    output: Schema.optionalKey(Schema.String),
+  },
+) {
+  override get message(): string {
+    if (this.reason === "bundle-identifier-missing") {
+      return `Could not read CFBundleIdentifier from ${this.appPath}.`;
+    }
+    if (this.reason === "requirement-missing") {
+      return `Could not read the designated requirement of ${this.appPath}.${this.output ? `\n${this.output}` : ""}`;
+    }
+    if (this.reason === "requirement-unstable") {
+      return `macOS ad-hoc signature at ${this.appPath} does not carry a stable bundle identifier requirement.${this.output ? `\n${this.output}` : ""}`;
+    }
+    return `macOS ad-hoc signature at ${this.appPath} failed codesign verification.${this.output ? `\n${this.output}` : ""}`;
+  }
+}
+
+const readMacBundleIdentifier = Effect.fn("desktopArtifact.readMacBundleIdentifier")(function* (
+  appPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const infoPath = path.join(appPath, "Contents/Info.plist");
+  const source = yield* fs.readFileString(infoPath).pipe(
+    Effect.mapError(
+      () =>
+        new MacAdHocSignatureValidationError({
+          appPath,
+          reason: "bundle-identifier-missing",
+        }),
+    ),
+  );
+  const info = yield* Effect.try({
+    try: () => Plist.parse(source),
+    catch: () =>
+      new MacAdHocSignatureValidationError({
+        appPath,
+        reason: "bundle-identifier-missing",
+      }),
+  });
+  if (typeof info !== "object" || info === null || Array.isArray(info)) {
+    return yield* new MacAdHocSignatureValidationError({
+      appPath,
+      reason: "bundle-identifier-missing",
+    });
+  }
+  const bundleId = (info as Record<string, unknown>).CFBundleIdentifier;
+  if (typeof bundleId !== "string" || bundleId.length === 0) {
+    return yield* new MacAdHocSignatureValidationError({
+      appPath,
+      reason: "bundle-identifier-missing",
+    });
+  }
+  return bundleId;
+});
+
+const readMacDesignatedRequirement = Effect.fn("desktopArtifact.readMacDesignatedRequirement")(
+  function* (appPath: string) {
+    const result = yield* spawnAndCollectOutput(
+      ChildProcess.make("codesign", ["-d", "-r-", appPath]),
+    ).pipe(
+      Effect.orElseSucceed(() => ({
+        stdout: "",
+        stderr: "codesign could not be started",
+        exitCode: 1,
+      })),
+    );
+    const output = `${result.stdout}\n${result.stderr}`.trim();
+    if (result.exitCode !== 0) {
+      return yield* new MacAdHocSignatureValidationError({
+        appPath,
+        reason: "requirement-missing",
+        output,
+      });
+    }
+    const designated = output
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("designated =>"));
+    if (!designated) {
+      return yield* new MacAdHocSignatureValidationError({
+        appPath,
+        reason: "requirement-missing",
+        output,
+      });
+    }
+    return designated;
+  },
+);
+
+const verifyMacAdHocSignature = Effect.fn("desktopArtifact.verifyMacAdHocSignature")(function* (
+  appPath: string,
+) {
+  const result = yield* spawnAndCollectOutput(
+    ChildProcess.make("codesign", ["--verify", "--deep", "--strict", appPath]),
+  ).pipe(
+    Effect.orElseSucceed(() => ({
+      stdout: "",
+      stderr: "codesign could not be started",
+      exitCode: 1,
+    })),
+  );
+  if (result.exitCode !== 0) {
+    return yield* new MacAdHocSignatureValidationError({
+      appPath,
+      reason: "verification-failed",
+      output: `${result.stdout}\n${result.stderr}`.trim(),
+    });
+  }
+});
+
+export const validateMacAdHocSignature = Effect.fn("desktopArtifact.validateMacAdHocSignature")(
+  function* (input: { readonly stageDistDir: string }) {
+    const appPaths = yield* findMacAppBundles(input.stageDistDir);
+    if (appPaths.length === 0) {
+      return yield* new MacPackagedAppMissingError({ stageDistDir: input.stageDistDir });
+    }
+    for (const appPath of appPaths) {
+      const bundleId = yield* readMacBundleIdentifier(appPath);
+      const requirement = yield* readMacDesignatedRequirement(appPath);
+      if (requirement.includes("cdhash") || !requirement.includes(`identifier "${bundleId}"`)) {
+        return yield* new MacAdHocSignatureValidationError({
+          appPath,
+          reason: "requirement-unstable",
+          output: requirement,
+        });
+      }
+      yield* verifyMacAdHocSignature(appPath);
+    }
+    yield* Effect.log(
+      `[desktop-artifact] Validated stable ad-hoc macOS signature (${String(appPaths.length)} app bundle(s)).`,
     );
   },
 );
@@ -4301,6 +4464,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   // x64 builds on arm64 runners; the arm64 check covers the shared JS bundle.
   if (options.platform === "mac" && options.arch === "arm64" && hostPlatform === "darwin") {
     yield* validateMacPackagedPayload({ stageDistDir, verbose: options.verbose });
+  }
+  if (options.platform === "mac" && hostPlatform === "darwin" && !options.signed) {
+    yield* validateMacAdHocSignature({ stageDistDir });
   }
 
   const copiedArtifacts = yield* copyDesktopBuildArtifacts(

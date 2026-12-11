@@ -48,6 +48,7 @@ import {
   ReleasePackageManifestError,
   releasePackageFiles,
 } from "./update-release-package-versions.ts";
+import { adHocDesignatedRequirement } from "./lib/macos-adhoc-signing.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
@@ -379,7 +380,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         enableNodeCliInspectArguments: false,
         resetAdHocDarwinSignature: false,
       });
-      // Nothing signs an unsigned macOS build after the flip, so the flip re-signs it ad hoc.
+      // The flip re-signs nested code ad hoc; the macOS sign hook then stabilizes the outer requirement.
       assert.deepEqual(yield* fuses("mac", "dmg", false), {
         enableNodeCliInspectArguments: false,
         resetAdHocDarwinSignature: true,
@@ -390,6 +391,40 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       });
     }),
   );
+
+  it.effect("wires a stable ad-hoc signature for unsigned macOS builds", () =>
+    Effect.gen(function* () {
+      const macConfig = (signed: boolean) =>
+        createBuildConfig("mac", "dmg", "0.0.33", signed, false, undefined, undefined).pipe(
+          Effect.map(
+            (config) =>
+              config.mac as {
+                readonly identity?: string;
+                readonly sign?: string;
+              },
+          ),
+        );
+
+      const unsigned = yield* macConfig(false);
+      assert.strictEqual(unsigned.identity, "-");
+      assert.match(unsigned.sign ?? "", /scripts\/sign-macos\.ts$/u);
+
+      const signed = yield* macConfig(true);
+      assert.isUndefined(signed.identity);
+      assert.match(signed.sign ?? "", /scripts\/sign-macos\.ts$/u);
+    }),
+  );
+
+  it("builds an identifier-only ad-hoc requirement", () => {
+    assert.strictEqual(
+      adHocDesignatedRequirement("com.t3tools.t3code"),
+      '=designated => identifier "com.t3tools.t3code"',
+    );
+    assert.throws(
+      () => adHocDesignatedRequirement('com.t3tools."bad'),
+      /Unsafe macOS bundle identifier/u,
+    );
+  });
 
   it.effect("names updatable AppImages without a version and apart per channel", () =>
     Effect.gen(function* () {

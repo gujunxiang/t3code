@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - Node's typed junction API avoids Windows symlink privileges while keeping the probe isolated.
+// oxlint-disable effecttsgo/node-builtin-import -- Node's typed junction API avoids Windows symlink privileges while keeping the probe isolated.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodeCrypto from "node:crypto";
@@ -3680,6 +3680,7 @@ export class MacAdHocSignatureValidationError extends Schema.TaggedError<MacAdHo
     appPath: Schema.String,
     reason: MacAdHocSignatureValidationReason,
     output: Schema.optionalKey(Schema.String),
+    cause: Schema.optionalKey(Schema.Unknown),
   },
 ) {
   override get message(): string {
@@ -3704,10 +3705,11 @@ const readMacBundleIdentifier = Effect.fn("desktopArtifact.readMacBundleIdentifi
   const infoPath = path.join(appPath, "Contents/Info.plist");
   const source = yield* fs.readFileString(infoPath).pipe(
     Effect.mapError(
-      () =>
+      (cause) =>
         new MacAdHocSignatureValidationError({
           appPath,
           reason: "bundle-identifier-missing",
+          cause,
         }),
     ),
   );

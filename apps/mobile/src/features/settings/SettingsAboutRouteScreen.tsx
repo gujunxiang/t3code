@@ -1,49 +1,37 @@
-import { msg, T, useGT } from "gt-react-native";
+import { T, useGT } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
-import { AsyncResult } from "effect/reactivity";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
-import { m } from "../../i18n/messages";
+import { Progress } from "../../components/ui/Progress";
 import { useDeadlinePassed } from "../../lib/clock";
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
   registerHiddenUpdateTap,
   runAppUpdateCheck,
 } from "../updates/app-updates";
-import { checkApkUpdate, readApkUpdateConfig } from "../updates/apk-updates";
+import {
+  canRequestApkInstallPermission,
+  downloadAvailableApkUpdate,
+  getApkUpdateState,
+  installReadyApkUpdate,
+  openApkInstallPermissionSettings,
+  readApkUpdateConfig,
+  runApkUpdateCheck,
+  subscribeApkUpdateState,
+} from "../updates/apk-updates";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
-
-type ApkUpdateState =
-  | { readonly status: "idle" }
-  | { readonly status: "checking" }
-  | { readonly status: "current" }
-  | { readonly status: "available"; readonly downloadUrl: string }
-  | { readonly status: "error"; readonly message: string };
-
-async function resolveApkUpdateState(
-  config: NonNullable<ReturnType<typeof readApkUpdateConfig>>,
-): Promise<ApkUpdateState> {
-  const result = await settlePromise(() => checkApkUpdate(config));
-  if (AsyncResult.isFailure(result)) {
-    return { status: "error", message: m(msg("Could not check for updates.")) };
-  }
-  return result.value.status === "available"
-    ? { status: "available", downloadUrl: result.value.downloadUrl }
-    : { status: "current" };
-}
 
 export function SettingsAboutRouteScreen() {
   const gt = useGT();
@@ -77,8 +65,11 @@ function AppSettingsSection() {
   const updateInFlight = useRef(false);
   const hiddenUpdateTapCount = useRef(0);
   const apkUpdateConfig = Platform.OS === "android" ? readApkUpdateConfig() : null;
-  const [apkUpdateState, setApkUpdateState] = useState<ApkUpdateState>({ status: "idle" });
-  const apkUpdateInFlight = useRef(false);
+  const apkUpdateState = useSyncExternalStore(
+    subscribeApkUpdateState,
+    getApkUpdateState,
+    getApkUpdateState,
+  );
 
   const version = Constants.expoConfig?.version ?? "0.0.0";
   // Match app.config.ts's production fallback to avoid mislabeling builds as development.
@@ -121,11 +112,39 @@ function AppSettingsSection() {
   }
 
   async function checkForApkUpdate() {
-    if (!apkUpdateConfig || apkUpdateInFlight.current) return;
-    apkUpdateInFlight.current = true;
-    setApkUpdateState({ status: "checking" });
-    setApkUpdateState(await resolveApkUpdateState(apkUpdateConfig));
-    apkUpdateInFlight.current = false;
+    if (!apkUpdateConfig) return;
+    await runApkUpdateCheck({ config: apkUpdateConfig });
+  }
+
+  async function installApkUpdate() {
+    if (!apkUpdateConfig) return;
+    let canInstall: boolean;
+    try {
+      canInstall = await canRequestApkInstallPermission();
+    } catch {
+      Dialog.alert(gt`Update failed`, gt`Could not open the Android installer.`);
+      return;
+    }
+    if (!canInstall) {
+      Dialog.alert(
+        gt`Allow app installs`,
+        gt`Android needs your permission to install updates from this app. You will still confirm each installation.`,
+        [
+          { text: gt`Cancel`, style: "cancel" },
+          {
+            text: gt`Open settings`,
+            onPress: () => {
+              void openApkInstallPermissionSettings().catch(() => {
+                Dialog.alert(gt`Update failed`, gt`Could not open the Android installer.`);
+              });
+            },
+          },
+        ],
+        { cancelable: true },
+      );
+      return;
+    }
+    await installReadyApkUpdate();
   }
 
   const statusLabel =
@@ -141,14 +160,41 @@ function AppSettingsSection() {
               ? gt`Up to date`
               : null;
 
-  const apkUpdateDescription =
+  const apkManifest = "manifest" in apkUpdateState ? (apkUpdateState.manifest ?? null) : null;
+  const apkUpdateBadge =
     apkUpdateState.status === "available"
-      ? gt`Update available`
-      : apkUpdateState.status === "current"
-        ? gt`You are up to date.`
-        : apkUpdateState.status === "error"
+      ? gt`Update`
+      : apkUpdateState.status === "downloading"
+        ? apkUpdateState.progress === null
+          ? gt`Downloading…`
+          : `${apkUpdateState.progress}%`
+        : apkUpdateState.status === "ready"
+          ? gt`Ready`
+          : apkUpdateState.status === "installing"
+            ? gt`Installing…`
+            : null;
+  const apkCheckDescription =
+    apkUpdateState.status === "current"
+      ? gt`You are up to date.`
+      : apkUpdateState.status === "available"
+        ? gt`Version ${{ version: apkUpdateState.manifest.versionName }} is available.`
+        : apkUpdateState.status === "error" && apkManifest === null
           ? apkUpdateState.message
           : undefined;
+  const apkDownloadDescription =
+    apkUpdateState.status === "downloading"
+      ? apkUpdateState.progress === null
+        ? gt`Downloading…`
+        : gt`${{ percent: apkUpdateState.progress }}% downloaded`
+      : apkUpdateState.status === "ready" && apkManifest !== null
+        ? gt`Version ${{ version: apkManifest.versionName }} is ready to install.`
+        : apkUpdateState.status === "installing"
+          ? gt`The system installer will ask you to confirm.`
+          : apkUpdateState.status === "error" && apkManifest !== null
+            ? apkUpdateState.message
+            : apkUpdateState.status === "available"
+              ? gt`Download over Wi-Fi, or tap to download now.`
+              : undefined;
 
   const versionRow = (
     <View className="flex-row items-center gap-4 p-4">
@@ -166,6 +212,11 @@ function AppSettingsSection() {
         <Text className="text-lg text-foreground-muted">{versionLabel}</Text>
         {statusLabel ? (
           <Text className="text-xs text-foreground-muted/70">{statusLabel}</Text>
+        ) : null}
+        {apkUpdateBadge ? (
+          <View className="mt-1 rounded-full bg-primary/15 px-2 py-0.5">
+            <Text className="text-2xs font-t3-bold text-primary-text">{apkUpdateBadge}</Text>
+          </View>
         ) : null}
       </View>
     </View>
@@ -195,18 +246,60 @@ function AppSettingsSection() {
       )}
       {apkUpdateConfig ? (
         <>
-          <SettingsActionRow
-            icon="arrow.clockwise"
-            label={gt`Check for updates`}
-            description={apkUpdateDescription}
-            loading={apkUpdateState.status === "checking"}
-            onPress={() => void checkForApkUpdate()}
-          />
-          {apkUpdateState.status === "available" ? (
+          {apkUpdateState.status !== "downloading" &&
+          apkUpdateState.status !== "ready" &&
+          apkUpdateState.status !== "installing" ? (
+            <SettingsActionRow
+              icon="arrow.clockwise"
+              label={gt`Check for updates`}
+              description={apkCheckDescription}
+              loading={apkUpdateState.status === "checking"}
+              onPress={() => void checkForApkUpdate()}
+            />
+          ) : null}
+          {apkUpdateState.status === "available" ||
+          (apkUpdateState.status === "error" && apkManifest !== null) ? (
             <SettingsActionRow
               icon="arrow.down.circle"
               label={gt`Download update`}
-              onPress={() => void tryOpenExternalUrl(apkUpdateState.downloadUrl, "external-link")}
+              description={apkDownloadDescription}
+              onPress={() => void downloadAvailableApkUpdate()}
+            />
+          ) : null}
+          {apkUpdateState.status === "downloading" ? (
+            <>
+              <SettingsActionRow
+                icon="arrow.down.circle"
+                label={gt`Downloading…`}
+                description={apkDownloadDescription}
+                loading
+                onPress={() => {}}
+              />
+              <View className="px-4 pb-3">
+                <Progress
+                  label={gt`Update download progress`}
+                  value={
+                    apkUpdateState.progress === null ? undefined : apkUpdateState.progress / 100
+                  }
+                />
+              </View>
+            </>
+          ) : null}
+          {apkUpdateState.status === "ready" ? (
+            <SettingsActionRow
+              icon="arrow.down.circle"
+              label={gt`Install update`}
+              description={apkDownloadDescription}
+              onPress={() => void installApkUpdate()}
+            />
+          ) : null}
+          {apkUpdateState.status === "installing" ? (
+            <SettingsActionRow
+              icon="arrow.down.circle"
+              label={gt`Installing…`}
+              description={apkDownloadDescription}
+              loading
+              onPress={() => {}}
             />
           ) : null}
         </>

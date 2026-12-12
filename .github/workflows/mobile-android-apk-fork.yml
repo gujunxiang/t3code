@@ -69,6 +69,9 @@ jobs:
     name: Build APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
     env:
       APP_VARIANT: ${{ inputs.variant }}
       ARCH: ${{ inputs.arch }}
@@ -118,6 +121,7 @@ jobs:
           done
 
       - name: Resolve APK version
+        id: version
         working-directory: apps/mobile
         shell: bash
         run: |
@@ -128,10 +132,15 @@ jobs:
             exit 1
           fi
           version="${base_version}-nightly.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+          # Android caps versionCode at 2100000000; YYMMDD plus three digits stays valid.
           version_code="$(date -u +%y%m%d)$(printf '%03d' "$((GITHUB_RUN_NUMBER % 1000))")"
+          apk_asset_name="t3code-${APP_VARIANT}-${ARCH}-${version_code}-${GITHUB_RUN_ATTEMPT}.apk"
           echo "T3CODE_MOBILE_VERSION=$version" >> "$GITHUB_ENV"
           echo "T3CODE_ANDROID_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
-          echo "APK version: $version ($version_code)"
+          echo "APK_ASSET_NAME=$apk_asset_name" >> "$GITHUB_ENV"
+          echo "version_name=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "APK version: $version ($version_code), asset: $apk_asset_name"
 
       - name: Prebuild Android project
         working-directory: apps/mobile
@@ -167,17 +176,26 @@ jobs:
           apk="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
           test -f "$apk"
           mkdir -p artifacts
-          cp "$apk" "artifacts/t3code-${APP_VARIANT}-${ARCH}.apk"
+          cp "$apk" "artifacts/${APK_ASSET_NAME}"
 
       - name: Inspect APK
         run: |
           set -euo pipefail
-          apk="artifacts/t3code-${APP_VARIANT}-${ARCH}.apk"
+          apk="artifacts/${APK_ASSET_NAME}"
           build_tools="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -1)"
+          badging="$("$build_tools/aapt" dump badging "$apk" | sed -n '1p')"
+          if [[ "$badging" != *"versionCode='${T3CODE_ANDROID_VERSION_CODE}'"* ]]; then
+            echo "::error::The APK versionCode does not match ${T3CODE_ANDROID_VERSION_CODE}."
+            exit 1
+          fi
+          if [[ "$badging" != *"versionName='${T3CODE_MOBILE_VERSION}'"* ]]; then
+            echo "::error::The APK versionName does not match ${T3CODE_MOBILE_VERSION}."
+            exit 1
+          fi
           {
             echo "### Android APK"
             echo '```'
-            "$build_tools/aapt" dump badging "$apk" | sed -n '1p'
+            echo "$badging"
             "$build_tools/apksigner" verify --print-certs "$apk" | sed -n '1,4p'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -195,6 +213,9 @@ jobs:
     needs: apk
     if: inputs.publish
     runs-on: ubuntu-latest
+    concurrency:
+      group: mobile-android-apk-fork-publish-${{ inputs.variant }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -209,17 +230,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: android-${{ inputs.variant }}
           VARIANT: ${{ inputs.variant }}
+          ARCH: ${{ inputs.arch }}
           TARGET_SHA: ${{ inputs.ref || github.sha }}
+          VERSION_NAME: ${{ needs.apk.outputs.version_name }}
+          VERSION_CODE: ${{ needs.apk.outputs.version_code }}
         run: |
           set -euo pipefail
           apk="$(find artifacts -name '*.apk' -type f | head -1)"
           test -n "$apk"
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+          apk_name="$(basename "$apk")"
+          sha256="$(sha256sum "$apk" | cut -d ' ' -f1)"
+          download_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${apk_name}"
+          latest_json="artifacts/latest.json"
+          publish_manifest=false
+          if [[ "$VARIANT" = "preview" && "$ARCH" = "arm64-v8a" ]]; then
+            publish_manifest=true
+          fi
           notes="Automated build for ${TARGET_SHA} (run ${GITHUB_RUN_ID})."
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$apk" --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
-          else
-            gh release create "$TAG" "$apk" \
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$TARGET_SHA" \
               --prerelease \
@@ -227,8 +258,28 @@ jobs:
               --title "Android ${VARIANT} APK" \
               --notes "$notes"
           fi
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$apk")"
+          # Versioned names keep already-published manifests from pointing at replaced bytes.
+          gh release upload "$TAG" "$apk" --repo "$GITHUB_REPOSITORY"
+          if [[ "$publish_manifest" = "true" ]]; then
+            jq -n \
+              --argjson versionCode "$VERSION_CODE" \
+              --arg versionName "$VERSION_NAME" \
+              --arg sha256 "$sha256" \
+              --arg apkAssetName "$apk_name" \
+              --arg downloadUrl "$download_url" \
+              '{versionCode: $versionCode, versionName: $versionName, sha256: $sha256, apkAssetName: $apkAssetName, downloadUrl: $downloadUrl}' \
+              > "$latest_json"
+            jq -e '.versionCode > 0' "$latest_json" > /dev/null
+            gh release upload "$TAG" "$latest_json" --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${apk_name}"
           {
             echo "### Direct APK"
             echo "$url"
+            if [[ "$publish_manifest" = "true" ]]; then
+              echo
+              echo "### Update manifest"
+              echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/latest.json"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

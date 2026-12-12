@@ -1,106 +1,460 @@
 import * as Application from "expo-application";
 import Constants from "expo-constants";
-import * as Schema from "effect/Schema";
+import { msg } from "gt-react-native";
+import { AppState, Platform } from "react-native";
 
-export interface ApkUpdateConfig {
-  readonly repository: string;
-  readonly releaseTag: string;
-  readonly assetName: string;
-}
+import { m } from "../../i18n/messages";
+import {
+  apkUpdateCheckFailure,
+  apkUpdateDownloadFileName,
+  checkApkUpdate as checkApkUpdateAgainstVersion,
+  isApkUpdateCheckFailure,
+  isWifiNetwork,
+  parseApkUpdateConfig,
+  shouldRecheckApkUpdateAfterInstallError,
+  shouldCheckForApkUpdate,
+  type ApkUpdateConfig,
+  type ApkUpdateManifest,
+} from "./apk-update-manifest";
 
-export type ApkUpdateCheckResult =
-  | { readonly status: "available"; readonly downloadUrl: string }
-  | { readonly status: "current" };
+export {
+  APK_UPDATE_DAILY_CHECK_INTERVAL_MS,
+  apkUpdateDownloadFileName,
+  isWifiNetwork,
+  releaseAssetUrl,
+  shouldRecheckApkUpdateAfterInstallError,
+  shouldCheckForApkUpdate,
+  validateApkUpdateManifest,
+} from "./apk-update-manifest";
+export type {
+  ApkUpdateCheckFailureReason,
+  ApkUpdateCheckResult,
+  ApkUpdateConfig,
+  ApkUpdateManifest,
+} from "./apk-update-manifest";
 
 export interface ApkUpdateCheckOptions {
   readonly fetch?: (input: string, init?: RequestInit) => Promise<Response>;
-  readonly lastUpdateTime?: Date;
+  readonly currentVersionCode?: number;
 }
 
-const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const UPDATE_CHECK_TIMEOUT_MS = 20_000;
+export type ApkUpdateState =
+  | { readonly status: "idle" }
+  | { readonly status: "checking" }
+  | { readonly status: "current" }
+  | { readonly status: "available"; readonly manifest: ApkUpdateManifest }
+  | {
+      readonly status: "downloading";
+      readonly manifest: ApkUpdateManifest;
+      readonly progress: number | null;
+    }
+  | {
+      readonly status: "ready";
+      readonly manifest: ApkUpdateManifest;
+      readonly fileUri: string;
+    }
+  | {
+      readonly status: "installing";
+      readonly manifest: ApkUpdateManifest;
+      readonly fileUri: string;
+    }
+  | {
+      readonly status: "error";
+      readonly message: string;
+      readonly manifest?: ApkUpdateManifest;
+    };
 
-const ReleaseAsset = Schema.Struct({
-  name: Schema.String,
-  browser_download_url: Schema.String,
-  updated_at: Schema.String,
-});
-const Release = Schema.Struct({
-  tag_name: Schema.String,
-  assets: Schema.Array(ReleaseAsset),
-});
-const decodeRelease = Schema.decodeUnknownSync(Release);
-
-export function parseApkUpdateConfig(value: unknown): ApkUpdateConfig | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { repository, releaseTag, assetName } = value as Record<string, unknown>;
-  if (
-    typeof repository !== "string" ||
-    !REPOSITORY_PATTERN.test(repository) ||
-    typeof releaseTag !== "string" ||
-    releaseTag.length === 0 ||
-    typeof assetName !== "string" ||
-    assetName.length === 0
-  ) {
-    return null;
-  }
-  return { repository, releaseTag, assetName };
+interface NativeApkUpdater {
+  readonly canRequestPackageInstalls: () => Promise<boolean>;
+  readonly installApk: (
+    fileUri: string,
+    expectedVersionCode: number,
+    expectedSha256: string,
+  ) => Promise<void>;
+  readonly openInstallPermissionSettings: () => Promise<void>;
 }
+
+type ApkUpdateOperation = "check" | "download" | "install";
+
+const APK_UPDATE_DIRECTORY = "t3-apk-updates";
+const LAST_UPDATE_CHECK_FILE_NAME = "t3-apk-update-last-check";
+const MAX_ANDROID_VERSION_CODE = 2_100_000_000;
+
+let apkUpdateState: ApkUpdateState = { status: "idle" };
+let apkUpdateOperation: ApkUpdateOperation | null = null;
+let lastUpdateCheckAt: number | null | undefined;
+let activeDownload: AbortController | null = null;
+const apkUpdateStateListeners = new Set<() => void>();
 
 export function readApkUpdateConfig(): ApkUpdateConfig | null {
   return parseApkUpdateConfig(Constants.expoConfig?.extra?.apkUpdates);
 }
 
-async function fetchRelease(
-  config: ApkUpdateConfig,
-  fetchImpl: NonNullable<ApkUpdateCheckOptions["fetch"]>,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT_MS);
-  try {
-    return await fetchImpl(
-      `https://api.github.com/repos/${config.repository}/releases/tags/${encodeURIComponent(config.releaseTag)}`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "T3Code-Mobile",
-        },
-        signal: controller.signal,
-      },
+export function readInstalledApkVersionCode(): number {
+  const rawVersionCode = Application.nativeBuildVersion;
+  const versionCode =
+    rawVersionCode === null || rawVersionCode === undefined ? Number.NaN : Number(rawVersionCode);
+  if (
+    !Number.isSafeInteger(versionCode) ||
+    versionCode < 1 ||
+    versionCode > MAX_ANDROID_VERSION_CODE
+  ) {
+    throw apkUpdateCheckFailure(
+      "installed-version",
+      "The installed app version code is unavailable.",
     );
-  } finally {
-    clearTimeout(timeout);
   }
+  return versionCode;
 }
 
 export async function checkApkUpdate(
   config: ApkUpdateConfig,
   options: ApkUpdateCheckOptions = {},
-): Promise<ApkUpdateCheckResult> {
-  const fetchImpl = options.fetch ?? fetch;
-  const lastUpdateTime = options.lastUpdateTime ?? (await Application.getLastUpdateTimeAsync());
-  const response = await fetchRelease(config, fetchImpl);
-  if (!response.ok) {
-    throw new Error(`Could not check for updates (${response.status}).`);
+): Promise<
+  | { readonly status: "available"; readonly manifest: ApkUpdateManifest }
+  | { readonly status: "current" }
+> {
+  return checkApkUpdateAgainstVersion(config, {
+    fetch: options.fetch,
+    currentVersionCode: options.currentVersionCode ?? readInstalledApkVersionCode(),
+  });
+}
+
+export function getApkUpdateState(): ApkUpdateState {
+  return apkUpdateState;
+}
+
+export function subscribeApkUpdateState(listener: () => void): () => void {
+  apkUpdateStateListeners.add(listener);
+  return () => {
+    apkUpdateStateListeners.delete(listener);
+  };
+}
+
+function setApkUpdateState(state: ApkUpdateState): void {
+  apkUpdateState = state;
+  for (const listener of Array.from(apkUpdateStateListeners)) listener();
+}
+
+async function nativeApkUpdater(): Promise<NativeApkUpdater> {
+  const { requireNativeModule } = await import("expo");
+  return requireNativeModule<NativeApkUpdater>("T3ApkUpdater");
+}
+
+export async function canRequestApkInstallPermission(): Promise<boolean> {
+  return (await nativeApkUpdater()).canRequestPackageInstalls();
+}
+
+export async function openApkInstallPermissionSettings(): Promise<void> {
+  await (await nativeApkUpdater()).openInstallPermissionSettings();
+}
+
+async function readLastUpdateCheckAt(): Promise<number | null> {
+  if (lastUpdateCheckAt !== undefined) return lastUpdateCheckAt;
+  try {
+    const { File, Paths } = await import("expo-file-system");
+    const file = new File(Paths.document, LAST_UPDATE_CHECK_FILE_NAME);
+    if (!file.exists) {
+      lastUpdateCheckAt = null;
+      return null;
+    }
+    const value = Number(file.textSync().trim());
+    lastUpdateCheckAt = Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    lastUpdateCheckAt = null;
+  }
+  return lastUpdateCheckAt;
+}
+
+async function writeLastUpdateCheckAt(checkedAt: number): Promise<void> {
+  lastUpdateCheckAt = checkedAt;
+  try {
+    const { File, Paths } = await import("expo-file-system");
+    new File(Paths.document, LAST_UPDATE_CHECK_FILE_NAME).writeSync(String(checkedAt));
+  } catch {
+    // The in-memory timestamp still prevents repeated checks in this session.
+  }
+}
+
+async function isOnWifi(): Promise<boolean> {
+  try {
+    const Network = await import("expo-network");
+    return isWifiNetwork(await Network.getNetworkStateAsync());
+  } catch {
+    return false;
+  }
+}
+
+async function deleteApkUpdateFile(fileUri: string): Promise<void> {
+  try {
+    const { File } = await import("expo-file-system");
+    const file = new File(fileUri);
+    if (file.exists) file.delete();
+  } catch {
+    // Cache cleanup must not hide the update failure.
+  }
+}
+
+async function requestUpdateNotificationPermission(): Promise<void> {
+  try {
+    const Notifications = await import("expo-notifications");
+    const existing = await Notifications.getPermissionsAsync();
+    if (!existing.granted && existing.canAskAgain) {
+      await Notifications.requestPermissionsAsync();
+    }
+  } catch {
+    // The system installer remains usable without the completion notification.
+  }
+}
+
+async function clearApkUpdateCache(): Promise<void> {
+  try {
+    const { Directory, Paths } = await import("expo-file-system");
+    const directory = new Directory(Paths.cache, APK_UPDATE_DIRECTORY);
+    if (directory.exists) directory.delete();
+  } catch {
+    // A stale cache entry is harmless; the next download recreates the directory.
+  }
+}
+
+async function downloadApkUpdateFile(
+  manifest: ApkUpdateManifest,
+  signal: AbortSignal,
+  onProgress: (progress: number | null) => void,
+): Promise<string> {
+  const { Directory, File, Paths } = await import("expo-file-system");
+  const directory = new Directory(Paths.cache, APK_UPDATE_DIRECTORY);
+  directory.create({ idempotent: true, intermediates: true });
+  for (const entry of directory.list()) {
+    try {
+      entry.delete();
+    } catch {
+      // The download below uses a fresh versioned filename.
+    }
   }
 
-  const release = decodeRelease(await response.json());
-  const asset = release.assets.find((candidate) => candidate.name === config.assetName);
-  if (!asset) {
-    throw new Error(`Release ${config.releaseTag} does not contain ${config.assetName}.`);
+  const destination = new File(directory, apkUpdateDownloadFileName(manifest.versionCode));
+  if (destination.exists) destination.delete();
+  try {
+    const downloaded = await File.downloadFileAsync(manifest.downloadUrl, destination, {
+      idempotent: true,
+      signal,
+      onProgress: ({ bytesWritten, totalBytes }) => {
+        onProgress(
+          totalBytes > 0
+            ? Math.min(100, Math.max(0, Math.round((bytesWritten / totalBytes) * 100)))
+            : null,
+        );
+      },
+    });
+    if (!downloaded.exists || (downloaded.size ?? 0) <= 0) {
+      throw new Error("The downloaded APK is empty.");
+    }
+    return downloaded.uri;
+  } catch (cause) {
+    try {
+      if (destination.exists) destination.delete();
+    } catch {
+      // Best-effort cleanup before reporting the download failure.
+    }
+    throw cause;
+  }
+}
+
+function checkErrorMessage(error: unknown): string {
+  if (isApkUpdateCheckFailure(error)) {
+    switch (error.reason) {
+      case "manifest-missing":
+        return m(
+          msg("This release does not have update metadata yet. Install the latest APK manually."),
+        );
+      case "invalid-manifest":
+        return m(msg("The update information in this release is invalid."));
+      case "installed-version":
+        return m(msg("Could not read the installed app version."));
+      case "network":
+        return m(msg("Could not check for updates."));
+    }
+  }
+  return m(msg("Could not check for updates."));
+}
+
+function downloadErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.name === "AbortError") {
+    return m(msg("Download canceled."));
+  }
+  return m(msg("Could not download the update. Check the connection and try again."));
+}
+
+function nativeErrorCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("code" in error)) return null;
+  return typeof error.code === "string" ? error.code : null;
+}
+
+function installErrorMessage(error: unknown): string {
+  switch (nativeErrorCode(error)) {
+    case "ERR_APK_VERSION":
+      return m(msg("The downloaded update is not newer than the installed app."));
+    case "ERR_APK_PACKAGE":
+      return m(msg("The downloaded update is for a different app."));
+    case "ERR_APK_SIGNATURE":
+      return m(msg("The downloaded update is signed with a different key."));
+    case "ERR_APK_HASH":
+      return m(msg("The downloaded update failed verification. Download it again."));
+    case "ERR_APK_PERMISSION":
+      return m(msg("Allow app installs in Android settings, then try again."));
+    default:
+      return m(msg("Could not open the Android installer."));
+  }
+}
+
+function manifestForRetry(state: ApkUpdateState): ApkUpdateManifest | null {
+  switch (state.status) {
+    case "available":
+      return state.manifest;
+    case "error":
+      return state.manifest ?? null;
+    default:
+      return null;
+  }
+}
+
+async function performDownload(manifest: ApkUpdateManifest): Promise<void> {
+  const controller = new AbortController();
+  activeDownload = controller;
+  setApkUpdateState({ status: "downloading", manifest, progress: 0 });
+  try {
+    const fileUri = await downloadApkUpdateFile(manifest, controller.signal, (progress) => {
+      setApkUpdateState({ status: "downloading", manifest, progress });
+    });
+    setApkUpdateState({ status: "ready", manifest, fileUri });
+  } catch (error) {
+    await clearApkUpdateCache();
+    setApkUpdateState({ status: "error", message: downloadErrorMessage(error), manifest });
+  } finally {
+    if (activeDownload === controller) activeDownload = null;
+  }
+}
+
+export interface RunApkUpdateCheckOptions extends ApkUpdateCheckOptions {
+  readonly auto?: boolean;
+  readonly config?: ApkUpdateConfig | null;
+}
+
+export async function runApkUpdateCheck(options: RunApkUpdateCheckOptions = {}): Promise<void> {
+  const config = options.config ?? (Platform.OS === "android" ? readApkUpdateConfig() : null);
+  if (
+    config === null ||
+    apkUpdateOperation !== null ||
+    apkUpdateState.status === "downloading" ||
+    apkUpdateState.status === "ready" ||
+    apkUpdateState.status === "installing"
+  ) {
+    return;
   }
 
-  const updatedAt = new Date(asset.updated_at);
-  if (Number.isNaN(updatedAt.getTime())) {
-    throw new Error(`Release asset ${config.assetName} has no valid updated_at.`);
-  }
-  if (updatedAt.getTime() <= lastUpdateTime.getTime()) {
-    return { status: "current" };
-  }
+  apkUpdateOperation = "check";
+  setApkUpdateState({ status: "checking" });
+  try {
+    const result = await checkApkUpdate(config, {
+      fetch: options.fetch,
+      currentVersionCode: options.currentVersionCode,
+    });
+    await writeLastUpdateCheckAt(Date.now());
+    if (result.status === "current") {
+      setApkUpdateState({ status: "current" });
+      return;
+    }
 
-  const downloadPrefix = `https://github.com/${config.repository}/releases/download/`;
-  if (!asset.browser_download_url.startsWith(downloadPrefix)) {
-    throw new Error("Release asset URL is not a GitHub download URL.");
+    setApkUpdateState({ status: "available", manifest: result.manifest });
+    if (options.auto && (await isOnWifi())) {
+      apkUpdateOperation = "download";
+      await performDownload(result.manifest);
+    }
+  } catch (error) {
+    setApkUpdateState({ status: "error", message: checkErrorMessage(error) });
+  } finally {
+    apkUpdateOperation = null;
   }
-  return { status: "available", downloadUrl: asset.browser_download_url };
+}
+
+export async function downloadAvailableApkUpdate(): Promise<void> {
+  if (apkUpdateOperation !== null) return;
+  const manifest = manifestForRetry(apkUpdateState);
+  if (manifest === null) return;
+
+  apkUpdateOperation = "download";
+  try {
+    await performDownload(manifest);
+  } finally {
+    apkUpdateOperation = null;
+  }
+}
+
+export async function installReadyApkUpdate(): Promise<void> {
+  if (apkUpdateOperation !== null || apkUpdateState.status !== "ready") return;
+  const { manifest, fileUri } = apkUpdateState;
+
+  apkUpdateOperation = "install";
+  setApkUpdateState({ status: "installing", manifest, fileUri });
+  try {
+    await requestUpdateNotificationPermission();
+    await (await nativeApkUpdater()).installApk(fileUri, manifest.versionCode, manifest.sha256);
+    // The system installer is now open. The package manager kills this process on success.
+    setApkUpdateState({ status: "ready", manifest, fileUri });
+  } catch (error) {
+    const message = installErrorMessage(error);
+    if (shouldRecheckApkUpdateAfterInstallError(nativeErrorCode(error))) {
+      await clearApkUpdateCache();
+      setApkUpdateState({ status: "error", message });
+    } else {
+      await deleteApkUpdateFile(fileUri);
+      setApkUpdateState({ status: "error", message, manifest });
+    }
+  } finally {
+    apkUpdateOperation = null;
+  }
+}
+
+/**
+ * App-lifetime Android update checks: one at launch, then on foreground returns,
+ * with at most one automatic check per day.
+ */
+export function installApkUpdateChecks(): () => void {
+  if (Platform.OS !== "android" || readApkUpdateConfig() === null) return () => undefined;
+
+  let disposed = false;
+  let checkingForUpdate = false;
+  let startupCacheCleared: Promise<void> | null = null;
+
+  const checkIfDue = () => {
+    if (disposed || checkingForUpdate) return;
+    checkingForUpdate = true;
+    void (async () => {
+      try {
+        startupCacheCleared ??= clearApkUpdateCache();
+        await startupCacheCleared;
+        if (disposed) return;
+        const now = Date.now();
+        const lastCheckedAt = await readLastUpdateCheckAt();
+        if (!shouldCheckForApkUpdate(lastCheckedAt, now)) return;
+        await runApkUpdateCheck({ auto: true });
+      } finally {
+        checkingForUpdate = false;
+      }
+    })().catch(() => {
+      checkingForUpdate = false;
+    });
+  };
+
+  checkIfDue();
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "active") checkIfDue();
+  });
+  return () => {
+    disposed = true;
+    subscription.remove();
+    activeDownload?.abort();
+    activeDownload = null;
+  };
 }

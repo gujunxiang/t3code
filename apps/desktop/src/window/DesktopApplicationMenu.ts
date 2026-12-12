@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { DesktopUpdateChannel } from "@t3tools/contracts";
+import type { DesktopUpdateChannel, DesktopUpdateState } from "@t3tools/contracts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
@@ -82,9 +82,37 @@ const trackLabel = (channel: DesktopUpdateChannel) =>
     ? m(msg({ context: "release track" })`Nightly`)
     : m(msg({ context: "release track" })`Stable`);
 
+const promptToRestartForDownloadedUpdate = Effect.fn(
+  "desktop.menu.promptToRestartForDownloadedUpdate",
+)(function* (
+  updateState: DesktopUpdateState,
+): Effect.fn.Return<
+  void,
+  ElectronDialog.ElectronDialogShowMessageBoxError,
+  DesktopUpdates.DesktopUpdates | ElectronDialog.ElectronDialog
+> {
+  const updates = yield* DesktopUpdates.DesktopUpdates;
+  const electronDialog = yield* ElectronDialog.ElectronDialog;
+  const version = updateState.downloadedVersion ?? updateState.availableVersion;
+  const { response } = yield* electronDialog.showMessageBox({
+    type: "info",
+    title: m(msg("Update ready")),
+    message:
+      version === null
+        ? m(msg("A new version of T3 Code is ready to install."))
+        : m(msg`T3 Code ${{ version }} is ready to install.`),
+    detail: m(msg("T3 Code will restart to install it. Any running tasks will be interrupted.")),
+    buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) yield* updates.install;
+});
+
 const checkForUpdatesFromMenu = Effect.gen(function* () {
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const electronDialog = yield* ElectronDialog.ElectronDialog;
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const result = yield* updates.check("menu");
   const updateState = result.state;
 
@@ -110,7 +138,12 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       defaultId: 0,
       cancelId: 1,
     });
-    if (response === 0) yield* updates.download;
+    if (response === 0) {
+      const download = yield* updates.download;
+      if (environment.platform === "win32" && download.state.status === "downloaded") {
+        yield* promptToRestartForDownloadedUpdate(download.state);
+      }
+    }
   } else if (updateState.status === "downloading") {
     yield* electronDialog.showMessageBox({
       type: "info",
@@ -122,20 +155,7 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       buttons: [m(msg("OK"))],
     });
   } else if (updateState.status === "downloaded") {
-    const version = updateState.downloadedVersion ?? updateState.availableVersion;
-    const { response } = yield* electronDialog.showMessageBox({
-      type: "info",
-      title: m(msg("Update ready")),
-      message:
-        version === null
-          ? m(msg("A new version of T3 Code is ready to install."))
-          : m(msg`T3 Code ${{ version }} is ready to install.`),
-      detail: m(msg("T3 Code will restart to install it. Any running tasks will be interrupted.")),
-      buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    if (response === 0) yield* updates.install;
+    yield* promptToRestartForDownloadedUpdate(updateState);
   } else if (updateState.status === "error") {
     yield* electronDialog.showMessageBox({
       type: "warning",

@@ -1,0 +1,6 @@
+<resources>
+  <string name="t3_apk_update_channel_name">Mises à jour de l’application</string>
+  <string name="t3_apk_update_channel_description">Vous prévient après l’installation d’une mise à jour nightly.</string>
+  <string name="t3_apk_update_installed_title">%1$s a été mise à jour</string>
+  <string name="t3_apk_update_installed_text">Touchez pour rouvrir l’application.</string>
+</resources>

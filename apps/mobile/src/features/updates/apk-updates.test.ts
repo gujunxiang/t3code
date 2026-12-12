@@ -7,6 +7,7 @@ import {
   isWifiNetwork,
   parseApkUpdateConfig,
   releaseAssetUrl,
+  releaseManifestUrl,
   shouldRecheckApkUpdateAfterInstallError,
   shouldCheckForApkUpdate,
   validateApkUpdateManifest,
@@ -53,8 +54,14 @@ describe("APK update checks", () => {
       checkApkUpdate(config, { currentVersionCode: 25, fetch: fetchImpl }),
     ).resolves.toEqual({ status: "available", manifest: baseManifest });
 
-    expect(requestedUrl).toBe(manifestUrl);
+    expect(requestedUrl).toMatch(new RegExp(`^${manifestUrl}\\?t=\\d+$`));
     expect(new Headers(requestedInit?.headers).get("User-Agent")).toBe("T3Code-Mobile");
+    expect(new Headers(requestedInit?.headers).get("Cache-Control")).toBe("no-cache");
+    expect(new Headers(requestedInit?.headers).get("Pragma")).toBe("no-cache");
+  });
+
+  it("builds a cache-busted manifest URL", () => {
+    expect(releaseManifestUrl(config, 1234)).toBe(`${manifestUrl}?t=1234`);
   });
 
   it("reports current when versionCodes match or the installed build is newer", async () => {

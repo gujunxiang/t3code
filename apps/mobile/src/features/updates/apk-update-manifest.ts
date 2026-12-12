@@ -93,6 +93,10 @@ export function releaseAssetUrl(config: ApkUpdateConfig, assetName: string): str
   return `https://github.com/${config.repository}/releases/download/${config.releaseTag}/${assetName}`;
 }
 
+export function releaseManifestUrl(config: ApkUpdateConfig, cacheBust: number): string {
+  return `${releaseAssetUrl(config, UPDATE_MANIFEST_ASSET_NAME)}?t=${cacheBust}`;
+}
+
 function isExpectedApkAssetName(assetName: string, configuredAssetName: string): boolean {
   if (assetName === configuredAssetName) return true;
   const versionedPrefix = `${configuredAssetName.slice(0, -APK_EXTENSION.length)}-`;
@@ -134,11 +138,12 @@ async function fetchApkUpdateManifest(
   try {
     let response: Response;
     try {
-      response = await fetchImpl(releaseAssetUrl(config, UPDATE_MANIFEST_ASSET_NAME), {
+      response = await fetchImpl(releaseManifestUrl(config, Date.now()), {
         cache: "no-store",
         headers: {
           Accept: "application/json",
           "Cache-Control": "no-cache",
+          Pragma: "no-cache",
           "User-Agent": "T3Code-Mobile",
         },
         signal: controller.signal,

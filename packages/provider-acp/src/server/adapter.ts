@@ -3261,6 +3261,19 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               return Option.some(yield* effect);
             }),
           );
+        const forgetPendingRuntimeRequest = Effect.fnUntraced(function* (
+          generation: number,
+          requestId: RuntimeRequestId,
+        ) {
+          yield* runRuntimeCallbackAtGeneration(
+            generation,
+            Ref.update(pendingRuntimeRequests, (current) => {
+              const updated = new Map(current);
+              updated.delete(String(requestId));
+              return updated;
+            }),
+          ).pipe(Effect.asVoid);
+        });
         const registerNativeResponseAcknowledgement =
           /* Provider events include streaming deltas; avoid a span for each update. */
           Effect.fnUntraced(function* (
@@ -8900,15 +8913,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       ),
                     ),
                   ),
-                  Effect.ensuring(
-                    runRuntimeCallbackAtGeneration(
-                      generation,
-                      Ref.update(pendingRuntimeRequests, (current) => {
-                        const updated = new Map(current);
-                        updated.delete(String(requestId));
-                        return updated;
-                      }),
-                    ).pipe(Effect.asVoid),
+                  // An unanswered request stays listed so the exit cleanup cancels its card.
+                  Effect.onExit((exit) =>
+                    Exit.isSuccess(exit)
+                      ? forgetPendingRuntimeRequest(generation, requestId)
+                      : Effect.void,
                   ),
                 );
               }),
@@ -9801,15 +9810,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               } = admitted.value.pending;
               const parsedPermission = parsePermissionRequest(params);
               const answered = yield* Deferred.await(pendingDecision).pipe(
-                Effect.ensuring(
-                  runRuntimeCallbackAtGeneration(
-                    handlerGeneration,
-                    Ref.update(pendingRuntimeRequests, (current) => {
-                      const updated = new Map(current);
-                      updated.delete(String(requestId));
-                      return updated;
-                    }),
-                  ).pipe(Effect.asVoid),
+                // An unanswered request stays listed so the exit cleanup cancels its card.
+                Effect.onExit((exit) =>
+                  Exit.isSuccess(exit)
+                    ? forgetPendingRuntimeRequest(handlerGeneration, requestId)
+                    : Effect.void,
                 ),
               );
               // A card that never offered "this session" (Kiro's, whose

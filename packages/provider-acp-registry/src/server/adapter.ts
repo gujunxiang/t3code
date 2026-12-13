@@ -15,6 +15,7 @@ import {
   copilotClientCapabilitiesMeta,
   COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY,
   COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION,
+  copilotSupportsInterruptRestartSteering,
   extractCopilotSubagentUpdate,
   isCopilotLostSessionError,
   makeCopilotSubagentRouting,
@@ -228,6 +229,8 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
     (options.settings.source === "local" &&
       /^copilot(\.exe|\.cmd)?$/i.test(options.settings.commandPath.split(/[\\/]/).pop() ?? ""));
   const sharedProcess = isCopilot && options.settings.processMode === "shared";
+  // Unknown until the first initialize. Only a reported old CLI lowers the capability.
+  let copilotSteeringSupported: boolean | undefined;
   const isKimi =
     registryAgentId === "kimi-code" ||
     (options.settings.source === "local" &&
@@ -312,13 +315,17 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
           });
   const flavor: AcpAdapterV2Flavor = {
     driver: ACP_REGISTRY_PROVIDER,
-    // Cancelling a Copilot prompt also kills the background agents it started.
-    capabilities: isCopilot
-      ? {
-          ...AcpProviderCapabilitiesV2,
-          turns: { ...AcpProviderCapabilitiesV2.turns, supportsSteeringByInterruptRestart: false },
-        }
-      : AcpProviderCapabilitiesV2,
+    get capabilities() {
+      return copilotSteeringSupported === false
+        ? {
+            ...AcpProviderCapabilitiesV2,
+            turns: {
+              ...AcpProviderCapabilitiesV2.turns,
+              supportsSteeringByInterruptRestart: false,
+            },
+          }
+        : AcpProviderCapabilitiesV2;
+    },
     customModels: readCustomModelEntries(options.settings.customModels).map((entry) => entry.slug),
     compactViaAdvertisedCommand: true,
     // Claude Code has native ToolSearch; Copilot uses dynamic tools/list_changed; other ACP agents defer via tool_search/tool_call.
@@ -395,11 +402,16 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
         }),
     mcpOverHttp: useHttpMcpServers,
     makeRuntime,
-    ...(sharedProcess && registerProviderNativeSession !== undefined
+    ...(isCopilot
       ? {
           onNativeSessionActivated: (activation) => {
             const version = activation.initializeResult.agentInfo?.version?.trim();
-            if (activation.processGeneration === undefined) {
+            copilotSteeringSupported = copilotSupportsInterruptRestartSteering(version);
+            if (
+              !sharedProcess ||
+              registerProviderNativeSession === undefined ||
+              activation.processGeneration === undefined
+            ) {
               return undefined;
             }
             const supportsNativeAlias =

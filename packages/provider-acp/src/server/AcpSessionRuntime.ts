@@ -3131,7 +3131,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       options.cancelBehavior === "wait-for-prompt" || options.interruptPromptOnCancel === false
         ? promptDispatchSemaphore.withPermit(cancel)
         : cancel,
-    ...(terminateProcessGroup === undefined ? {} : { terminateProcessGroup }),
+    ...(options.ownDetachedProcessGroup === true && terminateProcessGroup !== undefined
+      ? { terminateProcessGroup }
+      : {}),
     // A session's mode is its `category: "mode"` config option. ACP v1 agents
     // that only advertise `modes` (gemini-cli) take `session/set_mode`
     // instead, which ACP v2 removed.

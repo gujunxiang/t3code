@@ -849,57 +849,86 @@ describe("KiroAdapterV2", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  // No recorded Kiro 3.7.1 transcript has this ordering yet; the gate keeps the
+  // early/late catalog sequence deterministic until one can be recorded.
   it.effect("waits for Kiro to advertise the model before setting its effort", () =>
-    runKiroScript({
-      scenario: "effort-after-advert",
-      frames: [
-        outbound("initialize"),
-        answer("initialize", KIRO_V3_INITIALIZE),
-        outbound("session/new", {
-          cwd: "<workspace>",
-          mcpServers: "<any>",
-          _meta: kiroShellMeta("thread-kiro-effort-after-advert"),
-        }),
-        // Kiro 2.27.0 leaves `model` out of `session/new`.
-        answer("session/new", sessionSetup([modeOption, autopilotOption("on")])),
-        // Written before Kiro advertised anything: the result carries neither
-        // the model nor its effort, and an effort write now would be ignored.
-        setConfig("model", "claude-opus-5.5"),
-        configResult([modeOption, autopilotOption("on")]),
-        update({
-          sessionUpdate: "config_option_update",
-          configOptions: [
+    Effect.gen(function* () {
+      const replayGate = makeProviderReplayGate(["catalog"]);
+      // kiro-cli sent the full catalog up to 350 ms after the incomplete advert.
+      yield* Effect.promise(() => replayGate.waitForReached("catalog")).pipe(
+        Effect.andThen(TestClock.adjust("350 millis")),
+        Effect.andThen(Effect.sync(() => replayGate.release("catalog"))),
+        Effect.forkChild,
+      );
+      const earlyModelOption = {
+        type: "select",
+        id: "model",
+        name: "Model",
+        category: "model",
+        currentValue: "claude-opus-5.5",
+        options: [option("claude-opus-5.5", "Claude Opus 5.5")],
+      };
+      yield* runKiroScript({
+        scenario: "effort-after-advert",
+        replayGate,
+        frames: [
+          outbound("initialize"),
+          answer("initialize", KIRO_V3_INITIALIZE),
+          outbound("session/new", {
+            cwd: "<workspace>",
+            mcpServers: "<any>",
+            _meta: kiroShellMeta("thread-kiro-effort-after-advert"),
+          }),
+          // Kiro 2.27.0 leaves `model` out of `session/new`.
+          answer("session/new", sessionSetup([modeOption, autopilotOption("on")])),
+          // Written before Kiro advertised anything: the result carries neither
+          // the model nor its effort, and an effort write now would be ignored.
+          setConfig("model", "claude-opus-5.5"),
+          configResult([modeOption, autopilotOption("on")]),
+          // kiro-cli 3.7.1 can first advertise the written model on its own,
+          // without its `_meta.kiro` or the effort option.
+          update({
+            sessionUpdate: "config_option_update",
+            configOptions: [modeOption, earlyModelOption, autopilotOption("on")],
+          }),
+          {
+            ...update({
+              sessionUpdate: "config_option_update",
+              configOptions: [
+                modeOption,
+                kiroModelOption("claude-opus-5.5"),
+                effortOption("medium", CLAUDE_EFFORT_LEVELS),
+                autopilotOption("on"),
+              ],
+            }),
+            label: "catalog",
+          },
+          setConfig("effortLevel", "high"),
+          configResult([
             modeOption,
             kiroModelOption("claude-opus-5.5"),
-            effortOption("medium", CLAUDE_EFFORT_LEVELS),
+            effortOption("high", CLAUDE_EFFORT_LEVELS),
             autopilotOption("on"),
-          ],
-        }),
-        setConfig("effortLevel", "high"),
-        configResult([
-          modeOption,
-          kiroModelOption("claude-opus-5.5"),
-          effortOption("high", CLAUDE_EFFORT_LEVELS),
-          autopilotOption("on"),
-        ]),
-        setConfig("autopilot", "off"),
-        configResult([
-          modeOption,
-          kiroModelOption("claude-opus-5.5"),
-          effortOption("high", CLAUDE_EFFORT_LEVELS),
-          autopilotOption("off"),
-        ]),
-        turnPrompt,
-        answer("session/prompt", { stopReason: "end_turn" }),
-        ...closeSession,
-      ],
-      model: "claude-opus-5.5",
-      options: reasoning("high"),
-      drive: ({ events, startTurnOn }) =>
-        Effect.gen(function* () {
-          yield* startTurnOn(1, "claude-opus-5.5", reasoning("high"));
-          assert.equal(terminalStatus(yield* collectTurn(events)), "completed");
-        }),
+          ]),
+          setConfig("autopilot", "off"),
+          configResult([
+            modeOption,
+            kiroModelOption("claude-opus-5.5"),
+            effortOption("high", CLAUDE_EFFORT_LEVELS),
+            autopilotOption("off"),
+          ]),
+          turnPrompt,
+          answer("session/prompt", { stopReason: "end_turn" }),
+          ...closeSession,
+        ],
+        model: "claude-opus-5.5",
+        options: reasoning("high"),
+        drive: ({ events, startTurnOn }) =>
+          Effect.gen(function* () {
+            yield* startTurnOn(1, "claude-opus-5.5", reasoning("high"));
+            assert.equal(terminalStatus(yield* collectTurn(events)), "completed");
+          }),
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -1264,7 +1293,10 @@ describe("KiroAdapterV2 MCP tools", () => {
                 type: "http",
                 name: "t3-code",
                 url: KIRO_HTTP_MCP_ENDPOINT,
-                headers: [{ name: "Authorization", value: KIRO_HTTP_MCP_AUTHORIZATION }],
+                headers: [
+                  { name: "Authorization", value: KIRO_HTTP_MCP_AUTHORIZATION },
+                  { name: "t3-tool-exposure", value: "deferred-proxy" },
+                ],
               },
             ],
           }),
@@ -2537,7 +2569,10 @@ describe("KiroAdapterV2 shared connection", () => {
           type: "http",
           name: "t3-code",
           url: endpoint,
-          headers: [{ name: "Authorization", value: authorization }],
+          headers: [
+            { name: "Authorization", value: authorization },
+            { name: "t3-tool-exposure", value: "deferred-proxy" },
+          ],
         });
         const initialize = {
           ...KIRO_V3_INITIALIZE,

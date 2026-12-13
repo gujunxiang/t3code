@@ -1626,8 +1626,8 @@ describe("AcpRegistryAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  // regression: #26695 cancelling a Copilot prompt kills its background agents
-  it.effect("never steers Copilot by cancelling its prompt", () =>
+  // Copilot CLI 1.0.106+ keeps background agents alive when a prompt is cancelled.
+  it.effect("grants Copilot interrupt-and-restart steering", () =>
     Effect.gen(function* () {
       const steering = Effect.fn("steering")(function* (config: Record<string, unknown>) {
         const instanceId = ProviderInstanceId.make("acp-registry-steering");
@@ -1647,7 +1647,7 @@ describe("AcpRegistryAdapterV2", () => {
       const copilot = {
         supportsInterrupt: true,
         supportsActiveSteering: false,
-        supportsSteeringByInterruptRestart: false,
+        supportsSteeringByInterruptRestart: true,
       };
 
       assert.deepEqual(yield* steering({ agentId: "github-copilot-cli" }), copilot);
@@ -1655,10 +1655,60 @@ describe("AcpRegistryAdapterV2", () => {
         yield* steering({ source: "local", commandPath: "C:\\tools\\copilot.cmd" }),
         copilot,
       );
-      assert.deepEqual(yield* steering({ agentId: "gemini" }), {
-        ...copilot,
-        supportsSteeringByInterruptRestart: true,
+      assert.deepEqual(yield* steering({ agentId: "gemini" }), copilot);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("gates Copilot interrupt-and-restart steering on the CLI version", () =>
+    Effect.gen(function* () {
+      const selfInvocation = yield* resolveSelfInvocation();
+      const mockAgentPath = yield* (yield* Path.Path).fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const steeringAfterInitialize = Effect.fn("steeringAfterInitialize")(function* (
+        version: string,
+      ) {
+        const suffix = version.replaceAll(".", "_");
+        const instanceId = ProviderInstanceId.make(`acp-registry-steering-${suffix}`);
+        const adapter = yield* makeAcpRegistryAdapterV2({
+          selfInvocation,
+          instanceId,
+          settings: yield* decodeAcpRegistryAdapterSettings({
+            source: "local",
+            commandPath: "copilot",
+          }),
+          environment: {},
+        }).pipe(
+          Effect.provide(
+            Layer.mock(AcpRegistrySupport.AcpRegistryCatalog)({
+              resolve: () =>
+                Effect.succeed({
+                  distribution: "local" as const,
+                  spawn: {
+                    command: process.execPath,
+                    args: [mockAgentPath],
+                    env: { T3_ACP_SESSION_LIFECYCLE: "1", T3_ACP_AGENT_VERSION: version },
+                  },
+                }),
+            }),
+          ),
+        );
+        const runtime = yield* adapter.openSession({
+          threadId: ThreadId.make(`thread-copilot-steering-${suffix}`),
+          providerSessionId: ProviderSessionId.make(`provider-session-copilot-steering-${suffix}`),
+          modelSelection: { instanceId, model: "default" },
+          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: process.cwd(),
+          }),
+        });
+        return runtime.providerSession.capabilities.turns.supportsSteeringByInterruptRestart;
       });
+
+      // Copilot 1.0.106 stopped cancelling background subagents with the active turn.
+      assert.isFalse(yield* steeringAfterInitialize("1.0.105"));
+      assert.isTrue(yield* steeringAfterInitialize("1.0.106"));
     }).pipe(Effect.provide(layerTest)),
   );
 

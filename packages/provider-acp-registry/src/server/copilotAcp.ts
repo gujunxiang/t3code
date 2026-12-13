@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import type * as AcpSchema from "effect-acp/compat";
 import * as AcpErrors from "effect-acp/errors";
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel";
+import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import type {
   AcpAdapterV2ExtensionContext,
   AcpAdapterV2SubagentUpdate,
@@ -14,6 +15,18 @@ const COPILOT_META_KEY = "github.com/copilot";
 const COPILOT_SESSION_EVENT = "github.com/copilot/sessionEvent";
 export const COPILOT_NATIVE_SESSION_ALIAS_ENVIRONMENT_KEY = "COPILOT_AGENT_SESSION_ID";
 export const COPILOT_NATIVE_SESSION_ALIAS_MIN_VERSION = "1.0.124";
+const COPILOT_INTERRUPT_RESTART_STEERING_MIN_VERSION = "1.0.106";
+
+/** Older Copilot CLIs cancel their background subagents along with the active turn. */
+export function copilotSupportsInterruptRestartSteering(
+  version: string | null | undefined,
+): boolean {
+  const normalized = version?.trim();
+  if (normalized === undefined || normalized.length === 0 || parseSemver(normalized) === null) {
+    return false;
+  }
+  return compareSemverVersions(normalized, COPILOT_INTERRUPT_RESTART_STEERING_MIN_VERSION) >= 0;
+}
 
 export const copilotClientCapabilitiesMeta = {
   [COPILOT_META_KEY]: {

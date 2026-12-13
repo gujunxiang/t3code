@@ -4863,6 +4863,7 @@
   "5200d1e06ba2b6af": "No hay clave de cifrado en tu Llavero. Inicia sesión una vez en ese navegador y vuelve a intentarlo.",
   "5ca851d41763ed6e": "Concede a T3 Code acceso total al disco en Ajustes del Sistema → Privacidad y seguridad y vuelve a intentarlo.",
   "0014fd338f658c7e": "Cierra primero el navegador para poder leer su base de datos de cookies.",
+  "99cbe50f15f881ea": "La App-Bound Encryption de Windows impide que T3 Code descifre las cookies de este navegador.",
   "a9c9b92f663fa340": "No se puede importar desde este navegador en esta plataforma.",
   "d8429a8868b599d8": "No se pudo acceder al llavero del sistema. Asegúrate de que el llavero de tu escritorio está en ejecución y desbloqueado y vuelve a intentarlo.",
   "a243612ac78996e2": "Ese navegador ya no está disponible para importar.",
@@ -14156,5 +14157,6 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "dba49fc93fd524c8": "T3 Code encontró claves de cifrado del navegador, pero ninguna pudo descifrar sus cookies. Vuelve a iniciar sesión en ese navegador y reinténtalo."
 }

@@ -10,13 +10,21 @@ const BROWSER_IMPORT_SOURCE_IDS = [
   "vivaldi",
   "opera",
   "arc",
+  "dia",
+  "ardia",
   "helium",
+  "egolite",
   "firefox",
   "zen",
   "safari",
 ] as const;
 
-export const BrowserImportSourceId = Schema.Literals(BROWSER_IMPORT_SOURCE_IDS);
+const DISCOVERED_BROWSER_SOURCE_ID_PATTERN = /^discovered:(chromium|firefox):[0-9a-f]{16}$/;
+
+export const BrowserImportSourceId = Schema.Union([
+  Schema.Literals(BROWSER_IMPORT_SOURCE_IDS),
+  Schema.String.check(Schema.isPattern(DISCOVERED_BROWSER_SOURCE_ID_PATTERN)),
+]);
 export type BrowserImportSourceId = typeof BrowserImportSourceId.Type;
 
 export const BrowserImportUnavailableReason = Schema.Literals([
@@ -25,6 +33,7 @@ export const BrowserImportUnavailableReason = Schema.Literals([
   "keychainItemMissing",
   "needsFullDiskAccess",
   "browserRunning",
+  "appBoundEncryption",
   "unsupportedPlatform",
 ]);
 export type BrowserImportUnavailableReason = typeof BrowserImportUnavailableReason.Type;
@@ -32,6 +41,7 @@ export type BrowserImportUnavailableReason = typeof BrowserImportUnavailableReas
 export const BrowserImportFailureReason = Schema.Literals([
   ...BrowserImportUnavailableReason.literals,
   "keychainUnavailable",
+  "keyMismatch",
   "unknownSource",
   "unknownSourceProfile",
   "sessionUnavailable",
@@ -63,6 +73,14 @@ export const BrowserImportInput = Schema.Struct({
 });
 export type BrowserImportInput = typeof BrowserImportInput.Type;
 
+export const DesktopPreviewListBrowserImportSourcesInputSchema = Schema.UndefinedOr(
+  Schema.Struct({
+    scan: Schema.optional(Schema.Boolean),
+  }),
+);
+export type DesktopPreviewListBrowserImportSourcesInput =
+  typeof DesktopPreviewListBrowserImportSourcesInputSchema.Type;
+
 export const DesktopPreviewImportCookiesInputSchema = Schema.Struct({
   environmentId: TrimmedNonEmptyString,
   sourceId: BrowserImportSourceId,
@@ -85,6 +103,8 @@ const BROWSER_IMPORT_UNAVAILABLE_COPY: Readonly<Record<BrowserImportUnavailableR
   needsFullDiskAccess:
     "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
   browserRunning: "Quit the browser first so its cookie database can be read.",
+  appBoundEncryption:
+    "Windows App-Bound Encryption prevents T3 Code from decrypting this browser's cookies.",
   unsupportedPlatform: "Importing from this browser isn't possible on this platform.",
 };
 
@@ -92,6 +112,8 @@ export const BROWSER_IMPORT_FAILURE_COPY: Readonly<Record<BrowserImportFailureRe
   ...BROWSER_IMPORT_UNAVAILABLE_COPY,
   keychainUnavailable:
     "The system keyring could not be accessed. Make sure your desktop keyring is running and unlocked, then retry.",
+  keyMismatch:
+    "T3 Code found browser encryption keys, but none could decrypt its cookies. Sign in to that browser again, then retry.",
   unknownSource: "That browser is no longer available to import from.",
   unknownSourceProfile: "That browser profile no longer exists.",
   sessionUnavailable: "The target profile could not be opened.",

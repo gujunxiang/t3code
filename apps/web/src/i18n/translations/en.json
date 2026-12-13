@@ -55,6 +55,7 @@
   "5200d1e06ba2b6af": "No encryption key in your Keychain. Sign in to that browser once, then retry.",
   "5ca851d41763ed6e": "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
   "0014fd338f658c7e": "Quit the browser first so its cookie database can be read.",
+  "99cbe50f15f881ea": "Windows App-Bound Encryption prevents T3 Code from decrypting this browser's cookies.",
   "a9c9b92f663fa340": "Importing from this browser isn't possible on this platform.",
   "d8429a8868b599d8": "The system keyring could not be accessed. Make sure your desktop keyring is running and unlocked, then retry.",
   "a243612ac78996e2": "That browser is no longer available to import from.",
@@ -17444,10 +17445,22 @@
   "093c68324c1b1280": "Add profile",
   "1f404c456e5b2a0b": "Blank profile",
   "d7671e975097e9e4": "You’ve reached the profile limit",
-  "a56f001b70acbcf6": "Import from",
   "8911e269f60273b8": "Looking for browsers…",
   "31188371d185c25a": "No supported browsers found",
   "c34451bfdacbb0a5": "Connect to an environment to import cookies",
+  "8a7129ab1c58d806": "Import from installed browsers",
+  "2b9ca1a1ab9b7d5b": "Scanning for other browsers…",
+  "7ccc9e2ee2e15610": "Scan for other browsers",
+  "ea73e29033832f9a": "Couldn’t scan for browsers. Try again.",
+  "73b90d7e645015e7": "No other compatible browsers found.",
+  "a599343f7ed01809": "Couldn’t load browsers. Try again.",
+  "4fc7af3ae267692a": [
+    [
+      "count",
+      "plural",
+      { "one": [["formatted"], " profile"], "other": [["formatted"], " profiles"] }
+    ]
+  ],
   "c7bc4b65e857c63e": "Clear cookies and cache",
   "78dd698804a59bd5": "Remove profile and data",
   "17167cfc58aefeb5": [
@@ -23155,5 +23168,7 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "dba49fc93fd524c8": "T3 Code found browser encryption keys, but none could decrypt its cookies. Sign in to that browser again, then retry.",
+  "4c68e332dcfd37cc": "Scan to detect other browsers installed on this machine."
 }

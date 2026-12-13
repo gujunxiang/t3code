@@ -68,6 +68,7 @@
   "5200d1e06ba2b6af": "Kein Verschlüsselungsschlüssel in deinem Schlüsselbund. Melde dich einmal in diesem Browser an und versuche es dann erneut.",
   "5ca851d41763ed6e": "Gib T3 Code in Systemeinstellungen → Datenschutz & Sicherheit den Festplattenvollzugriff und versuche es dann erneut.",
   "0014fd338f658c7e": "Beende zuerst den Browser, damit seine Cookie-Datenbank gelesen werden kann.",
+  "99cbe50f15f881ea": "Windows App-Bound Encryption verhindert, dass T3 Code die Cookies dieses Browsers entschlüsseln kann.",
   "a9c9b92f663fa340": "Der Import aus diesem Browser ist auf dieser Plattform nicht möglich.",
   "d8429a8868b599d8": "Auf den System-Schlüsselbund konnte nicht zugegriffen werden. Stelle sicher, dass der Schlüsselbund deines Desktops läuft und entsperrt ist, und versuche es dann erneut.",
   "a243612ac78996e2": "Aus diesem Browser kann nicht mehr importiert werden.",
@@ -17732,10 +17733,18 @@
   "093c68324c1b1280": "Profil hinzufügen",
   "1f404c456e5b2a0b": "Leeres Profil",
   "d7671e975097e9e4": "Du hast das Profillimit erreicht",
-  "a56f001b70acbcf6": "Importieren aus",
   "8911e269f60273b8": "Browser werden gesucht…",
   "31188371d185c25a": "Keine unterstützten Browser gefunden",
   "c34451bfdacbb0a5": "Verbinde dich mit einer Umgebung, um Cookies zu importieren",
+  "8a7129ab1c58d806": "Aus installierten Browsern importieren",
+  "2b9ca1a1ab9b7d5b": "Andere Browser werden gesucht…",
+  "7ccc9e2ee2e15610": "Nach anderen Browsern suchen",
+  "ea73e29033832f9a": "Browser konnten nicht gesucht werden. Erneut versuchen.",
+  "73b90d7e645015e7": "Keine weiteren kompatiblen Browser gefunden.",
+  "a599343f7ed01809": "Browser konnten nicht geladen werden. Versuche es erneut.",
+  "4fc7af3ae267692a": [
+    ["count", "plural", { "one": [["formatted"], " Profil"], "other": [["formatted"], " Profile"] }]
+  ],
   "c7bc4b65e857c63e": "Cookies und Cache löschen",
   "78dd698804a59bd5": "Profil und Daten entfernen",
   "17167cfc58aefeb5": [
@@ -23525,5 +23534,7 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "dba49fc93fd524c8": "T3 Code hat Browser-Schlüssel gefunden, aber keiner konnte die Cookies entschlüsseln. Melde dich erneut in diesem Browser an und versuche es noch einmal.",
+  "4c68e332dcfd37cc": "Suche nach anderen Browsern auf diesem Computer."
 }

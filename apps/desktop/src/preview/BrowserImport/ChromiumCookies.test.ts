@@ -6,9 +6,19 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Sink from "effect/Sink";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+import { ChildProcessSpawner } from "effect/process";
 
-import { decryptChromiumValue, readChromiumCookieDatabase } from "./ChromiumCookies.ts";
+import {
+  decryptChromiumValue,
+  readChromiumCookieDatabase,
+  readChromiumCookies,
+} from "./ChromiumCookies.ts";
+import { resolveChromiumKeys } from "./ChromiumKeys.ts";
+import { LinuxBrowserSecretPath } from "./LinuxBrowserSecret.ts";
 
 const encryptChromium = (
   prefix: "v10" | "v11",
@@ -28,6 +38,38 @@ const encryptWindowsV10 = (value: string | Buffer, key: Buffer): Uint8Array => {
   const encrypted = Buffer.concat([cipher.update(value), cipher.final()]);
   return Buffer.concat([Buffer.from("v10"), nonce, encrypted, cipher.getAuthTag()]);
 };
+
+const linuxSecretLayer = (secrets: Readonly<Record<string, string>>) =>
+  Layer.merge(
+    Layer.succeed(LinuxBrowserSecretPath, "/bundled/browser-secret/t3-browser-secret"),
+    Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make((command) => {
+        const application = (command as { readonly args: ReadonlyArray<string> }).args[0] ?? "";
+        const secret = secrets[application];
+        const exitCode = secret === undefined ? 2 : 0;
+        return Effect.succeed(
+          ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(1),
+            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+            exitStatus: Effect.succeed({
+              _tag: "Exited",
+              code: ChildProcessSpawner.ExitCode(exitCode),
+            }),
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.drain,
+            stdout: Stream.encodeText(Stream.make(secret ?? "")),
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          }),
+        );
+      }),
+    ),
+  );
 
 describe("readChromiumCookieDatabase", () => {
   it("decrypts Windows v10 AES-GCM records and rejects app-bound v20 records", () => {
@@ -193,6 +235,131 @@ describe("readChromiumCookieDatabase", () => {
       expect(chips.cookies.map(({ name }) => name)).toEqual(["plain"]);
       expect(chips.undecryptable).toBe(1);
       expect(chips.undecryptableHosts).toEqual(["partitioned.example"]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("retries Linux keyring applications until a secret decrypts the cookies", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3code-chromium-cookies-",
+      });
+      const filename = `${directory}/Cookies`;
+      const goodSecret = "good-secret";
+      const goodKeys = yield* resolveChromiumKeys({
+        platform: "linux",
+        keychainService: undefined,
+        keychainAccount: undefined,
+        linuxSecretApplication: "good",
+      }).pipe(
+        Effect.provide(Layer.merge(NodeServices.layer, linuxSecretLayer({ good: goodSecret }))),
+      );
+
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`create table meta (key text primary key, value integer not null)`;
+        yield* sql`insert into meta values ('version', 23)`;
+        yield* sql`
+          create table cookies (
+            host_key text not null, name text not null, value text not null,
+            encrypted_value blob not null, path text not null, expires_utc integer not null,
+            is_secure integer not null, is_httponly integer not null, samesite integer not null,
+            top_frame_site_key text not null default ''
+          )
+        `;
+        yield* sql`insert into cookies (host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite) values
+          ('v11.example', 'v11-cookie', '', ${encryptChromium("v11", "v11 value", goodKeys.cbcV11!)}, '/', 0, 1, 0, 0)`;
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
+
+      const result = yield* readChromiumCookies({
+        cookieDatabasePath: filename,
+        keychainService: undefined,
+        keychainAccount: undefined,
+        linuxSecretApplication: "bad",
+        linuxSecretApplications: ["bad", "good"],
+        platform: "linux",
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.merge(
+            NodeServices.layer,
+            linuxSecretLayer({ bad: "bad-secret", good: goodSecret }),
+          ),
+        ),
+      );
+
+      expect(result.cookies.map(({ name, value }) => ({ name, value }))).toEqual([
+        { name: "v11-cookie", value: "v11 value" },
+      ]);
+      expect(result.undecryptable).toBe(0);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("applies legacy plausibility checks to v11 when multiple Linux secrets compete", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3code-chromium-cookies-",
+      });
+      const filename = `${directory}/Cookies`;
+      const goodSecret = "good-secret";
+      const goodKeys = yield* resolveChromiumKeys({
+        platform: "linux",
+        keychainService: undefined,
+        keychainAccount: undefined,
+        linuxSecretApplication: "good",
+      }).pipe(
+        Effect.provide(Layer.merge(NodeServices.layer, linuxSecretLayer({ good: goodSecret }))),
+      );
+      const implausibleValue = "v11\u0001value";
+
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`create table meta (key text primary key, value integer not null)`;
+        yield* sql`insert into meta values ('version', 23)`;
+        yield* sql`
+          create table cookies (
+            host_key text not null, name text not null, value text not null,
+            encrypted_value blob not null, path text not null, expires_utc integer not null,
+            is_secure integer not null, is_httponly integer not null, samesite integer not null,
+            top_frame_site_key text not null default ''
+          )
+        `;
+        yield* sql`insert into cookies (host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite) values
+          ('v11.example', 'v11-cookie', '', ${encryptChromium("v11", implausibleValue, goodKeys.cbcV11!)}, '/', 0, 1, 0, 0)`;
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
+
+      const singleSecret = yield* readChromiumCookies({
+        cookieDatabasePath: filename,
+        keychainService: undefined,
+        keychainAccount: undefined,
+        linuxSecretApplication: "good",
+        linuxSecretApplications: ["good"],
+        platform: "linux",
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.merge(NodeServices.layer, linuxSecretLayer({ good: goodSecret }))),
+      );
+      expect(singleSecret.cookies.map(({ value }) => value)).toEqual([implausibleValue]);
+
+      const error = yield* readChromiumCookies({
+        cookieDatabasePath: filename,
+        keychainService: undefined,
+        keychainAccount: undefined,
+        linuxSecretApplication: "bad",
+        linuxSecretApplications: ["bad", "good"],
+        platform: "linux",
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.merge(
+            NodeServices.layer,
+            linuxSecretLayer({ bad: "bad-secret", good: goodSecret }),
+          ),
+        ),
+        Effect.flip,
+      );
+      expect(error.reason).toBe("keyMismatch");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

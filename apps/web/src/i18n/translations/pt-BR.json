@@ -65,6 +65,7 @@
   "5200d1e06ba2b6af": "Não há chave de criptografia no seu Keychain. Entre nesse navegador uma vez e tente novamente.",
   "5ca851d41763ed6e": "Dê ao T3 Code Acesso Total ao Disco em Ajustes do Sistema → Privacidade e Segurança e tente novamente.",
   "0014fd338f658c7e": "Feche o navegador primeiro para que o banco de dados de cookies possa ser lido.",
+  "99cbe50f15f881ea": "A App-Bound Encryption do Windows impede que o T3 Code descriptografe os cookies deste navegador.",
   "a9c9b92f663fa340": "Não é possível importar deste navegador nesta plataforma.",
   "d8429a8868b599d8": "Não foi possível acessar o keyring do sistema. Verifique se o keyring da área de trabalho está em execução e desbloqueado e tente novamente.",
   "a243612ac78996e2": "Esse navegador não está mais disponível para importação.",
@@ -17680,10 +17681,18 @@
   "093c68324c1b1280": "Adicionar perfil",
   "1f404c456e5b2a0b": "Perfil em branco",
   "d7671e975097e9e4": "Você atingiu o limite de perfis",
-  "a56f001b70acbcf6": "Importar de",
   "8911e269f60273b8": "Procurando navegadores…",
   "31188371d185c25a": "Nenhum navegador compatível encontrado",
   "c34451bfdacbb0a5": "Conecte-se a um ambiente para importar cookies",
+  "8a7129ab1c58d806": "Importar de navegadores instalados",
+  "2b9ca1a1ab9b7d5b": "Procurando outros navegadores…",
+  "7ccc9e2ee2e15610": "Procurar outros navegadores",
+  "ea73e29033832f9a": "Não foi possível procurar navegadores. Tente novamente.",
+  "73b90d7e645015e7": "Nenhum outro navegador compatível encontrado.",
+  "a599343f7ed01809": "Não foi possível carregar os navegadores. Tente novamente.",
+  "4fc7af3ae267692a": [
+    ["count", "plural", { "one": [["formatted"], " perfil"], "other": [["formatted"], " perfis"] }]
+  ],
   "c7bc4b65e857c63e": "Limpar cookies e cache",
   "78dd698804a59bd5": "Remover perfil e dados",
   "17167cfc58aefeb5": [
@@ -23463,5 +23472,7 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
+  "dba49fc93fd524c8": "O T3 Code encontrou chaves de criptografia do navegador, mas nenhuma conseguiu descriptografar os cookies. Entre novamente nesse navegador e tente de novo.",
+  "4c68e332dcfd37cc": "Procure outros navegadores instalados neste computador."
 }

@@ -68,6 +68,7 @@
   "5200d1e06ba2b6af": "Brak klucza szyfrowania w Twoim Pęku kluczy. Zaloguj się raz w tej przeglądarce, a następnie spróbuj ponownie.",
   "5ca851d41763ed6e": "Nadaj T3 Code pełny dostęp do dysku w Ustawienia systemowe → Prywatność i ochrona, a następnie spróbuj ponownie.",
   "0014fd338f658c7e": "Najpierw zamknij przeglądarkę, aby można było odczytać jej bazę plików cookie.",
+  "99cbe50f15f881ea": "Windows App-Bound Encryption uniemożliwia T3 Code odszyfrowanie plików cookie tej przeglądarki.",
   "a9c9b92f663fa340": "Import z tej przeglądarki nie jest możliwy na tej platformie.",
   "d8429a8868b599d8": "Nie udało się uzyskać dostępu do systemowego pęku kluczy. Upewnij się, że pęk kluczy pulpitu działa i jest odblokowany, a następnie spróbuj ponownie.",
   "a243612ac78996e2": "Ta przeglądarka nie jest już dostępna do importu.",
@@ -19071,10 +19072,27 @@
   "093c68324c1b1280": "Dodaj profil",
   "1f404c456e5b2a0b": "Pusty profil",
   "d7671e975097e9e4": "Osiągnięto limit profili",
-  "a56f001b70acbcf6": "Importuj z",
   "8911e269f60273b8": "Wyszukiwanie przeglądarek…",
   "31188371d185c25a": "Nie znaleziono obsługiwanych przeglądarek",
   "c34451bfdacbb0a5": "Połącz się ze środowiskiem, aby zaimportować pliki cookies",
+  "8a7129ab1c58d806": "Importuj z zainstalowanych przeglądarek",
+  "2b9ca1a1ab9b7d5b": "Wyszukiwanie innych przeglądarek…",
+  "7ccc9e2ee2e15610": "Wyszukaj inne przeglądarki",
+  "ea73e29033832f9a": "Nie udało się wyszukać przeglądarek. Spróbuj ponownie.",
+  "73b90d7e645015e7": "Nie znaleziono innych zgodnych przeglądarek.",
+  "a599343f7ed01809": "Nie udało się wczytać przeglądarek. Spróbuj ponownie.",
+  "4fc7af3ae267692a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " profil"],
+        "few": [["formatted"], " profile"],
+        "many": [["formatted"], " profili"],
+        "other": [["formatted"], " profili"]
+      }
+    ]
+  ],
   "c7bc4b65e857c63e": "Wyczyść pliki cookies i cache",
   "78dd698804a59bd5": "Usuń profil i dane",
   "17167cfc58aefeb5": [
@@ -25099,5 +25117,7 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+  "dba49fc93fd524c8": "T3 Code znalazł klucze szyfrowania przeglądarki, ale żaden nie pozwolił odszyfrować jej plików cookie. Zaloguj się ponownie w tej przeglądarce i spróbuj jeszcze raz.",
+  "4c68e332dcfd37cc": "Wyszukaj inne przeglądarki zainstalowane na tym komputerze."
 }

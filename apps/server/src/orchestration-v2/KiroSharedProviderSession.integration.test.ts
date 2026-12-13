@@ -11,6 +11,8 @@ import {
   ProjectId,
   ProviderInstanceId,
   type ProviderReplayEntry,
+  SourceControlProviderError,
+  SourceControlProviderKind,
   ThreadId,
 } from "@t3tools/contracts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
@@ -32,6 +34,7 @@ import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import { provideDeterministicTestRuntime } from "./testkit/DeterministicRuntime.ts";
 import { layerProviderReplay } from "./testkit/ProviderReplayHarness.ts";
 
@@ -427,6 +430,21 @@ const makeRealPortDiscoveryLayer = (
   ).pipe(Layer.provide(layerReal));
 };
 
+const layerSourceControlTest = Layer.mock(
+  SourceControlProviderRegistry.SourceControlProviderRegistry,
+)({
+  resolveLink: () => Effect.undefined,
+  resolve: ({ cwd }) =>
+    Effect.fail(
+      new SourceControlProviderError({
+        provider: SourceControlProviderKind.make("unknown"),
+        operation: "resolve",
+        cwd,
+        detail: "No source control provider in tests",
+      }),
+    ),
+});
+
 describe("Kiro shared provider session through OrchestratorV2", () => {
   it.effect("keeps a sibling thread attached when one shared-session run is interrupted", () => {
     let spawnCount = 0;
@@ -638,7 +656,17 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           [alphaProviderThread.providerSessionId],
         );
       }).pipe(
-        Effect.provide(layerProviderReplay(scenario, harness)),
+        Effect.provide(
+          layerProviderReplay(scenario, harness).pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                PortScanner.layerTest,
+                FetchHttpClient.layer,
+                layerSourceControlTest,
+              ),
+            ),
+          ),
+        ),
         provideDeterministicTestRuntime,
         Effect.scoped,
       );
@@ -1006,7 +1034,17 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
         assert.notInclude(betaText, "alpha configured");
         assert.notInclude(betaText, "alpha planned");
       }).pipe(
-        Effect.provide(layerProviderReplay(scenario, harness)),
+        Effect.provide(
+          layerProviderReplay(scenario, harness).pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                PortScanner.layerTest,
+                FetchHttpClient.layer,
+                layerSourceControlTest,
+              ),
+            ),
+          ),
+        ),
         provideDeterministicTestRuntime,
         Effect.scoped,
       );
@@ -1214,12 +1252,9 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
         assert.isFalse(yield* manager.isLive(sharedProviderSessionId));
       }).pipe(
         Effect.provide(
-          Layer.merge(
-            layerProviderReplay(scenario, harness, {
-              idleTimeoutMs: 60_000,
-              portDiscoveryLayer,
-            }),
-            FetchHttpClient.layer,
+          layerProviderReplay(scenario, harness).pipe(
+            Layer.provideMerge(Layer.merge(portDiscoveryLayer, layerSourceControlTest)),
+            Layer.provideMerge(FetchHttpClient.layer),
           ),
         ),
         provideDeterministicTestRuntime,

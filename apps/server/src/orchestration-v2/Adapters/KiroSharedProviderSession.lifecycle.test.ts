@@ -39,13 +39,12 @@ import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 
 const testLayer = Layer.mergeAll(
   NodeServices.layer,
-  NodeCrypto.layer,
   IdAllocator.layer,
   McpProviderSessions.layer,
   TestProviderHost.layer().pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   ),
-);
+).pipe(Layer.provideMerge(NodeCrypto.layer));
 type TestServices = Layer.Success<typeof testLayer>;
 
 const ENABLED_KIRO_SETTINGS = Schema.decodeSync(KiroSettings)({ enabled: true });

@@ -207,7 +207,9 @@ function layerKiroSharedProviderSessionReplay(
     }),
   ).pipe(
     Layer.provide(
-      Layer.mergeAll(layerHost, NodeServices.layer, NodeCrypto.layer, IdAllocator.layer),
+      Layer.mergeAll(layerHost, NodeServices.layer, IdAllocator.layer).pipe(
+        Layer.provideMerge(NodeCrypto.layer),
+      ),
     ),
     Layer.merge(
       Layer.effectDiscard(

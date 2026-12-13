@@ -68,6 +68,7 @@
   "5200d1e06ba2b6af": "Aucune clé de chiffrement dans votre Trousseau. Connectez-vous une fois à ce navigateur, puis réessayez.",
   "5ca851d41763ed6e": "Accordez à T3 Code l’accès complet au disque dans Réglages Système → Confidentialité et sécurité, puis réessayez.",
   "0014fd338f658c7e": "Quittez d’abord le navigateur pour que sa base de cookies puisse être lue.",
+  "99cbe50f15f881ea": "Le chiffrement App-Bound de Windows empêche T3 Code de déchiffrer les cookies de ce navigateur.",
   "a9c9b92f663fa340": "L’import depuis ce navigateur n’est pas possible sur cette plateforme.",
   "d8429a8868b599d8": "Impossible d’accéder au trousseau du système. Vérifiez que le trousseau de votre bureau est lancé et déverrouillé, puis réessayez.",
   "a243612ac78996e2": "Ce navigateur n’est plus disponible pour l’import.",
@@ -17733,10 +17734,18 @@
   "093c68324c1b1280": "Ajouter un profil",
   "1f404c456e5b2a0b": "Profil vierge",
   "d7671e975097e9e4": "Vous avez atteint la limite de profils",
-  "a56f001b70acbcf6": "Importer depuis",
   "8911e269f60273b8": "Recherche de navigateurs…",
   "31188371d185c25a": "Aucun navigateur pris en charge trouvé",
   "c34451bfdacbb0a5": "Connectez-vous à un environnement pour importer des cookies",
+  "8a7129ab1c58d806": "Importer depuis les navigateurs installés",
+  "2b9ca1a1ab9b7d5b": "Recherche d’autres navigateurs…",
+  "7ccc9e2ee2e15610": "Rechercher d’autres navigateurs",
+  "ea73e29033832f9a": "Impossible de rechercher les navigateurs. Réessayez.",
+  "73b90d7e645015e7": "Aucun autre navigateur compatible trouvé.",
+  "a599343f7ed01809": "Impossible de charger les navigateurs. Réessaie.",
+  "4fc7af3ae267692a": [
+    ["count", "plural", { "one": [["formatted"], " profil"], "other": [["formatted"], " profils"] }]
+  ],
   "c7bc4b65e857c63e": "Effacer les cookies et le cache",
   "78dd698804a59bd5": "Supprimer le profil et ses données",
   "17167cfc58aefeb5": [
@@ -23562,5 +23571,7 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "dba49fc93fd524c8": "T3 Code a trouvé des clés de chiffrement du navigateur, mais aucune n’a pu déchiffrer ses cookies. Reconnectez-vous à ce navigateur, puis réessayez.",
+  "4c68e332dcfd37cc": "Recherchez d’autres navigateurs installés sur cet ordinateur."
 }

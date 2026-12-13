@@ -10,11 +10,14 @@ import {
   managedPolicyDeniedMessage,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import type { Session } from "electron";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { ChildProcessSpawner } from "effect/process";
@@ -25,12 +28,20 @@ import type { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as BrowserSession from "../BrowserSession.ts";
 import { ChromiumCookieReadError, readChromiumCookies } from "./ChromiumCookies.ts";
-import type { CookieReadResult } from "./CookieDatabase.ts";
+import { windowsLocalStateUsesAppBoundEncryption } from "./ChromiumKeys.ts";
+import {
+  snapshotPinnedCookieDatabase,
+  type CookieDatabaseIdentity,
+  type CookieReadResult,
+} from "./CookieDatabase.ts";
 import { FirefoxCookieReadError, readFirefoxCookies } from "./FirefoxCookies.ts";
 import { readSafariCookies, safariAccessDenied, SafariCookieReadError } from "./SafariCookies.ts";
 import {
   BROWSER_IMPORT_SOURCES,
+  discoverBrowserImportSources,
   resolveCookieDatabase,
+  resolveDiscoveredCookieDatabase,
+  resolveChromiumLocalState,
   isSourceInstalled,
   isSourceRunning,
   listSourceProfiles,
@@ -117,7 +128,12 @@ export class BrowserCookieWriteError extends Schema.TaggedError<BrowserCookieWri
 export class BrowserImport extends Context.Service<
   BrowserImport,
   {
-    readonly listSources: Effect.Effect<ReadonlyArray<BrowserImportSource>>;
+    readonly listSources: (options?: {
+      readonly scan?: boolean | undefined;
+    }) => Effect.Effect<
+      ReadonlyArray<BrowserImportSource>,
+      BrowserImportPolicyError | PlatformError.PlatformError
+    >;
     readonly importCookies: (input: {
       readonly input: BrowserImportInput;
       readonly scope: string;
@@ -130,13 +146,26 @@ export class BrowserImport extends Context.Service<
 const unavailableReason = Effect.fn("BrowserImport.unavailableReason")(function* (
   definition: BrowserImportSourceDefinition,
   context: BrowserImportPathContext,
-): Effect.fn.Return<
-  BrowserImportUnavailableReason | undefined,
-  never,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> {
+): Effect.fn.Return<BrowserImportUnavailableReason | undefined, never, FileSystem.FileSystem> {
   if (!definition.platforms.includes(context.platform)) return "unsupportedPlatform";
   if (!(yield* isSourceInstalled(definition, context))) return "notInstalled";
+  if (context.platform === "win32" && definition.engine === "chromium") {
+    const localStatePath = yield* resolveChromiumLocalState(definition, context);
+    if (localStatePath !== undefined) {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const contents = yield* fileSystem
+        .readFileString(localStatePath)
+        .pipe(Effect.orElseSucceed(() => undefined));
+      if (
+        contents !== undefined &&
+        (yield* windowsLocalStateUsesAppBoundEncryption(contents).pipe(
+          Effect.orElseSucceed(() => false),
+        ))
+      ) {
+        return "appBoundEncryption";
+      }
+    }
+  }
   if (yield* isSourceRunning(definition, context)) return "browserRunning";
   // TCC permits stat without Full Disk Access, so a listed Safari jar may still be unreadable.
   if (definition.engine === "safari") {
@@ -212,23 +241,45 @@ export const make = Effect.gen(function* BrowserImportMake() {
   const platform = yield* HostProcess.Platform;
   const executablePath = yield* HostProcess.ExecutablePath;
   const platformServices = yield* Effect.context<
-    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Digest.Digest
   >();
   const pathContext = yield* sourcePathContext;
 
-  const listSources: Effect.Effect<ReadonlyArray<BrowserImportSource>> = Effect.forEach(
-    BROWSER_IMPORT_SOURCES,
-    Effect.fnUntraced(function* (definition) {
-      const unavailable = yield* unavailableReason(definition, pathContext);
-      return {
-        id: definition.id,
-        name: definition.name,
-        profiles:
-          unavailable === undefined ? yield* listSourceProfiles(definition, pathContext) : [],
-        ...(unavailable === undefined ? {} : { unavailable }),
-      } satisfies BrowserImportSource;
-    }),
-  ).pipe(Effect.provide(platformServices));
+  // Unlisted browser roots are populated only after an explicit user-triggered scan.
+  const scannedDefinitions = yield* Ref.make<ReadonlyArray<BrowserImportSourceDefinition>>([]);
+
+  const listSources = Effect.fn("BrowserImport.listSources")(function* (options?: {
+    readonly scan?: boolean | undefined;
+  }) {
+    if (options?.scan) {
+      yield* checkBrowserImportPolicy(managedPolicy.read);
+    }
+    const definitions: ReadonlyArray<BrowserImportSourceDefinition> = options?.scan
+      ? yield* discoverBrowserImportSources(pathContext).pipe(
+          Effect.tap((all) =>
+            Ref.set(
+              scannedDefinitions,
+              all.filter((definition) => definition.id.startsWith("discovered:")),
+            ),
+          ),
+          Effect.provide(platformServices),
+        )
+      : [...BROWSER_IMPORT_SOURCES, ...(yield* Ref.get(scannedDefinitions))];
+
+    return yield* Effect.forEach(
+      definitions,
+      Effect.fnUntraced(function* (definition) {
+        const unavailable = yield* unavailableReason(definition, pathContext);
+        return {
+          id: definition.id,
+          name: definition.name,
+          profiles:
+            unavailable === undefined ? yield* listSourceProfiles(definition, pathContext) : [],
+          ...(unavailable === undefined ? {} : { unavailable }),
+        } satisfies BrowserImportSource;
+      }),
+    ).pipe(Effect.provide(platformServices));
+  });
 
   const importCookies = Effect.fn("BrowserImport.importCookies")(function* (input: {
     readonly input: BrowserImportInput;
@@ -237,14 +288,36 @@ export const make = Effect.gen(function* BrowserImportMake() {
     readonly namespace?: BrowserSession.BrowserSessionPartitionNamespace;
   }) {
     yield* checkBrowserImportPolicy(managedPolicy.read);
-    const definition = BROWSER_IMPORT_SOURCES.find(
-      (candidate) => candidate.id === input.input.sourceId,
-    );
+    const definition =
+      BROWSER_IMPORT_SOURCES.find((candidate) => candidate.id === input.input.sourceId) ??
+      (yield* Ref.get(scannedDefinitions)).find(
+        (candidate) => candidate.id === input.input.sourceId,
+      );
     if (!definition) {
       return yield* new BrowserImportFailedError({
         sourceId: input.input.sourceId,
         reason: "unknownSource",
       });
+    }
+
+    if (definition.id.startsWith("discovered:")) {
+      const rootIsPinned = yield* Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const root = definition.userDataDirectory(pathContext);
+        return (
+          root !== undefined &&
+          (yield* fileSystem.realPath(root).pipe(
+            Effect.map((realRoot) => realRoot === root),
+            Effect.orElseSucceed(() => false),
+          ))
+        );
+      }).pipe(Effect.provide(platformServices));
+      if (!rootIsPinned) {
+        return yield* new BrowserImportFailedError({
+          sourceId: definition.id,
+          reason: "unknownSource",
+        });
+      }
     }
 
     const blocked = yield* unavailableReason(definition, pathContext).pipe(
@@ -277,41 +350,85 @@ export const make = Effect.gen(function* BrowserImportMake() {
     }
 
     // Re-resolve listed paths because Chromium jars may be under Network/.
-    const databasePath = yield* resolveCookieDatabase(
-      definition,
-      pathContext,
-      requestedProfile.directory,
+    const discoveredDefinition = definition.id.startsWith("discovered:");
+    const resolvedDatabase = yield* (
+      discoveredDefinition
+        ? resolveDiscoveredCookieDatabase(definition, pathContext, requestedProfile.directory).pipe(
+            Effect.map(
+              (
+                resolved,
+              ): { path: string; identity: CookieDatabaseIdentity | undefined } | undefined =>
+                resolved === undefined
+                  ? undefined
+                  : { path: resolved.path, identity: resolved.identity },
+            ),
+          )
+        : resolveCookieDatabase(definition, pathContext, requestedProfile.directory).pipe(
+            Effect.map(
+              (path): { path: string; identity: CookieDatabaseIdentity | undefined } | undefined =>
+                path === undefined ? undefined : { path, identity: undefined },
+            ),
+          )
     ).pipe(Effect.provide(platformServices));
-    if (databasePath === undefined) {
+    if (resolvedDatabase === undefined) {
       return yield* new BrowserImportFailedError({ sourceId: definition.id, reason: "readFailed" });
     }
+    const databasePath = resolvedDatabase.path;
 
-    const userDataDirectory = definition.userDataDirectory(pathContext);
+    const windowsLocalStatePath =
+      platform === "win32" && definition.engine === "chromium"
+        ? yield* resolveChromiumLocalState(definition, pathContext).pipe(
+            Effect.provide(platformServices),
+          )
+        : undefined;
+    if (
+      platform === "win32" &&
+      definition.engine === "chromium" &&
+      windowsLocalStatePath === undefined
+    ) {
+      return yield* new BrowserImportFailedError({ sourceId: definition.id, reason: "readFailed" });
+    }
     const read: Effect.Effect<
       CookieReadResult,
-      ChromiumCookieReadError | FirefoxCookieReadError | SafariCookieReadError,
+      | ChromiumCookieReadError
+      | FirefoxCookieReadError
+      | SafariCookieReadError
+      | BrowserImportFailedError,
       FileSystem.FileSystem | Path.Path | Scope.Scope | ChildProcessSpawner.ChildProcessSpawner
-    > =
-      definition.engine === "safari"
-        ? readSafariCookies(databasePath).pipe(
+    > = Effect.gen(function* () {
+      // A validated discovered path can still be redirected by swapping a parent directory.
+      const databasePathForRead =
+        resolvedDatabase.identity === undefined
+          ? databasePath
+          : yield* snapshotPinnedCookieDatabase(databasePath, resolvedDatabase.identity).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new BrowserImportFailedError({
+                    sourceId: definition.id,
+                    reason: "readFailed",
+                    cause,
+                  }),
+              ),
+            );
+      return yield* definition.engine === "safari"
+        ? readSafariCookies(databasePathForRead).pipe(
             Effect.map((cookies) => ({ cookies, undecryptable: 0, undecryptableHosts: [] })),
           )
         : definition.engine === "firefox"
-          ? readFirefoxCookies(databasePath).pipe(
+          ? readFirefoxCookies(databasePathForRead).pipe(
               Effect.map((cookies) => ({ cookies, undecryptable: 0, undecryptableHosts: [] })),
             )
           : readChromiumCookies({
-              cookieDatabasePath: databasePath,
+              cookieDatabasePath: databasePathForRead,
               keychainService: definition.keychainService,
               keychainAccount: definition.keychainAccount,
+              keychainCandidates: definition.keychainCandidates,
               linuxSecretApplication: definition.linuxSecretApplication,
-              ...(platform === "win32" && userDataDirectory !== undefined
-                ? {
-                    windowsLocalStatePath: pathContext.path.join(userDataDirectory, "Local State"),
-                  }
-                : {}),
+              linuxSecretApplications: definition.linuxSecretApplications,
+              ...(windowsLocalStatePath !== undefined ? { windowsLocalStatePath } : {}),
               platform,
             });
+    });
 
     const result = yield* read.pipe(
       Effect.scoped,

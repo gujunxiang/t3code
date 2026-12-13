@@ -220,9 +220,15 @@ const BROWSER_IMPORT_FAILURE_MESSAGES: Record<BrowserImportFailureReason, string
     "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
   ),
   browserRunning: msg("Quit the browser first so its cookie database can be read."),
+  appBoundEncryption: msg(
+    "Windows App-Bound Encryption prevents T3 Code from decrypting this browser's cookies.",
+  ),
   unsupportedPlatform: msg("Importing from this browser isn't possible on this platform."),
   keychainUnavailable: msg(
     "The system keyring could not be accessed. Make sure your desktop keyring is running and unlocked, then retry.",
+  ),
+  keyMismatch: msg(
+    "T3 Code found browser encryption keys, but none could decrypt its cookies. Sign in to that browser again, then retry.",
   ),
   unknownSource: msg("That browser is no longer available to import from."),
   unknownSourceProfile: msg("That browser profile no longer exists."),

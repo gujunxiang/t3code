@@ -22,6 +22,7 @@ const LINUX_FALLBACK_PASSPHRASE = "peanuts";
 export const ChromiumKeyFailure = Schema.Literals([
   "needsKeychainApproval",
   "keychainItemMissing",
+  "keyMismatch",
   "keychainUnavailable",
   "unsupportedPlatform",
   "readFailed",
@@ -123,13 +124,17 @@ const readLinuxSecret = Effect.fn("ChromiumKeys.readLinuxSecret")(function* (app
 
 const WindowsLocalState = Schema.Struct({
   os_crypt: Schema.Struct({
-    encrypted_key: Schema.String,
+    encrypted_key: Schema.optional(Schema.String),
     app_bound_encrypted_key: Schema.optional(Schema.String),
   }),
 });
 const decodeWindowsLocalState = Schema.decodeUnknownEffect(
   Schema.fromJsonString(WindowsLocalState),
 );
+const decodeWindowsLocalStateContents = (contents: string) =>
+  decodeWindowsLocalState(contents).pipe(
+    Effect.mapError((cause) => new ChromiumKeyError({ reason: "readFailed", cause })),
+  );
 const DPAPI_PREFIX = Buffer.from("DPAPI");
 const WINDOWS_KEY_LENGTH = 32;
 const WINDOWS_DPAPI_SCRIPT =
@@ -142,11 +147,12 @@ const WINDOWS_DPAPI_SCRIPT =
 const decodeWindowsWrappedKey = Effect.fn("ChromiumKeys.decodeWindowsWrappedKey")(function* (
   contents: string,
 ) {
-  const state = yield* decodeWindowsLocalState(contents).pipe(
-    Effect.mapError((cause) => new ChromiumKeyError({ reason: "readFailed", cause })),
-  );
+  const state = yield* decodeWindowsLocalStateContents(contents);
   if (state.os_crypt.app_bound_encrypted_key !== undefined) {
     return yield* new ChromiumKeyError({ reason: "unsupportedPlatform" });
+  }
+  if (state.os_crypt.encrypted_key === undefined) {
+    return yield* new ChromiumKeyError({ reason: "readFailed" });
   }
   const wrapped = yield* Effect.fromResult(Base64.decode(state.os_crypt.encrypted_key)).pipe(
     Effect.mapError((cause) => new ChromiumKeyError({ reason: "readFailed", cause })),
@@ -156,6 +162,13 @@ const decodeWindowsWrappedKey = Effect.fn("ChromiumKeys.decodeWindowsWrappedKey"
     return yield* new ChromiumKeyError({ reason: "readFailed" });
   }
   return wrappedBuffer.subarray(DPAPI_PREFIX.length);
+});
+
+export const windowsLocalStateUsesAppBoundEncryption = Effect.fn(
+  "ChromiumKeys.windowsLocalStateUsesAppBoundEncryption",
+)(function* (contents: string) {
+  const state = yield* decodeWindowsLocalStateContents(contents);
+  return state.os_crypt.app_bound_encrypted_key !== undefined;
 });
 
 export const unwrapWindowsDpapiKey = Effect.fn("ChromiumKeys.unwrapWindowsDpapiKey")(function* (
@@ -225,48 +238,127 @@ export const readWindowsKey = Effect.fn("ChromiumKeys.readWindowsKey")(function*
   return yield* unwrapWindowsDpapiKey(yield* decodeWindowsWrappedKey(contents));
 });
 
+export interface KeychainCredentialCandidate {
+  readonly service: string;
+  readonly account: string;
+}
+
 export interface ChromiumKeyRequest {
   readonly platform: NodeJS.Platform;
   readonly keychainService: string | undefined;
   readonly keychainAccount: string | undefined;
+  readonly keychainCandidates?: ReadonlyArray<KeychainCredentialCandidate> | undefined;
   readonly linuxSecretApplication: string | undefined;
+  readonly linuxSecretApplications?: ReadonlyArray<string> | undefined;
 }
 
-export const resolveChromiumKeys = Effect.fn("ChromiumKeys.resolveChromiumKeys")(function* (
+export interface ChromiumKeyCandidateScore {
+  readonly accepted: boolean;
+  readonly score: number;
+}
+
+export const resolveChromiumKeys = Effect.fn("ChromiumKeys.resolveChromiumKeys")(function* <
+  E = never,
+  R = never,
+>(
   request: ChromiumKeyRequest,
+  scoreKey?: (keys: ChromiumKeyMaterial) => Effect.Effect<ChromiumKeyCandidateScore, E, R>,
 ): Effect.fn.Return<
   ChromiumKeyMaterial,
-  ChromiumKeyError,
-  ChildProcessSpawner.ChildProcessSpawner
+  ChromiumKeyError | E,
+  ChildProcessSpawner.ChildProcessSpawner | R
 > {
   if (request.platform === "darwin") {
-    if (!request.keychainService || !request.keychainAccount) {
+    const candidates: ReadonlyArray<KeychainCredentialCandidate> = request.keychainCandidates
+      ?.length
+      ? request.keychainCandidates
+      : request.keychainService && request.keychainAccount
+        ? [{ service: request.keychainService, account: request.keychainAccount }]
+        : [];
+    if (candidates.length === 0) {
       return yield* new ChromiumKeyError({ reason: "unsupportedPlatform" });
     }
-    const secret = yield* readKeychainSecret(request.keychainService, request.keychainAccount);
-    return { cbcV10: derive(secret, MAC_KEY_ITERATIONS) };
+    let best: { readonly keys: ChromiumKeyMaterial; readonly score: number } | undefined;
+    let missingError: ChromiumKeyError | undefined;
+    let readAnySecret = false;
+    for (const candidate of candidates) {
+      const attempt = yield* readKeychainSecret(candidate.service, candidate.account).pipe(
+        Effect.catchIf(
+          (error) => error.reason === "keychainItemMissing",
+          (error) => Effect.succeed(error),
+        ),
+      );
+      if (typeof attempt !== "string") {
+        missingError = attempt;
+        continue;
+      }
+      readAnySecret = true;
+      const keys: ChromiumKeyMaterial = { cbcV10: derive(attempt, MAC_KEY_ITERATIONS) };
+      if (scoreKey === undefined || candidates.length <= 1) return keys;
+      const verdict = yield* scoreKey(keys);
+      if (verdict.accepted) return keys;
+      if (verdict.score > 0 && (best === undefined || verdict.score > best.score)) {
+        best = { keys, score: verdict.score };
+      }
+    }
+    if (best !== undefined) {
+      return best.keys;
+    }
+    if (missingError !== undefined && !readAnySecret) {
+      return yield* missingError;
+    }
+    return yield* new ChromiumKeyError({
+      reason: readAnySecret ? "keyMismatch" : "keychainItemMissing",
+    });
   }
 
   if (request.platform === "linux") {
     // v10 always uses the fallback passphrase; a keyring secret additionally unlocks v11.
-    const keyringSecret = request.linuxSecretApplication
-      ? yield* readLinuxSecret(request.linuxSecretApplication).pipe(
-          // Missing Secret Service or keys must not block v10; explicit denial, lock, or cancellation remains a consent failure.
-          Effect.catchIf(
-            (error) => error.reason !== "needsKeychainApproval",
-            (error) => Effect.succeed(error),
-          ),
-        )
-      : undefined;
-    return {
+    const applications = request.linuxSecretApplications?.length
+      ? request.linuxSecretApplications
+      : request.linuxSecretApplication
+        ? [request.linuxSecretApplication]
+        : [];
+    const base = {
       cbcV10: derive(LINUX_FALLBACK_PASSPHRASE, LINUX_KEY_ITERATIONS),
-      ...(typeof keyringSecret === "string"
-        ? { cbcV11: derive(keyringSecret, LINUX_KEY_ITERATIONS) }
-        : keyringSecret
-          ? { cbcV11Error: keyringSecret }
-          : {}),
       cbcEmpty: derive("", LINUX_KEY_ITERATIONS),
     };
+    let best: { readonly keys: ChromiumKeyMaterial; readonly score: number } | undefined;
+    let lastError: ChromiumKeyError | undefined;
+    let readAnySecret = false;
+    for (const application of applications) {
+      const attempt = yield* readLinuxSecret(application).pipe(
+        // Missing Secret Service or keys must not block v10; explicit denial, lock, or cancellation remains a consent failure.
+        Effect.catchIf(
+          (error) => error.reason !== "needsKeychainApproval",
+          (error) => Effect.succeed(error),
+        ),
+      );
+      if (typeof attempt !== "string") {
+        lastError = attempt;
+        if (attempt.reason !== "keychainItemMissing") break;
+        continue;
+      }
+      readAnySecret = true;
+      const keys: ChromiumKeyMaterial = {
+        ...base,
+        cbcV11: derive(attempt, LINUX_KEY_ITERATIONS),
+      };
+      if (scoreKey === undefined || applications.length <= 1) return keys;
+      const verdict = yield* scoreKey(keys);
+      if (verdict.accepted) return keys;
+      if (verdict.score > 0 && (best === undefined || verdict.score > best.score)) {
+        best = { keys, score: verdict.score };
+      }
+    }
+    if (best !== undefined) return best.keys;
+    if (lastError !== undefined && lastError.reason !== "keychainItemMissing") {
+      return { ...base, cbcV11Error: lastError };
+    }
+    if (readAnySecret) {
+      return { ...base, cbcV11Error: new ChromiumKeyError({ reason: "keyMismatch" }) };
+    }
+    return lastError ? { ...base, cbcV11Error: lastError } : base;
   }
 
   return yield* new ChromiumKeyError({ reason: "unsupportedPlatform" });

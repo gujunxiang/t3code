@@ -8,6 +8,20 @@ export interface WizardTargetProfile {
   readonly name: string;
 }
 
+export interface BrowserImportSourcesBridge {
+  readonly listBrowserImportSources: (input?: {
+    readonly scan?: boolean;
+  }) => Promise<ReadonlyArray<BrowserImportSource>>;
+}
+
+export function requestBrowserImportSources(bridge: BrowserImportSourcesBridge) {
+  return bridge.listBrowserImportSources();
+}
+
+export function requestBrowserImportSourcesScan(bridge: BrowserImportSourcesBridge) {
+  return bridge.listBrowserImportSources({ scan: true });
+}
+
 export type WizardTarget =
   | { readonly kind: "new"; readonly profileId: string }
   | { readonly kind: "existing"; readonly profileId: string; readonly name: string };
@@ -136,6 +150,7 @@ export function isRetryableReason(reason: BrowserImportFailureReason): boolean {
     case "needsKeychainApproval":
     case "keychainItemMissing":
     case "keychainUnavailable":
+    case "keyMismatch":
     case "readFailed":
     case "sessionUnavailable":
     case "profileNotSaved":
@@ -161,6 +176,18 @@ export function formatSkippedDomains(
       {
         one: part`${{ domains: domains.slice(0, 3).join(", ") }} and ${{ count: domains.length - 3 }} more`,
         other: part`${{ domains: domains.slice(0, 3).join(", ") }} and ${{ count: domains.length - 3 }} more`,
+      },
+    )}`,
+  );
+}
+
+export function formatProfileCount(count: number, resolve: MessageResolver = m): string {
+  return resolve(
+    msg`${plural(
+      { count },
+      {
+        one: part`${{ formatted: count.toLocaleString() }} profile`,
+        other: part`${{ formatted: count.toLocaleString() }} profiles`,
       },
     )}`,
   );

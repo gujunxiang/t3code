@@ -65,15 +65,7 @@ import {
 import { isElectron } from "../../env";
 
 import { Badge } from "../ui/badge";
-import {
-  Menu,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuTrigger,
-} from "../ui/menu";
+import { Menu, MenuGroup, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { readLocalApi } from "~/localApi";
 
 import { toastManager } from "../ui/toast";
@@ -119,8 +111,13 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { BrowserImportWizard, type WizardTarget } from "./BrowserImportWizard";
-import type { ImportOutcome } from "./browserImportWizard.logic";
+import {
+  requestBrowserImportSources,
+  requestBrowserImportSourcesScan,
+  type ImportOutcome,
+} from "./browserImportWizard.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { BrowserImportSourcesMenu } from "./BrowserImportSourcesMenu";
 
 const FILL_VALUE = "fill";
 const RESPONSIVE_VALUE = "responsive";
@@ -1200,6 +1197,12 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   const [profilePendingClear, setProfilePendingClear] = useState<BrowserProfile | null>(null);
   const [profileRemovalError, setProfileRemovalError] = useState<string | null>(null);
   const [profileRemovalInFlight, setProfileRemovalInFlight] = useState(false);
+  const [scanningSources, setScanningSources] = useState(false);
+  const [hasScannedSources, setHasScannedSources] = useState(false);
+  const [scanFailed, setScanFailed] = useState(false);
+  const [sourcesLoadFailed, setSourcesLoadFailed] = useState(false);
+  const clientPlatform = isElectron ? window.desktopBridge?.getClientPlatform() : undefined;
+  const scanSupported = clientPlatform === "darwin" || clientPlatform === "win32";
   const serverConfigs = useServerConfigs();
   const runClearServerProfile = useAtomCommand(previewEnvironment.clearProfile, {
     reportFailure: false,
@@ -1223,6 +1226,8 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
     serverProfileData.environmentIds.length,
   );
   const importInFlightRef = useRef(false);
+  const scanInFlightRef = useRef(false);
+  const sourcesRequestIdRef = useRef(0);
   const [importInFlight, setImportInFlight] = useState(false);
   const profileWritesDisabled = disabled || !settingsHydrated;
 
@@ -1315,17 +1320,43 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
     setProfilePendingRemoval(null);
   };
 
-  const importableSources = (sources ?? []).filter(
-    (source) =>
-      source.unavailable !== "notInstalled" && source.unavailable !== "unsupportedPlatform",
-  );
-
   const loadSources = () => {
-    if (!previewBridge) return;
-    void previewBridge
-      .listBrowserImportSources()
-      .then(setSources)
-      .catch(() => setSources((previous) => previous ?? []));
+    if (!previewBridge || scanInFlightRef.current) return;
+    const requestId = ++sourcesRequestIdRef.current;
+    void requestBrowserImportSources(previewBridge)
+      .then((next) => {
+        if (sourcesRequestIdRef.current !== requestId) return;
+        setSources(next);
+        setScanFailed(false);
+        setSourcesLoadFailed(false);
+      })
+      .catch(() => {
+        if (sourcesRequestIdRef.current !== requestId) return;
+        setSources((previous) => previous ?? []);
+        setSourcesLoadFailed(true);
+      });
+  };
+
+  const scanForOtherBrowsers = () => {
+    if (!previewBridge || scanInFlightRef.current) return;
+    scanInFlightRef.current = true;
+    setScanningSources(true);
+    setScanFailed(false);
+    const requestId = ++sourcesRequestIdRef.current;
+    void requestBrowserImportSourcesScan(previewBridge)
+      .then((next) => {
+        if (sourcesRequestIdRef.current !== requestId) return;
+        setSources(next);
+        setHasScannedSources(true);
+        setSourcesLoadFailed(false);
+      })
+      .catch(() => {
+        if (sourcesRequestIdRef.current === requestId) setScanFailed(true);
+      })
+      .finally(() => {
+        scanInFlightRef.current = false;
+        setScanningSources(false);
+      });
   };
 
   const runWizardImport = async (
@@ -1358,9 +1389,16 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
     sourceId: BrowserImportSource["id"],
   ): Promise<BrowserImportSource | undefined> => {
     if (!previewBridge) return undefined;
+    const requestId = scanInFlightRef.current ? null : ++sourcesRequestIdRef.current;
     try {
-      const latest = await previewBridge.listBrowserImportSources();
-      setSources(latest);
+      const latest = await requestBrowserImportSources(previewBridge);
+      if (
+        requestId !== null &&
+        !scanInFlightRef.current &&
+        sourcesRequestIdRef.current === requestId
+      ) {
+        setSources(latest);
+      }
       return latest.find((source) => source.id === sourceId);
     } catch {
       return undefined;
@@ -1401,48 +1439,30 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
             ) : null}
             <MenuSeparator />
             <MenuGroup>
-              <MenuGroupLabel>
-                <T>Import from</T>
-              </MenuGroupLabel>
-              {cookieImportDenial !== undefined ? (
-                <MenuItem disabled>{cookieImportDenial}</MenuItem>
-              ) : sources === null ? (
-                <MenuItem disabled>
-                  <T>Looking for browsers…</T>
-                </MenuItem>
-              ) : importableSources.length === 0 ? (
-                <MenuItem disabled>
-                  <T>No supported browsers found</T>
-                </MenuItem>
-              ) : (
-                <>
-                  {importableSources.map((source) => (
-                    <MenuItem
-                      key={source.id}
-                      disabled={!settingsHydrated || primaryEnvironment == null}
-                      onClick={() => {
-                        if (!settingsHydrated || primaryEnvironment == null) return;
-                        setImportSession({
-                          source,
-                          environmentId: primaryEnvironment.environmentId,
-                          environmentName: resolveEnvironmentOptionLabel({
-                            isPrimary: true,
-                            environmentId: primaryEnvironment.environmentId,
-                            runtimeLabel: primaryEnvironment.label,
-                          }),
-                        });
-                      }}
-                    >
-                      {source.name}
-                    </MenuItem>
-                  ))}
-                  {primaryEnvironment == null ? (
-                    <MenuItem disabled>
-                      <T>Connect to an environment to import cookies</T>
-                    </MenuItem>
-                  ) : null}
-                </>
-              )}
+              <BrowserImportSourcesMenu
+                sources={sources}
+                cookieImportDenial={cookieImportDenial}
+                scanSupported={scanSupported}
+                environmentConnected={primaryEnvironment != null}
+                selectable={settingsHydrated && primaryEnvironment != null}
+                scanning={scanningSources}
+                hasScanned={hasScannedSources}
+                scanFailed={scanFailed}
+                sourcesLoadFailed={sourcesLoadFailed}
+                onScan={scanForOtherBrowsers}
+                onSelect={(source) => {
+                  if (!settingsHydrated || primaryEnvironment == null) return;
+                  setImportSession({
+                    source,
+                    environmentId: primaryEnvironment.environmentId,
+                    environmentName: resolveEnvironmentOptionLabel({
+                      isPrimary: true,
+                      environmentId: primaryEnvironment.environmentId,
+                      runtimeLabel: primaryEnvironment.label,
+                    }),
+                  });
+                }}
+              />
             </MenuGroup>
           </MenuPopup>
         </Menu>

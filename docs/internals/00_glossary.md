@@ -46,3 +46,13 @@ Shared vocabulary across T3 Code. Architecture and lifecycle constraints belong 
 | Idle compaction      | A **compaction** T3 Code starts for an idle **thread** under its configured policy.                                                  |
 | Automatic compaction | A **compaction** the **provider** starts on its own when its context threshold is reached.                                           |
 | Process mode         | Whether a **provider instance** starts one OS process per **provider thread**, or one shared process serves all of them.             |
+
+## Browser and preview
+
+| Term                      | Meaning                                                                                                                                                         |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser profile           | A T3 Code preview-browser profile: a named partition with its own cookies, storage, and login state.                                                            |
+| Browser import source     | An installed browser family and the platform-specific locations and credentials T3 Code needs to copy its cookies.                                              |
+| Discovered browser source | A browser import source found by an explicit scan rather than present in the built-in registry. It has an opaque ID derived from its engine and canonical root. |
+| Cookie key provider       | The OS mechanism that supplies a browser's cookie-encryption key, such as macOS Keychain, Windows DPAPI, or Linux libsecret.                                    |
+| App-Bound Encryption      | A Windows Chromium protection that binds the cookie key to the browser's own elevation service, so other processes cannot decrypt those cookies.                |

@@ -1,14 +1,21 @@
 import type { BrowserImportSourceId, BrowserImportSourceProfile } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
+import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as SqlClient from "effect/sql/SqlClient";
+
+import {
+  windowsLocalStateUsesAppBoundEncryption,
+  type KeychainCredentialCandidate,
+} from "./ChromiumKeys.ts";
+import type { CookieDatabaseIdentity } from "./CookieDatabase.ts";
 
 export type BrowserImportEngine = "chromium" | "firefox" | "safari";
 
@@ -31,8 +38,13 @@ export interface BrowserImportSourceDefinition {
   readonly alternateLinuxRoots?: (context: BrowserImportPathContext) => ReadonlyArray<string>;
   readonly keychainService?: string;
   readonly keychainAccount?: string;
+  readonly keychainCandidates?: ReadonlyArray<KeychainCredentialCandidate>;
   readonly linuxSecretApplication?: string;
+  readonly linuxSecretApplications?: ReadonlyArray<string>;
 }
+
+const isDiscoveredSource = (definition: BrowserImportSourceDefinition): boolean =>
+  definition.id.startsWith("discovered:");
 
 const macApplicationSupport = (
   context: BrowserImportPathContext,
@@ -47,6 +59,7 @@ const chromiumSource = (input: {
   readonly macSegments: ReadonlyArray<string>;
   readonly linuxSegments?: ReadonlyArray<string>;
   readonly linuxSecretApplication?: string;
+  readonly linuxSecretApplications?: ReadonlyArray<string>;
   readonly windowsSegments?: ReadonlyArray<string>;
 }): BrowserImportSourceDefinition => ({
   id: input.id,
@@ -62,6 +75,9 @@ const chromiumSource = (input: {
   ...(input.linuxSecretApplication === undefined
     ? {}
     : { linuxSecretApplication: input.linuxSecretApplication }),
+  ...(input.linuxSecretApplications === undefined
+    ? {}
+    : { linuxSecretApplications: input.linuxSecretApplications }),
   userDataDirectory: (context) => {
     if (context.platform === "darwin") return macApplicationSupport(context, ...input.macSegments);
     if (context.platform === "win32") {
@@ -90,6 +106,7 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     macSegments: ["Google", "Chrome"],
     linuxSegments: ["google-chrome"],
     linuxSecretApplication: "chrome",
+    windowsSegments: ["Google", "Chrome", "User Data"],
   }),
   chromiumSource({
     id: "chromium",
@@ -108,6 +125,7 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     macSegments: ["Microsoft Edge"],
     linuxSegments: ["microsoft-edge"],
     linuxSecretApplication: "msedge",
+    windowsSegments: ["Microsoft", "Edge", "User Data"],
   }),
   chromiumSource({
     id: "brave",
@@ -145,6 +163,23 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     macSegments: ["Arc", "User Data"],
   }),
   chromiumSource({
+    id: "dia",
+    name: "Dia",
+    keychainService: "Dia Safe Storage",
+    keychainAccount: "Dia",
+    macSegments: ["Dia", "User Data"],
+  }),
+  chromiumSource({
+    id: "ardia",
+    name: "Ardia",
+    keychainService: "Ardia Safe Storage",
+    keychainAccount: "Ardia",
+    macSegments: ["com.ardia.browser", "Chromium"],
+    linuxSegments: ["ardia"],
+    linuxSecretApplication: "ardia",
+    linuxSecretApplications: ["ardia", "chromium", "chrome"],
+  }),
+  chromiumSource({
     id: "helium",
     name: "Helium",
     keychainService: "Helium Storage Key",
@@ -154,6 +189,13 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     windowsSegments: ["imput", "Helium", "User Data"],
     // Helium retains Chromium's libsecret application name on Linux.
     linuxSecretApplication: "chromium",
+  }),
+  chromiumSource({
+    id: "egolite",
+    name: "ego lite",
+    keychainService: "ego safe storage",
+    keychainAccount: "ego",
+    macSegments: ["Citro Labs", "ego lite"],
   }),
   {
     id: "safari",
@@ -233,13 +275,122 @@ const cookieDatabaseCandidatePaths = (
   ];
 };
 
+// Prefix check on resolved paths preserves case on Windows too (unlike path.win32.relative).
+const isWithinRoot = (
+  path: Path.Path,
+  root: string,
+  candidate: string,
+  caseInsensitive = false,
+): boolean => {
+  const resolveCase = (value: string) => (caseInsensitive ? value.toLowerCase() : value);
+  const resolvedRoot = resolveCase(path.resolve(root));
+  const resolvedCandidate = resolveCase(path.resolve(resolvedRoot, candidate));
+  if (resolvedCandidate === resolvedRoot) return true;
+  const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : `${resolvedRoot}${path.sep}`;
+  return resolvedCandidate.startsWith(prefix);
+};
+
+const resolveFileWithinRootIdentity = Effect.fnUntraced(function* (
+  root: string,
+  candidate: string,
+  context: BrowserImportPathContext,
+  requirePinnedRoot: boolean,
+) {
+  const caseInsensitive = context.platform === "win32";
+  if (!isWithinRoot(context.path, root, candidate, caseInsensitive)) return undefined;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const info = yield* fileSystem.stat(candidate).pipe(
+    Effect.map((value) => (value.type === "File" ? value : undefined)),
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (info === undefined) return undefined;
+  return yield* Effect.gen(function* () {
+    const [realRoot, realCandidate] = yield* Effect.all([
+      fileSystem.realPath(root),
+      fileSystem.realPath(candidate),
+    ]);
+    if (requirePinnedRoot && realRoot !== root) return undefined;
+    if (!isWithinRoot(context.path, realRoot, realCandidate, caseInsensitive)) {
+      return undefined;
+    }
+    const realInfo = yield* fileSystem
+      .stat(realCandidate)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (
+      realInfo === undefined ||
+      realInfo.dev !== info.dev ||
+      Option.getOrUndefined(realInfo.ino) !== Option.getOrUndefined(info.ino)
+    ) {
+      return undefined;
+    }
+    return {
+      path: realCandidate,
+      identity: {
+        device: info.dev,
+        inode: Option.getOrUndefined(info.ino),
+        directory: context.path.dirname(realCandidate),
+      } satisfies CookieDatabaseIdentity,
+    };
+  }).pipe(Effect.orElseSucceed(() => undefined));
+});
+
+const resolveFileWithinRoot = (
+  root: string,
+  candidate: string,
+  context: BrowserImportPathContext,
+  requirePinnedRoot: boolean,
+) =>
+  resolveFileWithinRootIdentity(root, candidate, context, requirePinnedRoot).pipe(
+    Effect.map((resolved) => resolved?.path),
+  );
+
+const isPinnedRootUnchanged = Effect.fnUntraced(function* (root: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  return yield* fileSystem.realPath(root).pipe(
+    Effect.map((realRoot) => realRoot === root),
+    Effect.orElseSucceed(() => false),
+  );
+});
+
+export const resolveChromiumLocalState = Effect.fnUntraced(function* (
+  definition: BrowserImportSourceDefinition,
+  context: BrowserImportPathContext,
+) {
+  const root = definition.userDataDirectory(context);
+  if (root === undefined) return undefined;
+  const candidate = context.path.join(root, "Local State");
+  if (!isDiscoveredSource(definition)) return candidate;
+  return yield* resolveFileWithinRoot(root, candidate, context, true);
+});
+
+export const resolveDiscoveredCookieDatabase = Effect.fnUntraced(function* (
+  definition: BrowserImportSourceDefinition,
+  context: BrowserImportPathContext,
+  profileDirectory: string,
+) {
+  const root = definition.userDataDirectory(context);
+  if (root === undefined) return undefined;
+  for (const candidate of cookieDatabaseCandidatePaths(definition, context, profileDirectory)) {
+    const resolved = yield* resolveFileWithinRootIdentity(root, candidate, context, true);
+    if (resolved !== undefined) return resolved;
+  }
+  return undefined;
+});
+
 export const resolveCookieDatabase = Effect.fnUntraced(function* (
   definition: BrowserImportSourceDefinition,
   context: BrowserImportPathContext,
   profileDirectory: string,
 ) {
+  if (isDiscoveredSource(definition)) {
+    return (yield* resolveDiscoveredCookieDatabase(definition, context, profileDirectory))?.path;
+  }
+  const root = definition.userDataDirectory(context);
+  if (root === undefined) return undefined;
   for (const candidate of cookieDatabaseCandidatePaths(definition, context, profileDirectory)) {
-    if (yield* databaseFileExists(candidate)) return candidate;
+    if (yield* databaseFileExists(candidate)) {
+      return candidate;
+    }
   }
   return undefined;
 });
@@ -249,6 +400,8 @@ export function parseFirefoxProfiles(
   ini: string,
   path: Path.Path,
   root: string,
+  allowExternalProfiles = true,
+  caseInsensitivePaths = false,
 ): ReadonlyArray<BrowserImportSourceProfile> {
   const profiles: BrowserImportSourceProfile[] = [];
   let current: { name?: string; path?: string; isRelative?: string } | null = null;
@@ -265,15 +418,17 @@ export function parseFirefoxProfiles(
 
       let directory: string | undefined;
       if (isRelative) {
-        if (!path.isAbsolute(candidate)) {
-          const resolved = path.resolve(root, candidate);
-          const relative = path.relative(root, resolved);
-          const escapesRoot =
-            relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
-          if (!escapesRoot) directory = path.normalize(candidate);
+        if (
+          !path.isAbsolute(candidate) &&
+          isWithinRoot(path, root, candidate, caseInsensitivePaths)
+        ) {
+          directory = path.normalize(candidate);
         }
-      } else if (path.isAbsolute(candidate)) {
-        // IsRelative=0 permits custom roots outside Firefox's standard directory.
+      } else if (
+        path.isAbsolute(candidate) &&
+        (allowExternalProfiles || isWithinRoot(path, root, candidate, caseInsensitivePaths))
+      ) {
+        // IsRelative=0 permits custom roots outside Firefox's standard directory for known sources.
         directory = path.normalize(candidate);
       }
 
@@ -326,6 +481,7 @@ export const sourcePathContext = Effect.gen(function* () {
 });
 
 const LocalState = Schema.Struct({
+  browser: Schema.optional(Schema.Unknown),
   profile: Schema.optional(
     Schema.Struct({
       info_cache: Schema.optional(
@@ -335,6 +491,25 @@ const LocalState = Schema.Struct({
   ),
 });
 const decodeLocalState = Schema.decodeUnknownEffect(Schema.fromJsonString(LocalState));
+
+// Electron writes Local State and info_cache too; only Chrome's browser UI prefs distinguish a browser.
+const BROWSER_UI_PREF_KEYS = new Set([
+  "first_run_finished",
+  "last_redirect_origin",
+  "window_placement",
+  "pdf_infobar_last_shown",
+  "pdf_infobar_times_shown",
+  "enabled_labs_experiments",
+  "has_seen_welcome_page",
+  "default_browser_setting_enabled",
+  "show_home_button",
+]);
+
+const hasBrowserUiPreferences = (browser: unknown): boolean =>
+  typeof browser === "object" &&
+  browser !== null &&
+  !Array.isArray(browser) &&
+  Object.keys(browser).some((key) => BROWSER_UI_PREF_KEYS.has(key));
 
 const isSafeProfileDirectory = (directory: string): boolean =>
   directory.length > 0 &&
@@ -456,18 +631,42 @@ const listSourceProfilesInDirectory = Effect.fnUntraced(function* (
     return yield* listSafariProfiles(context, root);
   }
 
+  if (isDiscoveredSource(definition) && !(yield* isPinnedRootUnchanged(root))) return [];
+
   if (definition.engine === "firefox") {
-    const declared = yield* fileSystem.readFileString(context.path.join(root, "profiles.ini")).pipe(
-      Effect.map((ini) => parseFirefoxProfiles(ini, context.path, root)),
-      Effect.orElseSucceed(() => [] as ReadonlyArray<BrowserImportSourceProfile>),
-    );
+    const profilesIniPath = isDiscoveredSource(definition)
+      ? yield* resolveFileWithinRoot(root, context.path.join(root, "profiles.ini"), context, true)
+      : context.path.join(root, "profiles.ini");
+    const declared =
+      profilesIniPath === undefined
+        ? ([] as ReadonlyArray<BrowserImportSourceProfile>)
+        : yield* fileSystem.readFileString(profilesIniPath).pipe(
+            Effect.map((ini) =>
+              parseFirefoxProfiles(
+                ini,
+                context.path,
+                root,
+                !isDiscoveredSource(definition),
+                context.platform === "win32",
+              ),
+            ),
+            Effect.orElseSucceed(() => [] as ReadonlyArray<BrowserImportSourceProfile>),
+          );
     // Declared profiles may be stale or never launched; scan for unlisted stores if none has a cookie database.
     if (declared.length > 0) {
       const found = yield* Effect.forEach(declared, (profile) =>
-        Effect.forEach(
-          cookieDatabaseCandidatePaths(definition, context, profile.directory),
-          (candidate) => databaseFileExists(candidate),
-        ).pipe(Effect.map((results) => (results.some(Boolean) ? profile : undefined))),
+        (isDiscoveredSource(definition)
+          ? resolveProfileDirectoryWithinRoot(root, profile.directory, context)
+          : Effect.succeed(root)
+        ).pipe(
+          Effect.flatMap((validDirectory) =>
+            validDirectory === undefined
+              ? Effect.undefined
+              : resolveCookieDatabase(definition, context, profile.directory).pipe(
+                  Effect.map((database) => (database === undefined ? undefined : profile)),
+                ),
+          ),
+        ),
       );
       const withDatabase = found.filter((profile) => profile !== undefined);
       if (withDatabase.length > 0) {
@@ -477,13 +676,29 @@ const listSourceProfilesInDirectory = Effect.fnUntraced(function* (
 
     const fallbackDirectory =
       context.platform === "linux" ? root : context.path.join(root, "Profiles");
-    const scanned = yield* fileSystem
-      .readDirectory(fallbackDirectory)
-      .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
+    const fallbackDirectoryIsSafe =
+      !isDiscoveredSource(definition) || (yield* isNonSymlinkDirectory(fallbackDirectory));
+    const scanned = fallbackDirectoryIsSafe
+      ? yield* fileSystem
+          .readDirectory(fallbackDirectory)
+          .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>))
+      : [];
     const found = yield* Effect.forEach(scanned, (entry) => {
       const directory = context.platform === "linux" ? entry : context.path.join("Profiles", entry);
-      return resolveCookieDatabase(definition, context, directory).pipe(
-        Effect.map((database) => (database === undefined ? undefined : { directory, name: entry })),
+      return (
+        isDiscoveredSource(definition)
+          ? resolveProfileDirectoryWithinRoot(root, directory, context)
+          : Effect.succeed(root)
+      ).pipe(
+        Effect.flatMap((validDirectory) =>
+          validDirectory === undefined
+            ? Effect.undefined
+            : resolveCookieDatabase(definition, context, directory).pipe(
+                Effect.map((database) =>
+                  database === undefined ? undefined : { directory, name: entry },
+                ),
+              ),
+        ),
       );
     });
     return yield* withCookieCounts(
@@ -493,25 +708,59 @@ const listSourceProfilesInDirectory = Effect.fnUntraced(function* (
     );
   }
 
-  const declared = yield* fileSystem.readFileString(context.path.join(root, "Local State")).pipe(
-    Effect.flatMap(decodeLocalState),
-    Effect.map((state) => Object.entries(state.profile?.info_cache ?? {})),
-    // Browser metadata is user-writable; reject traversal segments before resolving cookie database paths.
-    Effect.map((entries) => entries.filter(([directory]) => isSafeProfileDirectory(directory))),
-    Effect.map((entries) =>
-      entries.map(([directory, info]) => ({ directory, name: info.name?.trim() || directory })),
-    ),
-    Effect.orElseSucceed(() => [] as ReadonlyArray<BrowserImportSourceProfile>),
-  );
-  if (declared.length > 0) return yield* withCookieCounts(definition, context, declared);
+  const localStatePath = yield* resolveChromiumLocalState(definition, context);
+  const declared =
+    localStatePath === undefined
+      ? ([] as ReadonlyArray<BrowserImportSourceProfile>)
+      : yield* fileSystem.readFileString(localStatePath).pipe(
+          Effect.flatMap(decodeLocalState),
+          Effect.map((state) => Object.entries(state.profile?.info_cache ?? {})),
+          // Browser metadata is user-writable; reject traversal segments before resolving cookie database paths.
+          Effect.map((entries) =>
+            entries.filter(([directory]) => isSafeProfileDirectory(directory)),
+          ),
+          Effect.map((entries) =>
+            entries.map(([directory, info]) => ({
+              directory,
+              name: info.name?.trim() || directory,
+            })),
+          ),
+          Effect.orElseSucceed(() => [] as ReadonlyArray<BrowserImportSourceProfile>),
+        );
+  if (declared.length > 0) {
+    if (!isDiscoveredSource(definition)) {
+      return yield* withCookieCounts(definition, context, declared);
+    }
+    const valid = (yield* Effect.forEach(declared, (profile) =>
+      resolveProfileDirectoryWithinRoot(root, profile.directory, context).pipe(
+        Effect.flatMap((validDirectory) =>
+          validDirectory === undefined
+            ? Effect.undefined
+            : resolveCookieDatabase(definition, context, profile.directory).pipe(
+                Effect.map((database) => (database === undefined ? undefined : profile)),
+              ),
+        ),
+      ),
+    )).filter((profile) => profile !== undefined);
+    return yield* withCookieCounts(definition, context, valid);
+  }
 
   const entries = yield* fileSystem
     .readDirectory(root)
     .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
   const found = yield* Effect.forEach(entries.filter(isSafeProfileDirectory), (directory) =>
-    resolveCookieDatabase(definition, context, directory).pipe(
-      Effect.map((database) =>
-        database === undefined ? undefined : { directory, name: directory },
+    (isDiscoveredSource(definition)
+      ? resolveProfileDirectoryWithinRoot(root, directory, context)
+      : Effect.succeed(root)
+    ).pipe(
+      Effect.flatMap((validDirectory) =>
+        validDirectory === undefined
+          ? Effect.undefined
+          : resolveCookieDatabase(definition, context, directory).pipe(
+              Effect.map((database) =>
+                database === undefined ? undefined : { directory, name: directory },
+              ),
+            ),
       ),
     ),
   );
@@ -558,46 +807,6 @@ const databaseFileExists = Effect.fnUntraced(function* (path: string) {
   );
 });
 
-type ProcessLivenessProbe = (pid: number) => Effect.Effect<boolean>;
-
-const chromiumProcessIsAlive = (
-  pid: number,
-  signalProcess: (pid: number, signal: 0) => unknown = process.kill.bind(process),
-) =>
-  Effect.sync(() => {
-    try {
-      signalProcess(pid, 0);
-      return true;
-    } catch (cause) {
-      // Only ESRCH proves a stale lock; permission and unknown failures may still hide an active browser.
-      return !(
-        typeof cause === "object" &&
-        cause !== null &&
-        "code" in cause &&
-        cause.code === "ESRCH"
-      );
-    }
-  });
-
-const processIsAlive: ProcessLivenessProbe = (pid) => chromiumProcessIsAlive(pid);
-
-const chromiumSingletonLockIsHeld = Effect.fnUntraced(function* (
-  target: string,
-  currentHost: string,
-  isProcessAlive: ProcessLivenessProbe,
-) {
-  const separator = target.lastIndexOf("-");
-  if (separator <= 0) return true;
-  const host = target.slice(0, separator);
-  const pidText = target.slice(separator + 1);
-  if (!/^\d+$/.test(pidText)) return true;
-  const pid = Number(pidText);
-  if (!Number.isSafeInteger(pid) || pid <= 0) return true;
-  // Foreign-host PIDs may come from a shared home; never declare them stale here.
-  if (host !== currentHost) return true;
-  return yield* isProcessAlive(pid);
-});
-
 /** Windows sharing and lock violations are translated by libuv to `Busy`. */
 const isWindowsLockHeldError = (error: PlatformError.PlatformError): boolean =>
   error.reason._tag === "Busy";
@@ -633,130 +842,30 @@ const windowsChromiumCookiesAreHeld = Effect.fnUntraced(function* (
   return held.some(Boolean);
 });
 
-const firefoxSymlinkLockIsHeld = Effect.fnUntraced(function* (
-  target: string,
-  localAddresses: ReadonlySet<string>,
-  isProcessAlive: ProcessLivenessProbe,
-) {
-  const separator = target.lastIndexOf(":");
-  if (separator < 0) return true;
-  // Firefox resolves the hostname to loopback or LAN addresses; only local owners' PIDs are meaningful.
-  const owner = target.slice(0, separator);
-  if (!localAddresses.has(owner)) return true;
-  // A `+` marks an fcntl-holding owner; the pid follows either way.
-  const pidText = target.slice(separator + 1).replace(/^\+/, "");
-  if (!/^\d+$/.test(pidText)) return true;
-  const pid = Number(pidText);
-  if (!Number.isSafeInteger(pid) || pid <= 0) return true;
-  return yield* isProcessAlive(pid);
-});
-
-/** Dock launches have a bare PATH; try the absolute interpreter before relying on shell discovery. */
-const FCNTL_PROBE_INTERPRETERS = ["/usr/bin/python3", "python3"] as const;
-
-/** Apple's python3 shim can fail with an install prompt before the probe script runs. */
-const FCNTL_PROBE_SCRIPT =
-  "import fcntl,os,sys\n" +
-  "fd=os.open(sys.argv[1],os.O_WRONLY)\n" +
-  "try:\n" +
-  "  fcntl.lockf(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\n" +
-  "except BlockingIOError:\n" +
-  "  print('held')\n" +
-  "else:\n" +
-  "  print('free')";
-
 /**
- * A missing or refusing interpreter (Apple's shim without developer tools) means
- * the probe is unavailable, so report "not held": "held" would block Firefox import
- * forever, and the SQLite snapshot already copes with a live WAL.
+ * Only Windows blocks a running browser. Elsewhere `snapshotCookieDatabase`
+ * reads a live database, including Firefox's exclusively locked one, and
+ * Safari writes its jar atomically. Windows reads of a held profile are
+ * unverified, so it keeps the quit-first check.
  */
-const posixLockIsHeld = Effect.fnUntraced(function* (
-  path: string,
-  interpreters: ReadonlyArray<string> = FCNTL_PROBE_INTERPRETERS,
-) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const environment = yield* HostProcess.Environment;
-  for (const interpreter of interpreters) {
-    const verdict = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const handle = yield* spawner.spawn(
-          ChildProcess.make(interpreter, ["-c", FCNTL_PROBE_SCRIPT, path], {
-            stdin: "ignore",
-            env: environment,
-          }),
-        );
-        const [stdout] = yield* Effect.all(
-          [handle.stdout.pipe(Stream.decodeText(), Stream.mkString), handle.exitCode],
-          { concurrency: "unbounded" },
-        );
-        return stdout.trim();
-      }),
-    ).pipe(Effect.orElseSucceed(() => ""));
-    if (verdict === "held") return true;
-    if (verdict === "free") return false;
-  }
-  return false;
-});
-
-/** Firefox leaves regular lock files after exit; test the lock, not file existence. */
-const firefoxProfileIsHeld = Effect.fnUntraced(function* (
-  directory: string,
-  context: BrowserImportPathContext,
-  localAddresses: ReadonlySet<string>,
-) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  if (context.platform === "win32") {
-    return yield* windowsLockIsHeld(context.path.join(directory, "parent.lock"));
-  }
-  const symlinkHeld = yield* fileSystem.readLink(context.path.join(directory, "lock")).pipe(
-    Effect.flatMap((target) => firefoxSymlinkLockIsHeld(target, localAddresses, processIsAlive)),
-    Effect.orElseSucceed(() => false),
-  );
-  if (symlinkHeld) return true;
-  const parentLock = context.path.join(directory, ".parentlock");
-  const present = yield* fileSystem.stat(parentLock).pipe(
-    Effect.map((info) => info.type === "File"),
-    Effect.orElseSucceed(() => false),
-  );
-  if (!present) return false;
-  return yield* posixLockIsHeld(parentLock);
-});
-
 export const isSourceRunning = Effect.fn("BrowserImportSources.isSourceRunning")(function* (
   definition: BrowserImportSourceDefinition,
   context: BrowserImportPathContext,
-): Effect.fn.Return<
-  boolean,
-  never,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> {
-  const fileSystem = yield* FileSystem.FileSystem;
+): Effect.fn.Return<boolean, never, FileSystem.FileSystem> {
+  if (context.platform !== "win32" || definition.engine === "safari") return false;
+  if (definition.engine === "chromium") {
+    return yield* windowsChromiumCookiesAreHeld(definition, context);
+  }
   const root = definition.userDataDirectory(context);
   if (root === undefined) return false;
-  // Safari writes its jar atomically and needs no lock, even while running.
-  if (definition.engine === "safari") return false;
-  if (definition.engine !== "firefox") {
-    if (context.platform === "win32") {
-      return yield* windowsChromiumCookiesAreHeld(definition, context);
-    }
-    const currentHost = yield* HostProcess.Hostname;
-    const lock = context.path.join(root, "SingletonLock");
-    return yield* fileSystem.readLink(lock).pipe(
-      Effect.flatMap((target) => chromiumSingletonLockIsHeld(target, currentHost, processIsAlive)),
-      Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
-    );
-  }
-
   const profiles = yield* listSourceProfiles(definition, context);
-  const localAddresses: ReadonlySet<string> =
-    context.platform === "win32" ? new Set() : yield* yield* HostProcess.Addresses;
-  const found = yield* Effect.forEach(profiles, (profile) => {
+  const held = yield* Effect.forEach(profiles, (profile) => {
     const directory = context.path.isAbsolute(profile.directory)
       ? profile.directory
       : context.path.join(root, profile.directory);
-    return firefoxProfileIsHeld(directory, context, localAddresses);
+    return windowsLockIsHeld(context.path.join(directory, "parent.lock"));
   });
-  return found.some(Boolean);
+  return held.some(Boolean);
 });
 
 /** Require a cookie database; installers create empty directories. Safari stat needs no Full Disk Access. */
@@ -771,4 +880,559 @@ export const isSourceInstalled = Effect.fn("BrowserImportSources.isSourceInstall
     ),
   );
   return found.some(Boolean);
+});
+
+const MAX_NESTED_SCAN_ENTRIES = 64;
+
+// Skip macOS TCC-protected folders, T3 Code itself, and non-browser Chromium containers.
+const IGNORED_DISCOVERY_NAMES = new Set([
+  "addressbook",
+  "apple",
+  "caches",
+  "callhistorydb",
+  "callhistorytransactions",
+  "clouddocs",
+  "crashdumps",
+  "crashreporter",
+  "d3dscache",
+  "elevateddiagnostics",
+  "ebwebview",
+  "edgewebview",
+  "electron",
+  "facetime",
+  "fileprovider",
+  "icloud",
+  "knowledge",
+  "logs",
+  "mobilesync",
+  "node_modules",
+  "npm-cache",
+  "nuget",
+  "packages",
+  "pnpm",
+  "programs",
+  "squirreltemp",
+  "syncservices",
+  "t3 code",
+  "t3 code (beta)",
+  "t3 code (nightly)",
+  "t3-code",
+  "t3code",
+  "temp",
+  "thunderbird",
+  "betterbird",
+  "postbox",
+  "interlink",
+  "ubiquity",
+  "webview2",
+]);
+
+const GENERIC_SEGMENTS = new Set([
+  "browser",
+  "chromium",
+  "config",
+  "data",
+  "profile",
+  "profiles",
+  "user data",
+]);
+const GENERIC_BUNDLE_TAILS = new Set(["app", "browser", "client", "desktop", "mac", "macos"]);
+const REVERSE_DNS_TLDS = new Set(["app", "com", "dev", "io", "net", "org"]);
+
+const shouldSkipDirectoryName = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return (
+    name.startsWith(".") ||
+    lower.startsWith("com.apple.") ||
+    lower.startsWith("com.t3tools.") ||
+    IGNORED_DISCOVERY_NAMES.has(lower)
+  );
+};
+
+const stripReverseDns = (segment: string): string => {
+  const parts = segment.split(".").filter(Boolean);
+  if (parts.length < 3 || !REVERSE_DNS_TLDS.has(parts[0]!.toLowerCase())) return segment;
+  const last = parts[parts.length - 1]!;
+  return GENERIC_BUNDLE_TAILS.has(last.toLowerCase()) ? parts[parts.length - 2]! : last;
+};
+
+function deriveDiscoveredBrowserName(segments: ReadonlyArray<string>): string | undefined {
+  const cleaned = segments.map((segment) => segment.trim()).filter(Boolean);
+  while (cleaned.length > 1 && GENERIC_SEGMENTS.has(cleaned[cleaned.length - 1]!.toLowerCase())) {
+    cleaned.pop();
+  }
+  const leaf = cleaned[cleaned.length - 1]?.replace(/^\.+/, "");
+  if (!leaf) return undefined;
+  const name = stripReverseDns(leaf)
+    .replace(/[-_]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => (word === word.toLowerCase() ? word[0]!.toUpperCase() + word.slice(1) : word))
+    .join(" ");
+  return !name || IGNORED_DISCOVERY_NAMES.has(name.toLowerCase()) ? undefined : name;
+}
+
+interface ChromiumKeychainMapping {
+  readonly service: string;
+  readonly account: string;
+}
+
+// Only variants whose macOS Keychain coordinates are already known may import without probing.
+const DISCOVERED_CHROMIUM_KEYCHAIN_MAPPINGS: ReadonlyArray<{
+  readonly pattern: RegExp;
+  readonly mapping: ChromiumKeychainMapping;
+}> = [
+  {
+    pattern: /^(?:google )?chrome(?:\s|$)/i,
+    mapping: { service: "Chrome Safe Storage", account: "Chrome" },
+  },
+  {
+    pattern: /^microsoft edge(?:\s|$)/i,
+    mapping: { service: "Microsoft Edge Safe Storage", account: "Microsoft Edge" },
+  },
+  {
+    pattern: /^brave(?:\s|$)/i,
+    mapping: { service: "Brave Safe Storage", account: "Brave" },
+  },
+  {
+    pattern: /^vivaldi(?:\s|$)/i,
+    mapping: { service: "Vivaldi Safe Storage", account: "Vivaldi" },
+  },
+  {
+    pattern: /^opera(?:\s|$)/i,
+    mapping: { service: "Opera Safe Storage", account: "Opera" },
+  },
+  {
+    pattern: /^arc(?:\s|$)/i,
+    mapping: { service: "Arc Safe Storage", account: "Arc" },
+  },
+  {
+    pattern: /^helium(?:\s|$)/i,
+    mapping: { service: "Helium Storage Key", account: "Helium" },
+  },
+  {
+    pattern: /^chromium(?:\s|$)/i,
+    mapping: { service: "Chromium Safe Storage", account: "Chromium" },
+  },
+  {
+    pattern: /^ego lite$/i,
+    mapping: { service: "ego safe storage", account: "ego" },
+  },
+];
+
+function exactDiscoveredChromiumKeychainMapping(name: string): ChromiumKeychainMapping | undefined {
+  return DISCOVERED_CHROMIUM_KEYCHAIN_MAPPINGS.find(({ pattern }) => pattern.test(name))?.mapping;
+}
+
+const KEYCHAIN_BRAND_PREFIXES: ReadonlyArray<readonly [string, string]> = [
+  ["chrome", "Chrome"],
+  ["brave", "Brave"],
+  ["edge", "Microsoft Edge"],
+  ["microsoft edge", "Microsoft Edge"],
+  ["opera", "Opera"],
+  ["vivaldi", "Vivaldi"],
+];
+
+export function discoveredChromiumKeychainCandidates(
+  name: string,
+): ReadonlyArray<KeychainCredentialCandidate> {
+  const candidates: Array<KeychainCredentialCandidate> = [];
+  const seen = new Set<string>();
+  const push = (service: string, account: string) => {
+    const key = `${service}\0${account}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      candidates.push({ service, account });
+    }
+  };
+  push(`${name} Safe Storage`, name);
+  push(`${name} Safe Storage`, "Chrome");
+  push(`${name} Storage Key`, name);
+  const lower = name.toLowerCase();
+  for (const [prefix, brand] of KEYCHAIN_BRAND_PREFIXES) {
+    if ((lower === prefix || lower.startsWith(`${prefix} `)) && brand.toLowerCase() !== lower) {
+      push(`${brand} Safe Storage`, brand);
+    }
+  }
+  push("Chromium Safe Storage", "Chromium");
+  return candidates;
+}
+
+// Deduplicate aliases by inode where possible; case-insensitive filesystems can resolve to different spellings.
+const rootDedupeKey = Effect.fnUntraced(function* (
+  context: BrowserImportPathContext,
+  directory: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const inodeKey = yield* fileSystem.stat(directory).pipe(
+    Effect.map((info) =>
+      Option.isSome(info.ino) && info.ino.value > 0n
+        ? `ino:${info.dev}:${info.ino.value}`
+        : undefined,
+    ),
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (inodeKey !== undefined) return inodeKey;
+  return yield* fileSystem
+    .realPath(directory)
+    .pipe(Effect.orElseSucceed(() => context.path.resolve(directory)));
+});
+
+const isNonSymlinkDirectory = Effect.fnUntraced(function* (directory: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const isSymlink = yield* fileSystem.readLink(directory).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
+  if (isSymlink) return false;
+  return yield* fileSystem.stat(directory).pipe(
+    Effect.map((info) => info.type === "Directory"),
+    Effect.orElseSucceed(() => false),
+  );
+});
+
+const resolveProfileDirectoryWithinRoot = Effect.fnUntraced(function* (
+  root: string,
+  directory: string,
+  context: BrowserImportPathContext,
+) {
+  const caseInsensitive = context.platform === "win32";
+  const absolute = context.path.isAbsolute(directory)
+    ? directory
+    : context.path.join(root, directory);
+  if (!isWithinRoot(context.path, root, absolute, caseInsensitive)) return undefined;
+  if (!(yield* isNonSymlinkDirectory(absolute))) return undefined;
+  const fileSystem = yield* FileSystem.FileSystem;
+  return yield* Effect.all([fileSystem.realPath(root), fileSystem.realPath(absolute)]).pipe(
+    Effect.map(([realRoot, realDirectory]) =>
+      isWithinRoot(context.path, realRoot, realDirectory, caseInsensitive)
+        ? realDirectory
+        : undefined,
+    ),
+    Effect.orElseSucceed(() => undefined),
+  );
+});
+
+const readSubdirectories = Effect.fnUntraced(function* (
+  base: string,
+  context: BrowserImportPathContext,
+  maxEntries?: number,
+  strict = false,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const entries = yield* fileSystem.readDirectory(base).pipe(
+    Effect.catchIf(
+      (error) => !strict || error.reason._tag === "NotFound",
+      () => Effect.succeed([] as ReadonlyArray<string>),
+    ),
+  );
+  const directories: Array<{ readonly name: string; readonly fullPath: string }> = [];
+  for (const entry of entries) {
+    if (shouldSkipDirectoryName(entry)) continue;
+    const fullPath = context.path.join(base, entry);
+    if (yield* isNonSymlinkDirectory(fullPath)) {
+      directories.push({ name: entry, fullPath });
+      if (maxEntries !== undefined && directories.length > maxEntries) return undefined;
+    }
+  }
+  return directories;
+});
+
+type RootDetection = "chromium" | "firefox" | undefined;
+
+const detectBrowserEngineAtRoot = Effect.fnUntraced(function* (
+  root: string,
+  context: BrowserImportPathContext,
+  options: {
+    readonly allowChromium: boolean;
+    readonly allowFirefox: boolean;
+  },
+): Effect.fn.Return<RootDetection, never, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  if (options.allowFirefox) {
+    const profilesIniPath = yield* resolveFileWithinRoot(
+      root,
+      context.path.join(root, "profiles.ini"),
+      context,
+      false,
+    );
+    if (profilesIniPath !== undefined) {
+      const ini = yield* fileSystem
+        .readFileString(profilesIniPath)
+        .pipe(Effect.orElseSucceed(() => ""));
+      for (const profile of parseFirefoxProfiles(
+        ini,
+        context.path,
+        root,
+        false,
+        context.platform === "win32",
+      )) {
+        const directory = context.path.isAbsolute(profile.directory)
+          ? profile.directory
+          : context.path.join(root, profile.directory);
+        if (
+          (yield* resolveFileWithinRoot(
+            root,
+            context.path.join(directory, "cookies.sqlite"),
+            context,
+            false,
+          )) !== undefined
+        ) {
+          return "firefox";
+        }
+      }
+
+      const fallbackDirectory =
+        context.platform === "linux" ? root : context.path.join(root, "Profiles");
+      const entries = (yield* isNonSymlinkDirectory(fallbackDirectory))
+        ? yield* fileSystem
+            .readDirectory(fallbackDirectory)
+            .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>))
+        : [];
+      for (const entry of entries) {
+        const profileDirectory = context.path.join(fallbackDirectory, entry);
+        if (!(yield* isNonSymlinkDirectory(profileDirectory))) continue;
+        if (
+          (yield* resolveFileWithinRoot(
+            root,
+            context.path.join(profileDirectory, "cookies.sqlite"),
+            context,
+            false,
+          )) !== undefined
+        ) {
+          return "firefox";
+        }
+      }
+    }
+  }
+
+  if (options.allowChromium) {
+    const localStatePath = yield* resolveFileWithinRoot(
+      root,
+      context.path.join(root, "Local State"),
+      context,
+      false,
+    );
+    if (localStatePath !== undefined) {
+      const state = yield* fileSystem.readFileString(localStatePath).pipe(
+        Effect.flatMap(decodeLocalState),
+        Effect.orElseSucceed(() => undefined),
+      );
+      // Electron embeds Chromium but does not carry Chrome's browser UI prefs.
+      if (!hasBrowserUiPreferences(state?.browser)) return undefined;
+      const profileDirectories = Object.keys(state?.profile?.info_cache ?? {}).filter(
+        isSafeProfileDirectory,
+      );
+      for (const directory of profileDirectories) {
+        for (const database of [
+          context.path.join(root, directory, "Network", "Cookies"),
+          context.path.join(root, directory, "Cookies"),
+        ]) {
+          if ((yield* resolveFileWithinRoot(root, database, context, false)) !== undefined) {
+            return "chromium";
+          }
+        }
+      }
+    }
+  }
+
+  return undefined;
+});
+
+const windowsChromiumRootUsesAppBoundEncryption = Effect.fnUntraced(function* (
+  root: string,
+  context: BrowserImportPathContext,
+) {
+  if (context.platform !== "win32") return false;
+  const localStatePath = yield* resolveFileWithinRoot(
+    root,
+    context.path.join(root, "Local State"),
+    context,
+    false,
+  );
+  if (localStatePath === undefined) return true;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const contents = yield* fileSystem
+    .readFileString(localStatePath)
+    .pipe(Effect.orElseSucceed(() => undefined));
+  if (contents === undefined) return true;
+  return yield* windowsLocalStateUsesAppBoundEncryption(contents).pipe(
+    Effect.orElseSucceed(() => true),
+  );
+});
+
+interface DiscoveredCandidate {
+  readonly engine: "chromium" | "firefox";
+  readonly root: string;
+  readonly segments: ReadonlyArray<string>;
+}
+
+const scanBaseDirectory = Effect.fnUntraced(function* (
+  base: string,
+  context: BrowserImportPathContext,
+  knownRoots: ReadonlySet<string>,
+  seenRoots: Set<string>,
+  options: {
+    readonly allowChromium: boolean;
+    readonly allowFirefox: boolean;
+    readonly checkUserDataSubdirectory?: boolean;
+  },
+): Effect.fn.Return<
+  ReadonlyArray<DiscoveredCandidate>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const candidates: Array<DiscoveredCandidate> = [];
+  const tryRoot = Effect.fnUntraced(function* (
+    root: string,
+    segments: ReadonlyArray<string>,
+  ): Effect.fn.Return<boolean, never, FileSystem.FileSystem> {
+    const key = yield* rootDedupeKey(context, root);
+    if (knownRoots.has(key) || seenRoots.has(key)) return true;
+    const detected = yield* detectBrowserEngineAtRoot(root, context, options);
+    if (detected === undefined) return false;
+    seenRoots.add(key);
+    if (
+      detected === "chromium" &&
+      (yield* windowsChromiumRootUsesAppBoundEncryption(root, context))
+    ) {
+      return true;
+    }
+    if (
+      (detected === "chromium" && !options.allowChromium) ||
+      (detected === "firefox" && !options.allowFirefox)
+    ) {
+      return true;
+    }
+    const fileSystem = yield* FileSystem.FileSystem;
+    const canonicalRoot = yield* fileSystem
+      .realPath(root)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (canonicalRoot !== undefined) {
+      candidates.push({ engine: detected, root: canonicalRoot, segments });
+    }
+    return true;
+  });
+
+  // A missing browser-data root is empty, but an unreadable one must surface as a failed scan.
+  const level1 = (yield* readSubdirectories(base, context, undefined, true)) ?? [];
+  for (const directory of level1) {
+    if (yield* tryRoot(directory.fullPath, [directory.name])) continue;
+    const level2 = yield* readSubdirectories(directory.fullPath, context, MAX_NESTED_SCAN_ENTRIES);
+    if (level2 === undefined) continue;
+    for (const nested of level2) {
+      if (yield* tryRoot(nested.fullPath, [directory.name, nested.name])) continue;
+      if (options.checkUserDataSubdirectory) {
+        const userData = context.path.join(nested.fullPath, "User Data");
+        if (yield* isNonSymlinkDirectory(userData)) {
+          yield* tryRoot(userData, [directory.name, nested.name, "User Data"]);
+        }
+      }
+    }
+  }
+  return candidates;
+});
+
+/** Return known sources followed by explicitly scanned, unlisted Chromium and Firefox sources. */
+export const discoverBrowserImportSources = Effect.fn(
+  "BrowserImportSources.discoverBrowserImportSources",
+)(function* (
+  context: BrowserImportPathContext,
+): Effect.fn.Return<
+  ReadonlyArray<BrowserImportSourceDefinition>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Digest.Digest
+> {
+  if (
+    (context.platform !== "darwin" && context.platform !== "win32") ||
+    (context.platform === "darwin" && !context.home)
+  ) {
+    return BROWSER_IMPORT_SOURCES;
+  }
+
+  const knownRoots = new Set<string>();
+  for (const source of BROWSER_IMPORT_SOURCES) {
+    const root = source.userDataDirectory(context);
+    if (root !== undefined) knownRoots.add(yield* rootDedupeKey(context, root));
+  }
+  if (context.platform === "darwin") {
+    // Once the current Ardia install can import, hide its migrated legacy root from discovery.
+    const ardia = BROWSER_IMPORT_SOURCES.find((source) => source.id === "ardia");
+    if (ardia !== undefined && (yield* isSourceInstalled(ardia, context))) {
+      const legacyArdiaRoot = macApplicationSupport(context, "Ardia", "Chromium");
+      if (yield* isNonSymlinkDirectory(legacyArdiaRoot)) {
+        knownRoots.add(yield* rootDedupeKey(context, legacyArdiaRoot));
+      }
+    }
+  }
+
+  const seenRoots = new Set<string>();
+  const candidates: Array<DiscoveredCandidate> = [];
+  if (context.platform === "darwin") {
+    candidates.push(
+      ...(yield* scanBaseDirectory(macApplicationSupport(context), context, knownRoots, seenRoots, {
+        allowChromium: true,
+        allowFirefox: true,
+        checkUserDataSubdirectory: true,
+      })),
+    );
+  } else {
+    if (context.appData) {
+      candidates.push(
+        ...(yield* scanBaseDirectory(context.appData, context, knownRoots, seenRoots, {
+          allowChromium: false,
+          allowFirefox: true,
+        })),
+      );
+    }
+    if (context.localAppData) {
+      candidates.push(
+        ...(yield* scanBaseDirectory(context.localAppData, context, knownRoots, seenRoots, {
+          allowChromium: true,
+          allowFirefox: false,
+          checkUserDataSubdirectory: true,
+        })),
+      );
+    }
+  }
+  const digest = yield* Digest.Digest;
+  const discovered: Array<BrowserImportSourceDefinition> = [];
+  for (const candidate of candidates) {
+    const name = deriveDiscoveredBrowserName(candidate.segments);
+    if (name === undefined) continue;
+    const hashed = yield* digest
+      .digest(Digest.sha256, new TextEncoder().encode(`${candidate.engine}\0${candidate.root}`))
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (hashed === undefined) continue;
+    const id: BrowserImportSourceId = `discovered:${candidate.engine}:${Hex.encode(hashed).slice(0, 16)}`;
+    if (candidate.engine === "firefox") {
+      discovered.push({
+        id,
+        name,
+        engine: "firefox",
+        platforms: [context.platform],
+        userDataDirectory: () => candidate.root,
+      });
+      continue;
+    }
+    // Exact mappings stay single-candidate; other forks probe the bounded product-name set.
+    const exact = exactDiscoveredChromiumKeychainMapping(name);
+    const keychainCandidates = exact ? [exact] : discoveredChromiumKeychainCandidates(name);
+    discovered.push({
+      id,
+      name,
+      engine: "chromium",
+      platforms: [context.platform],
+      userDataDirectory: () => candidate.root,
+      keychainService: keychainCandidates[0]!.service,
+      keychainAccount: keychainCandidates[0]!.account,
+      keychainCandidates,
+    });
+  }
+  discovered.sort(
+    (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
+  );
+  return [...BROWSER_IMPORT_SOURCES, ...discovered];
 });

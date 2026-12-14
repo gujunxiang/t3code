@@ -186,6 +186,36 @@ interface KiroListedModel {
   readonly additionalModelRequestFieldsSchema?: unknown;
 }
 
+const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+const CLAUDE_4_6_EFFORT_LEVELS = ["low", "medium", "high", "max"];
+const GPT_5_6_EFFORT_LEVELS = ["none", ...CLAUDE_EFFORT_LEVELS];
+const KIMI_K3_EFFORT_LEVELS = ["low", "high", "max"];
+
+/**
+ * kiro-cli 3.10 stopped including the request-field schema in `--list-models`,
+ * so mirror the effort catalog `session/new` advertises (`_meta.kiro`). The
+ * adapter still sends only a level the live session lists.
+ */
+const KIRO_MODEL_EFFORT: Readonly<
+  Record<string, { readonly levels: ReadonlyArray<string>; readonly defaultLevel: string }>
+> = {
+  "claude-opus-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "medium" },
+  "claude-sonnet-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
+  "claude-haiku-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "medium" },
+  "claude-opus-5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
+  "claude-sonnet-5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
+  "claude-opus-4.8": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
+  "claude-sonnet-4.6": { levels: CLAUDE_4_6_EFFORT_LEVELS, defaultLevel: "high" },
+  "gpt-5.6-terra": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
+  "gpt-5.6-luna": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
+  "kimi-k3": { levels: KIMI_K3_EFFORT_LEVELS, defaultLevel: "max" },
+  // Older catalogs keep their levels; a schema from Kiro still takes precedence.
+  "claude-fable-5.1": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
+  "claude-opus-4.7": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "xhigh" },
+  "claude-opus-4.6": { levels: CLAUDE_4_6_EFFORT_LEVELS, defaultLevel: "high" },
+  "gpt-5.6-sol": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
+};
+
 /**
  * Kiro's model list carries each model's request-field schema. Effort levels are
  * the `effort` enum in it, so new models need no change here: Claude puts it
@@ -253,7 +283,7 @@ function kiroEffortLabel(level: string): string {
 }
 
 function kiroModelCapabilities(model: KiroListedModel): ModelCapabilities {
-  const effort = kiroEffort(model);
+  const effort = kiroEffort(model) ?? KIRO_MODEL_EFFORT[model.model_id];
   if (effort === undefined) return EMPTY_CAPABILITIES;
   return createModelCapabilities({
     optionDescriptors: [
@@ -291,7 +321,7 @@ const decodeKiroModelList = Schema.decodeUnknownOption(KiroModelList);
  * alias. Sessions advertise models only after they start; anything unparsable
  * keeps the built-in list.
  */
-function kiroModelsFromList(
+export function kiroModelsFromList(
   output: { readonly code: number; readonly stdout: string } | undefined,
 ): ReadonlyArray<ServerProviderModel> | undefined {
   if (output === undefined || output.code !== 0) return undefined;

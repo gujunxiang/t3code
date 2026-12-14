@@ -30,7 +30,12 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpProtocol from "effect-acp/protocol";
 import type { ThreadId } from "@t3tools/contracts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
-import { AgentScope, AgentScopeThreadId, RAISE_OOM_SCORE_LINE } from "@t3tools/shared/AgentScope";
+import {
+  trackAgentProcess,
+  AgentScope,
+  AgentScopeThreadId,
+  RAISE_OOM_SCORE_LINE,
+} from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 
@@ -1686,6 +1691,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         ),
       );
 
+    yield* trackAgentProcess(agentScope, runtimeScope, child.pid, "acp", yield* AgentScopeThreadId);
     // Detached children can keep stdout open, delaying protocol termination.
     if (scopeUnit !== undefined) {
       yield* agentScope.hold(scopeUnit, child.pid);
@@ -1830,7 +1836,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       }
       yield* signalOwnedProcessGroup("SIGKILL");
     }).pipe(withWallClock);
-    const ownedTerminateProcessGroup = yield* Effect.cached(
+    terminateProcessGroup = yield* Effect.cached(
       Effect.uninterruptible(terminateOwnedProcessGroupImpl),
     );
     if (options.ownDetachedProcessGroup === true) {
@@ -1904,7 +1910,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
 
     acp = yield* Effect.service(EffectAcpClient.AcpClient).pipe(Effect.provide(acpContext));
     terminateRuntime = child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore);
-    terminateProcessGroup = ownedTerminateProcessGroup;
   }
 
   // Counts applied `config_option_update`s; see setConfigOption.

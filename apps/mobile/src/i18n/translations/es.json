@@ -146,6 +146,8 @@
     ],
     " archivos por mensaje."
   ],
+  "3c3a60f7ed588826": "No se pudo leer esta grabación. Vuelve a grabar.",
+  "b25c8e5689b78802": "Audio",
   "646d46d0975c2a7b": "No se pudieron pegar las imágenes",
   "988da29897defaed": "Vuelve a intentarlo.",
   "29a31520331dd309": "No se pudieron leer algunas imágenes.",
@@ -2076,6 +2078,9 @@
   "3ef2f40a87c9dfca": "Hilos archivados",
   "2ea232f9a98b7594": "Mostrar u ocultar inspector",
   "674a06a6b0479a5a": "Mostrar u ocultar barra lateral",
+  "36cb362e5532a52c": "Desactivar la barra lateral simple",
+  "2538540e3b2f58ed": "Activar la barra lateral simple",
+  "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
   "9a9813c9ac981d18": "Analizar un problema",
   "6c4164f24180e0ec": [
     "En ",
@@ -4457,7 +4462,6 @@
   "2d4a87c5a5983b82": "Entendido",
   "6274c9c302ffafc6": "Barra lateral",
   "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
-  "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
   "7f4410b72f4ab572": [
     "Beta: ",
     [
@@ -4465,7 +4469,7 @@
     ]
   ],
   "2f50aa20dc2b1bf0": "Grupos de hilos",
-  "af6b4f3907152a1f": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Crea y edita los grupos en la web o en el escritorio.",
+  "45fa5f7cada5d246": "En la barra lateral de la web o la app de escritorio, elige «Añadir a un grupo…» o «Mover a un grupo…» (en «Organizar» si aparece). Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "bfe8496c33b2169d": "Compactación en segundo plano",
@@ -5199,6 +5203,7 @@
   "2006e6c5be04829c": "línea nueva",
   "9058ed450ed87a7a": "teclado físico",
   "c9fdb65e43b1029c": "Voz",
+  "50b334d6f70f8d11": "Audio original",
   "66141d575a18fae5": "micrófono",
   "eae93c2aa83c3bd6": "dictado",
   "ef18889a17246e0b": "transcripción",
@@ -5672,6 +5677,7 @@
     " en Ajustes para usar la entrada de voz."
   ],
   "71ed2e273170fb9a": "Permitir acceso al micrófono",
+  "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "e88db7d860006478": "Modelos, proveedores en la nube y micrófonos",
   "514df1d43762b1f4": "Elige un entorno en Transcribir en para gestionar sus modelos y su proveedor en la nube.",
   "5e35e364facce359": "Micrófonos",
@@ -6298,6 +6304,9 @@
     ]
   ],
   "fe3bfcfb45f5b2b3": "Elige cómo enviar este mensaje",
+  "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",
+  "86e2b95d33827ca8": "Ajustes de voz",
+  "7b24d6356be51736": "Iniciar dictado",
   "58340a699c9ec941": "Chat lateral",
   "84f4cf2931251360": "Envía comentarios para rechazar esta solicitud",
   "071b8c1c6ac06f60": "Envía un mensaje para rechazar y redirigir al agente",
@@ -6594,6 +6603,7 @@
   ],
   "5de8bd442d1af980": "Trabajo",
   "43d4ed1d0f0b2b36": "Abrir el principal",
+  "5d10a3131a8d5949": "Automatización",
   "79439ef13d052933": "Cola en pausa",
   "9df6e76c54408bf3": "Reanudar la cola",
   "5ac735f4140f3a07": [
@@ -7034,6 +7044,7 @@
   "c2998382ff71411f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
   "e9500a8df9584e76": "Carpeta actual",
   "6984eaf8ef935d1e": "Mover hilo",
+  "32f0cde520fa2f89": "Abrir automatización",
   "8d8b53f61fcb4f53": [
     [
       "count",
@@ -7420,6 +7431,7 @@
   "5012753505e77a68": "Entrada",
   "28b61d66af6934a2": "Lectura de caché",
   "8a51da6d48b38844": "Escritura de caché",
+  "df402692553d8fd4": "Otra salida",
   "06a7fffc198abffc": "Otros",
   "3c3cbf29e6cffcaa": "Por velocidad",
   "482bf515e244b65c": [
@@ -7464,7 +7476,6 @@
     ]
   ],
   "acceb71163899fef": "Borrador",
-  "3c3a60f7ed588826": "No se pudo leer esta grabación. Vuelve a grabar.",
   "392ddd7038b5cc2b": "Preparando",
   "b40f317a248dc666": "Grabando",
   "ab3942bf93ba68fc": "Transcribiendo",
@@ -8473,6 +8484,14 @@
   ],
   "9438f05ee269d191": "Rechazado",
   "d507ee6caf81d7fd": "Cerrado",
+  "127f416f5b8ac336": "macOS puede incluir los agentes locales y sus herramientas en el consumo de memoria de T3 Code.",
+  "0720c6a62e83b5b4": [
+    "Los agentes locales y sus herramientas usan unos ",
+    [
+      "usage"
+    ],
+    ". macOS puede incluirlos en el consumo de memoria de T3 Code."
+  ],
   "cd1f04ec5213bc69": [
     "cerró esta issue como ",
     [
@@ -9078,6 +9097,8 @@
     ],
     " necesita una ruta dentro de body, headers o query, y un valor."
   ],
+  "ae5217891f33d8de": "Acceso del agente 24 h",
+  "e2e8254c030c566c": "Oculto para el agente",
   "56bee13ecd65205d": "Guardado de forma segura, nunca se muestra al agente",
   "8e204ff0a93b163a": "Fuera del chat, en un archivo privado que los comandos de este agente pueden leer durante 24 horas",
   "a378af4be3c2c500": "Fuera del chat, en archivos privados que los comandos de este agente pueden leer durante 24 horas",
@@ -22205,7 +22226,8 @@
       "item"
     ]
   ],
-  "4ae50f4e814f3569": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Mantén pulsado un hilo para añadirlo a un grupo, o el encabezado de un grupo para renombrarlo o desagruparlo.",
+  "9f93cd2411723c4a": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
+  "3842b7c563d94e76": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "c8c52fccfab3ed12": "Días de inactividad",
   "bd1801b4c1402c9f": "Los valores predeterminados de resolución automática difieren",
   "a39859173ceced06": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la lista cuando te necesitan. Mientras esté activado, los hilos activos se ordenan por tiempo y no se pueden mover.",
@@ -23099,7 +23121,6 @@
       "size"
     ]
   ],
-  "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Pausar audio",
   "8f9d7e25b9257659": "Reintentar audio",
   "7304ce075cc49112": "Reproducir audio",
@@ -23121,7 +23142,6 @@
     ]
   ],
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
-  "5d10a3131a8d5949": "Automatización",
   "4fb2612d7b539d95": "No se pudo reanudar la cola",
   "88fd7892a67d9bac": "Abre este mensaje en el cuadro de mensaje para editarlo",
   "b5e9dcc6e500bf20": [
@@ -24259,7 +24279,6 @@
   "27462e1470f4846e": "Preparando la entrada de voz",
   "af3f008d527296eb": "Detener la entrada de voz",
   "90a904efa41ed1d8": "Abrir ajustes del micrófono",
-  "7b24d6356be51736": "Iniciar dictado",
   "6cd19936ba9f9f89": "Reintentar dictado",
   "136e886dfbe5951a": "La grabadora de voz no está lista. Inténtalo de nuevo.",
   "8aa3e3ac3bbc5255": "Actualiza T3 Code para transcribir en un entorno.",

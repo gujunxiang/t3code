@@ -16,6 +16,7 @@ import { expect, vi } from "vite-plus/test";
 import { FetchHttpClient } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as WindowsProcessEnvironment from "../process/windowsProcessEnvironment.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as PortScanner from "./PortScanner.ts";
 
@@ -1488,7 +1489,11 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin", "win32"] as const)(
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadA]))).toBe(false);
       expect(yield* scanner.hasAgentServerForThreads(new Set([directThread]))).toBe(true);
       expect(yield* scanner.hasAgentServerForThreads(new Set([threadB]))).toBe(true);
-    }).pipe(Effect.scoped, Effect.provide(layer));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer),
+      Effect.provideService(WindowsProcessEnvironment.NativeBinding, null),
+    );
   },
 );
 

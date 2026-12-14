@@ -388,6 +388,14 @@
   ],
   "9438f05ee269d191": "Avböjd",
   "d507ee6caf81d7fd": "Stängd",
+  "127f416f5b8ac336": "macOS kan räkna in lokala agenter och deras verktyg i minnesanvändningen för T3 Code.",
+  "0720c6a62e83b5b4": [
+    "Lokala agenter och deras verktyg använder cirka ",
+    [
+      "usage"
+    ],
+    ". macOS kan räkna in detta i minnesanvändningen för T3 Code."
+  ],
   "cd1f04ec5213bc69": [
     "stängde det här som ",
     [
@@ -1010,6 +1018,8 @@
     ],
     " behöver en sökväg under body, headers eller query och ett värde."
   ],
+  "ae5217891f33d8de": "Agentåtkomst i 24 h",
+  "e2e8254c030c566c": "Dolt för agenten",
   "56bee13ecd65205d": "Lagras säkert, visas aldrig för agenten",
   "8e204ff0a93b163a": "Hålls utanför chatten, i en privat fil som den här agentens kommandon kan läsa i 24 timmar",
   "a378af4be3c2c500": "Hålls utanför chatten, i privata filer som den här agentens kommandon kan läsa i 24 timmar",
@@ -6494,6 +6504,7 @@
   "f1d1686e9329c118": "Relativa sökvägar kräver ett aktivt projekt i den här miljön.",
   "52e0f2acd8eefc92": "Bifogad bild",
   "a9406cb603a18154": "Bifogade bilder",
+  "c9fdb65e43b1029c": "Röst",
   "d18a37db2d462005": [
     "Fil: ",
     [
@@ -12311,6 +12322,9 @@
   "8253bf01dd74b3f5": "Gå till fil",
   "a98430e73239726f": "Lägg till projekt",
   "5e80a98bcdfca4b7": "Öppna WSL-mapp",
+  "36cb362e5532a52c": "Stäng av enkelt sidofält",
+  "2538540e3b2f58ed": "Slå på enkelt sidofält",
+  "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
   "62b66356b58cb841": "Öppna pull requests",
   "6e63446be265174c": "Öppna ärenden",
   "c239ef746faef305": "Använd T3 Code i en annan app (MCP)",
@@ -14307,41 +14321,6 @@
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
   "84fa7d3765db7e84": "Inga trådar än",
-  "57f6a7a84e965183": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " begäran"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " begäranden"
-        ]
-      }
-    ],
-    " har väntat längre än ",
-    [
-      "thresholdSeconds"
-    ],
-    " s."
-  ],
-  "f9bc0acb1ca61d7a": "Dölj begäranden",
-  "6e31427d97fded16": "Visa begäranden",
-  "c53fad41bd81565b": "Vissa begäranden är långsamma",
-  "66a2c5194e53910c": [
-    "Startade ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "5a1318ba39deca58": [
     {
       "i": 1,
@@ -14888,6 +14867,44 @@
       }
     ]
   ],
+  "0c48e9d021669ff5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " ",
+          [
+            "term",
+            "select",
+            {
+              "cr": "ändringsbegäran",
+              "mr": "merge request",
+              "other": "pull request"
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " ",
+          [
+            "term",
+            "select",
+            {
+              "cr": "ändringsbegäranden",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "156e2b42b0b5133e": [
     [
       "count",
@@ -14941,8 +14958,7 @@
     },
     " till i Länkade objekt"
   ],
-  "56f37ff8ca568059": "stack",
-  "6831e9a46cbd8939": "kedja",
+  "4d6f7abb7c73b034": "Stack",
   "3326a14ee3ac5341": "Lägg till i chatten",
   "54346cbaeca965aa": "Kopiera",
   "e210444d674a40d1": "Klistra in",
@@ -15257,6 +15273,7 @@
   "0a9ab095e055f9f1": "Den här Macen har Apple Silicon, men T3 Code kör fortfarande Intel-versionen under Rosetta. Ladda ned den tillgängliga uppdateringen för att byta till den inbyggda Apple Silicon-versionen.",
   "f7fa423b8e364a86": "Den här Macen har Apple Silicon, men T3 Code kör fortfarande Intel-versionen under Rosetta. Starta om för att installera den nedladdade Apple Silicon-versionen.",
   "8f474b265b1c1c18": "Den här Macen har Apple Silicon, men T3 Code kör fortfarande Intel-versionen under Rosetta. Nästa appuppdatering ersätter den med den inbyggda Apple Silicon-versionen.",
+  "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
   "58403ab5a809153d": [
     "Uppdateringen ",
     [
@@ -15303,6 +15320,7 @@
     " har laddats ned. Klicka för att starta om och installera."
   ],
   "048f1619c9b7a71d": "Uppdateringen misslyckades",
+  "c38ec1ad5100c82e": "Manuell uppdatering krävs",
   "b80079f025b79057": [
     "Den här ",
     [
@@ -16654,6 +16672,8 @@
   "0237efa9069e2814": "Kunde inte ladda ned modellen. Kontrollera den här miljöns anslutning och försök igen.",
   "7e735a3b67b2254b": "Ingen modell matchar ditt språk. Välj en modell eller ändra språket i röstinställningarna.",
   "9fd5212336a33d65": "Kunde inte läsa in transkriberingsmodeller. Kontrollera anslutningen och försök igen.",
+  "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
+  "86e2b95d33827ca8": "Röstinställningar",
   "9e9ada12d7c7276a": "Röstinmatning är inte tillgänglig",
   "1b2183fa95a0b204": [
     [
@@ -17508,6 +17528,7 @@
   "50fbd8d1734a2f2a": "Transkriberar…",
   "bcf43ae7b6c16ae5": "Städar upp…",
   "802c2f17566cc3ae": "Försök transkribera igen",
+  "fb3692e31c480e22": "Spela in ljud",
   "21755d6e9eaa5f1c": "Starta röstinmatning",
   "af3f008d527296eb": "Stoppa röstinmatning",
   "6756ae8537340415": "Esc kasserar inspelningen",
@@ -19448,6 +19469,8 @@
   "552e139c0166cffe": "I takt",
   "e9a32d3bc6c4b17d": "Under takten",
   "0424f7ef1bbd30f8": "Gränser",
+  "1d28859f957f9a4b": "Använt",
+  "b542cf2e60ab1a0a": "Kvar",
   "4dd4656ecbf1e048": "Konfigurera",
   "f70dcd91536eb023": "Kontextfönster",
   "000eb0d8ff801e9b": "Kontext",
@@ -19510,14 +19533,25 @@
       "tokens"
     ]
   ],
+  "41f3328940bf1211": [
+    "Konto ",
+    [
+      "initials"
+    ]
+  ],
+  "8e3bdf76bd97ef90": "Inloggade konton",
   "95937b8d260b6a03": [
     [
       "timeLeft"
     ],
     " % av fönstret kvar"
   ],
-  "faee49a94a7f52f7": [
-    "Återställs om ",
+  "f6729ad1815600e9": [
+    "+",
+    [
+      "percent"
+    ],
+    " % om ",
     [
       "duration"
     ],
@@ -19526,39 +19560,8 @@
       "time"
     ]
   ],
-  "97e259062514b692": [
-    [
-      "left"
-    ],
-    " % kvar"
-  ],
-  "ce5c14971ba74aae": [
-    [
-      "label"
-    ],
-    ": ",
-    [
-      "used"
-    ],
-    " % använt"
-  ],
-  "b2623d5adf5b4887": [
-    [
-      "label"
-    ],
-    ": ",
-    [
-      "left"
-    ],
-    " % kvar"
-  ],
-  "8e3bdf76bd97ef90": "Inloggade konton",
-  "f6729ad1815600e9": [
-    "+",
-    [
-      "percent"
-    ],
-    " % om ",
+  "faee49a94a7f52f7": [
+    "Återställs om ",
     [
       "duration"
     ],
@@ -19587,6 +19590,16 @@
     ],
     " konton"
   ],
+  "ce5c14971ba74aae": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "used"
+    ],
+    " % använt"
+  ],
   "bdcef6cf8a531442": [
     [
       "label"
@@ -19600,6 +19613,22 @@
       "accounts"
     ],
     " konton"
+  ],
+  "b2623d5adf5b4887": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "left"
+    ],
+    " % kvar"
+  ],
+  "97e259062514b692": [
+    [
+      "left"
+    ],
+    " % kvar"
   ],
   "fb9a968239b0bfc2": [
     [
@@ -19842,6 +19871,8 @@
       "threadTitle"
     ]
   ],
+  "dff03ea9a1e7f90c": "Stäng högerpanelen",
+  "06dea1c0b1c820eb": "Öppna subagenter i panelen",
   "010274c4de338057": [
     "Härkomst · ",
     [
@@ -19850,7 +19881,6 @@
     " körs"
   ],
   "205aebd39280171b": "Härkomst",
-  "06dea1c0b1c820eb": "Öppna subagenter i panelen",
   "e9cc11706d0f04d4": "Fler trådåtgärder",
   "e570baebc968676c": [
     "Sidochattar · ",
@@ -22096,6 +22126,7 @@
   "e274c08be3f8a92b": "Det gick inte att läsa in ljudet.",
   "54e576947cb7f528": "Det gick inte att läsa in videon.",
   "516b62bc2668a2d5": "Bilaga",
+  "2d65ecab1d4b2e9e": "Ljudförhandsvisning",
   "2986641f41a54a69": "Inaktivera radbrytning",
   "cd5b9b44450869c0": "Aktivera radbrytning",
   "ee361b7450085f83": "Kopiera förhandsvisning",
@@ -22123,6 +22154,11 @@
     "-filer."
   ],
   "d3170aa2bb08efbd": "Spara den för att öppna den i en app som stöder det här filformatet.",
+  "f79937298ade6b25": "Ljudet är inte tillgängligt. Öppna filen eller försök spela upp igen.",
+  "4da9ab93c5161448": "Pausa inspelningen",
+  "69ec1271f1d3fabd": "Spela upp inspelningen",
+  "ff2669e4562b9ec4": "Uppspelningsposition för inspelningen",
+  "c78dc0538d1b2375": "Kasta inspelningen",
   "1b40370b6fb3115f": [
     "Ljudet är inte tillgängligt. Öppna ",
     [
@@ -22147,7 +22183,6 @@
       "name"
     ]
   ],
-  "f79937298ade6b25": "Ljudet är inte tillgängligt. Öppna filen eller försök spela upp igen.",
   "21ef54c9ca91c869": [
     "Försök igen med ",
     [
@@ -22252,7 +22287,6 @@
   "5d389cb6fccc8743": "Öka textstorleken för läsning",
   "2344a4d2b1304376": "Återställ textstorleken för läsning",
   "8fb4451717425201": "Videoförhandsvisning",
-  "2d65ecab1d4b2e9e": "Ljudförhandsvisning",
   "6b15826a94660c9d": "Pausa uppläsningen",
   "db2ceba8607de735": "Det gick inte att spela upp uppläsningen.",
   "23bbde5000dbfcac": [
@@ -24203,8 +24237,18 @@
   "f0e72f780902f355": "Pull request-URL eller #42",
   "ec4bf0bce12d6b9c": "Länkar...",
   "3e42814d5a07cf27": "Länka",
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " vill merga in i ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "2fa87a620c5db1e0": "Länka pull request",
-  "49c4ec00e1d9271b": "Koppla en pull request till den här tråden med dess URL, eller med dess nummer för trådens repo.",
   "0c29d9cc83d6b7a4": "Kunde inte spara underhållaråtkomst",
   "df7748381aa2e73b": [
     "Kunde inte kopiera numret på ",
@@ -25489,6 +25533,12 @@
   "4b06ecc433d44388": "Ingen med åtkomst matchar det.",
   "5b111d965d62ac52": "Personerna med åtkomst kunde inte läsas.",
   "6f3a7b3922cc79e5": "Redan tillfrågad",
+  "f123603fdca4349c": "Kontroller misslyckas",
+  "f73f0112ae73e143": "Din granskning",
+  "a96d64f451f486ff": "Kontrollerna körs",
+  "c4da46c1c7f9360f": "Granskning krävs",
+  "8bab2d861adc005b": "Redo att mergas",
+  "6b283ade3bc91978": "Kontroller godkända",
   "3625557b4fc8ba68": "Matchad i beskrivningen",
   "ad822604a0059e71": "matchad i beskrivningen",
   "e11c623ba869d152": "Ingen merge-metod är tillgänglig för det här repot.",
@@ -26281,44 +26331,53 @@
   "4b45e056cfaefaf6": "Avfärda från tråden",
   "5f029a6440de2840": "Länkade objekt är inte tillgängliga",
   "f4c3f09d10b451b3": "Trådens miljö är inte tillgänglig.",
-  "7079fde621bea037": [
+  "d2645d42c8609ac7": [
     [
-      "openCount",
+      "count",
       "plural",
       {
         "one": [
           [
-            "openCount"
-          ],
-          " öppen"
-        ],
-        "other": [
-          [
-            "openCount"
-          ],
-          " öppna"
-        ]
-      }
-    ],
-    " · ",
-    [
-      "linkCount",
-      "plural",
-      {
-        "one": [
-          [
-            "linkCount"
+            "count"
           ],
           " länkad"
         ],
         "other": [
           [
-            "linkCount"
+            "count"
           ],
           " länkade"
         ]
       }
     ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " öppen"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " öppna"
+        ]
+      }
+    ]
+  ],
+  "a3d03da7c8b9912e": [
+    "länkad",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
   ],
   "106c1bf3308a8c33": "Bevakar: agenten vaknar när kontrollerna är klara, någon kommenterar eller grenen får konflikter",
   "15a560968264b0ed": "Öppna",
@@ -27214,6 +27273,10 @@
   "b248f0d328e78d43": "Läser in arkiverade trådar",
   "27c561953cf60eb0": "Kunde inte läsa in arkiverade trådar",
   "d0091af66f464127": "Kontrollerar anslutna miljöer.",
+  "a1cf50ddc345b7f3": "Sök arkiverade trådar",
+  "7396d44bd1e6a2d7": "Rensa sökning",
+  "17465962a6b31078": "Inga matchande arkiverade trådar",
+  "bf48d23c0e9359d6": "Prova en annan titel, ett annat projekt eller en annan miljö.",
   "5792186af998d39a": [
     "Arkiverad ",
     {
@@ -29899,8 +29962,7 @@
   "7fb7ec3e37bcad13": "Det gick inte att spara. Försök igen.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
-  "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
-  "450a2adc716f74ab": "Håll den här datorns relaterade trådar samlade i sidofältet, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Slå på det för varje dator. När det är av behåller trådarna sina grupper, men inget visar dem.",
+  "163de303cac06994": "Välj ”Lägg till i grupp…” eller ”Flytta till grupp…” i sidofältet (under ”Organisera” om det visas). Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
   "2f50aa20dc2b1bf0": "Trådgrupper",
   "d15c3375b72fa1de": "Visa trådar i mappar på två rader: rubriken och därunder de objekt du placerar på sidofältets trådkort under Utseende.",
   "6601877529f4e924": "Mapprader på två rader",
@@ -30374,11 +30436,7 @@
   "83c37cddd0c83e83": "Mikrofonens ingångsnivå",
   "42477c06fd4c7f42": "Testa mikrofonen",
   "13b2645dcf3f466a": "Spela in tio sekunder och spela upp det. Ljudet stannar på den här enheten.",
-  "c78dc0538d1b2375": "Kasta inspelningen",
   "e4595b357d43aeeb": "Avbryt mikrofontestet",
-  "4da9ab93c5161448": "Pausa inspelningen",
-  "69ec1271f1d3fabd": "Spela upp inspelningen",
-  "ff2669e4562b9ec4": "Uppspelningsposition för inspelningen",
   "0be6b2546df12f66": "Stoppa",
   "7dbd7e8943e8931f": "Öppnar mikrofonen…",
   "efa31f38b611e912": "Kunde inte spela upp inspelningen. Försök spela in igen.",
@@ -32935,6 +32993,7 @@
     ]
   ],
   "54519fa37a8ba2b2": "Meddelanden för beroenden, resurser och valfria verktyg som T3 Code använder.",
+  "bfd4ecb7c3b3287e": "Öppna nedladdningssidan",
   "e39a57514be028e9": "Granska",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
@@ -35360,6 +35419,8 @@
   "4aff6a945816a99f": "Namn och termer som ska stavas på ditt sätt, sparade på den här enheten.",
   "745975a3581da25c": "Rensa transkriptioner",
   "5d9225bd1bc83965": "Av som standard. Skickar transkriptionen och närliggande utkasttext, aldrig ljud, till rensningsmodellen.",
+  "e5b62c3f63ffccc9": "Bifoga inspelningen utan att transkribera den när modellen stöder ljud.",
+  "50b334d6f70f8d11": "Originalljud",
   "c24ee4d1a8a1787a": "Röstinmatning använder den första anslutna mikrofonen i listan.",
   "6b881c141776e1a9": "Kortkommando för diktering",
   "e8cf331376ab432d": "Läge för dikteringskortkommando",
@@ -35771,7 +35832,6 @@
   "bc8eac5a8919c85d": "Underhåll",
   "65be55ab7a5695a0": "Labs",
   "b9048fe222bb7936": "Om",
-  "c9fdb65e43b1029c": "Röst",
   "b9bb3d505fb6423f": "Versioner och ärenden",
   "b5833e5aa46f8faa": "Delning och åtkomst",
   "aba29d437ae25c42": "Inställningar",
@@ -35832,7 +35892,7 @@
   "97159b8f9c3349a4": "användning kvot hastighetsbegränsning återställning återhämta fortsätt",
   "cac7d70a0cd22347": "dölj fäll ihop pågående bevakning trådar inkorg sidofält hylla",
   "743dda5e37bdd614": "beta mappar projektträd klassiskt sidofält",
-  "cb6e8342b756a092": "beta grupp relaterade trådar sidofält datorer",
+  "5e44213d3518a6cd": "beta grupp relaterade trådar sidofält datorer lägg till i grupp flytta till grupp organisera efter ämne projekt förgreningar subagenter",
   "43eeee8c6cc810b8": "beta enkelt sidofält mapprader flera rader gren pull request detaljer",
   "0419a86dcbff1088": "beta popout lossa flytande fristående tråd fönster",
   "87826b0c9c56666e": "dölj verktygsanrop kommandon redigeringar sökningar arbetslogg aktivitet tyst chatt zen bara slutliga svar",
@@ -36282,6 +36342,17 @@
       "name"
     ]
   ],
+  "9440a93941cd8f94": "Konfigurerar",
+  "9d97a7f9e1151ede": "Mål",
+  "a64bf8a49e0b84ca": "Arbetar",
+  "9842880493c5d4b3": "Väntar",
+  "4e36ecfa529e06a6": "Godkännande",
+  "853f8ef3cf7eddc8": "Indata",
+  "6a2627f2d443b9d1": "Förfrågan",
+  "4e2cda7e59c8b279": "Begränsad",
+  "f2c2d92538d121a6": "Misslyckades",
+  "615d2fdc0a93bb24": "Väckt",
+  "3289313a9cc92802": "Klar",
   "fff4e0dabbb7668d": "Ny tråd i gruppen",
   "e63f39d2dec63ede": "Lossa grupp",
   "9f574222c0dc9b59": "Fäst grupp",
@@ -36345,17 +36416,6 @@
   ],
   "5b43574dce682f85": "Ett fel uppstod",
   "f923e3ed6cf7fd31": "Snooza tråd",
-  "9440a93941cd8f94": "Konfigurerar",
-  "9d97a7f9e1151ede": "Mål",
-  "a64bf8a49e0b84ca": "Arbetar",
-  "9842880493c5d4b3": "Väntar",
-  "4e36ecfa529e06a6": "Godkännande",
-  "853f8ef3cf7eddc8": "Indata",
-  "6a2627f2d443b9d1": "Förfrågan",
-  "4e2cda7e59c8b279": "Begränsad",
-  "f2c2d92538d121a6": "Misslyckades",
-  "615d2fdc0a93bb24": "Väckt",
-  "3289313a9cc92802": "Klar",
   "915c92ecde05b381": "Väntar",
   "5d951bbad16901a1": "Fäst",
   "c44f94c59e5d5430": [
@@ -36503,6 +36563,13 @@
   "f2b9f0ec0a0cdd88": "Kunde inte starta nedladdningen av uppdateringen",
   "090e7070ddac5217": "Söker efter uppdateringar…",
   "8c7ca771b5379228": "Kunde inte uppdatera allt",
+  "f463760dbdf1e4fa": [
+    "Uppdatera T3 Code till ",
+    [
+      "version"
+    ],
+    " manuellt på den här datorn."
+  ],
   "59872434619c8cae": [
     [
       "tooltip"
@@ -37502,16 +37569,8 @@
   "59e6cdf357f52c19": "Linjen visar var jämn förbrukning skulle ligga.",
   "82f94ffdb2c10992": "Använda en återställningskredit?",
   "2ddc8e12899a5f25": "Använd kredit",
-  "41f3328940bf1211": [
-    "Konto ",
-    [
-      "initials"
-    ]
-  ],
   "21fbd82ecb2862c7": "Abonnemang",
   "542b6cc324265cb6": "Via",
-  "1d28859f957f9a4b": "Använt",
-  "b542cf2e60ab1a0a": "Kvar",
   "d842db45f35ec58e": "Återställs",
   "e686e0ac1986b577": "Jämn takt",
   "4817dcff4ca87b3a": [
@@ -37870,6 +37929,7 @@
   "28b61d66af6934a2": "Cacheläsning",
   "8a51da6d48b38844": "Cacheskrivning",
   "0d0ebe731397aaf5": "Utdata",
+  "df402692553d8fd4": "Övriga utdata",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Snabb",
   "b451c62a2d45932a": "Ultrasnabb",

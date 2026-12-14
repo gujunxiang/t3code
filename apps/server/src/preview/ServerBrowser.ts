@@ -40,6 +40,9 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
   PreviewClearProfileError,
+  PreviewImportCookiesError,
+  type PreviewImportCookiesInput,
+  type PreviewImportCookiesResult,
   type PreviewEvent,
   type PreviewNavStatus,
   type PreviewSessionSnapshot,
@@ -89,6 +92,7 @@ import * as ServerConfig from "../config.ts";
 import { resolveRootCliCommand } from "../cli/invocation.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as PreviewManager from "./Manager.ts";
@@ -422,6 +426,10 @@ export class ServerBrowser extends Context.Service<
 
     readonly clearProfile: (profileId: string) => Effect.Effect<void, PreviewClearProfileError>;
 
+    readonly importCookies: (
+      input: PreviewImportCookiesInput,
+    ) => Effect.Effect<PreviewImportCookiesResult, PreviewImportCookiesError>;
+
     readonly profileReporter: Effect.Effect<ProfileReporter, never, Scope.Scope>;
   }
 >()("t3/preview/ServerBrowser") {}
@@ -749,12 +757,41 @@ const CLIPBOARD_SCRIPT = `(() => {
   };
 })();`;
 
+type PlaywrightCookie = Parameters<BrowserContext["addCookies"]>[0][number];
+type ImportedCookie = PreviewImportCookiesInput["cookies"][number];
+
+const toPlaywrightCookie = (cookie: ImportedCookie): PlaywrightCookie => {
+  const common = {
+    name: cookie.name,
+    value: cookie.value,
+    secure: cookie.secure,
+    httpOnly: cookie.httpOnly,
+    ...(cookie.expirationDate === undefined ? {} : { expires: cookie.expirationDate }),
+    ...(cookie.sameSite === "unspecified"
+      ? {}
+      : {
+          sameSite:
+            cookie.sameSite === "no_restriction"
+              ? ("None" as const)
+              : cookie.sameSite === "lax"
+                ? ("Lax" as const)
+                : ("Strict" as const),
+        }),
+  };
+  // Playwright rejects a cookie that has both `url` and `domain`/`path`. Domain cookies carry an
+  // explicit domain; host-only cookies use the source URL so they stay host-scoped.
+  return cookie.domain === undefined
+    ? { ...common, url: cookie.url }
+    : { ...common, domain: cookie.domain, path: cookie.path };
+};
+
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const host = { platform: yield* HostProcess.Platform, arch: yield* HostProcess.Architecture };
   const manager = yield* PreviewManager.PreviewManager;
   const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
   const environment = yield* ServerEnvironment.ServerEnvironment;
+  const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
   const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
@@ -4267,9 +4304,31 @@ const make = Effect.gen(function* () {
       catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
     });
 
+  const importCookies = Effect.fn("ServerBrowser.importCookies")(function* (
+    input: PreviewImportCookiesInput,
+  ) {
+    if (managedPolicy.document?.limits?.browserCookieImport === false) {
+      return yield* new PreviewImportCookiesError({
+        profileId: input.profileId,
+        reason: "policy",
+      });
+    }
+    if (input.profileId === INCOGNITO_BROWSER_PROFILE_ID) {
+      return yield* new PreviewImportCookiesError({
+        profileId: input.profileId,
+        reason: "incognito",
+      });
+    }
+    return yield* Effect.tryPromise({
+      try: () => contexts.importCookies(input.profileId, input.cookies.map(toPlaywrightCookie)),
+      catch: () => new PreviewImportCookiesError({ profileId: input.profileId, reason: "failed" }),
+    });
+  });
+
   return ServerBrowser.of({
     attachViewer,
     clearProfile,
+    importCookies,
     profileReporter,
     openDownload,
     answerFileChooser,

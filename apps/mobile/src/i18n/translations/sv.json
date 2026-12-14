@@ -8207,6 +8207,7 @@
   "dba49fc93fd524c8": "T3 Code hittade krypteringsnycklar för webbläsaren, men ingen kunde dekryptera dess cookies. Logga in i webbläsaren igen och försök på nytt.",
   "a243612ac78996e2": "Den webbläsaren går inte längre att importera från.",
   "9079cb6102d596dd": "Den webbläsarprofilen finns inte längre.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Målprofilen kunde inte öppnas.",
   "b9180a40ba90af63": "Cookies importerades, men den nya profilen kunde inte sparas. Försök igen.",
   "912e399e7987bff4": "Du har nått gränsen för profiler. Ta bort en profil eller importera till en befintlig.",

@@ -1,7 +1,17 @@
 import { msg, plural, part } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
-import type { BrowserImportFailureReason, BrowserImportSource } from "@t3tools/contracts";
+import type {
+  BrowserImportFailureReason,
+  BrowserImportSource,
+  EnvironmentId,
+} from "@t3tools/contracts";
+
+export interface BrowserImportDestination {
+  readonly environmentId: EnvironmentId;
+  readonly name: string;
+  readonly kind: "local" | "remote";
+}
 
 export interface WizardTargetProfile {
   readonly id: string;
@@ -33,7 +43,14 @@ export type WizardTargetSelection =
 export function initialTargetSelection(
   canCreateProfile: boolean,
   targetProfiles: ReadonlyArray<WizardTargetProfile>,
+  preferredProfileId?: string,
 ): WizardTargetSelection {
+  if (preferredProfileId !== undefined) {
+    const preferred = targetProfiles.find((profile) => profile.id === preferredProfileId);
+    if (preferred !== undefined) {
+      return { kind: "existing", profileId: preferred.id };
+    }
+  }
   if (canCreateProfile) return { kind: "new" };
   const first = targetProfiles[0];
   return first ? { kind: "existing", profileId: first.id } : { kind: "new" };

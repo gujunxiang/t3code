@@ -8214,6 +8214,7 @@
   "dba49fc93fd524c8": "O T3 Code encontrou chaves de criptografia do navegador, mas nenhuma conseguiu descriptografar os cookies. Entre novamente nesse navegador e tente de novo.",
   "a243612ac78996e2": "Esse navegador não está mais disponível para importação.",
   "9079cb6102d596dd": "Esse perfil do navegador não existe mais.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Não foi possível abrir o perfil de destino.",
   "b9180a40ba90af63": "Os cookies foram importados, mas não foi possível salvar o novo perfil. Tente novamente.",
   "912e399e7987bff4": "Você atingiu o limite de perfis. Exclua um perfil ou importe para um existente.",

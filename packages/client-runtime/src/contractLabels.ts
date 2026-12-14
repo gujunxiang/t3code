@@ -233,6 +233,9 @@ const BROWSER_IMPORT_FAILURE_MESSAGES: Record<BrowserImportFailureReason, string
   ),
   unknownSource: msg("That browser is no longer available to import from."),
   unknownSourceProfile: msg("That browser profile no longer exists."),
+  serverUnavailable: msg(
+    "The environment's server browser could not accept these cookies. Update that environment, then retry.",
+  ),
   sessionUnavailable: msg("The target profile could not be opened."),
   profileNotSaved: msg(
     "The cookies were imported, but the new profile couldn't be saved. Try again.",

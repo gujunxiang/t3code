@@ -126,6 +126,7 @@
   "dba49fc93fd524c8": "T3 Code a trouvé des clés de chiffrement du navigateur, mais aucune n’a pu déchiffrer ses cookies. Reconnectez-vous à ce navigateur, puis réessayez.",
   "a243612ac78996e2": "Ce navigateur n’est plus disponible pour l’import.",
   "9079cb6102d596dd": "Ce profil de navigateur n’existe plus.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Impossible d’ouvrir le profil cible.",
   "b9180a40ba90af63": "Les cookies ont été importés, mais le nouveau profil n’a pas pu être enregistré. Réessayez.",
   "912e399e7987bff4": "Vous avez atteint la limite de profils. Supprimez un profil ou importez dans un profil existant.",
@@ -27305,10 +27306,13 @@
   "77251d338cdf52b3": "L’accès est toujours requis. Quittez et rouvrez T3 Code si vous venez de l’autoriser, puis relancez l’import.",
   "21e392c4f60f319d": "Si l’accès ne se met pas à jour après l’avoir autorisé, quittez et rouvrez T3 Code, puis relancez l’import.",
   "e4955b221bd7c8ed": "Vous avez atteint la limite de profils. Choisissez un profil existant dans lequel importer.",
+  "00b6873cbc423fef": "Destination",
+  "1e19ced615a6590a": "Server browser · cookies are sent to this machine",
   "85ad4f28189b521f": "Depuis",
   "d61bde17529b8cf1": "Vers",
   "4a823c3b43732ace": "Nouveau profil",
   "f74db2a7ffe4b455": "Créé pour ces cookies",
+  "891e6ea540b0a226": "Default profile · used by new tabs and agents",
   "ae0a862d2f967394": "Profil existant",
   "1c1cbabb98e59c7d": "Vérification de l’accès complet au disque.",
   "28632790712fbbcc": "Vérification de la fermeture du navigateur.",
@@ -27456,13 +27460,14 @@
       "v": "v"
     }
   ],
-  "11b0461e33ff1463": [
-    "Choisissez les cookies à importer pour ",
+  "7606754872dd11f1": "Choose which cookies to import and where they go.",
+  "c59b1e6bcaef4f17": [
+    "Cookies will be sent to ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " and stored in its server browser. Anyone with access to that machine can use these signed-in sessions."
   ],
   "2860d54cde04d33f": "Import des cookies",
   "81149d282e60295a": "Cela peut prendre un moment.",

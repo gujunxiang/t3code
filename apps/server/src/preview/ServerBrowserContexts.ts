@@ -262,6 +262,42 @@ export class ServerBrowserContexts {
     return pending;
   }
 
+  /**
+   * Writes cookies into the profile's persistent context. The context stays cached so the
+   * profile's later tabs reuse it; Chromium persists the cookie store while it runs.
+   */
+  async importCookies(
+    profileId: string,
+    cookies: Parameters<BrowserContext["addCookies"]>[0],
+  ): Promise<{ readonly imported: number; readonly skipped: number }> {
+    if (profileId === INCOGNITO_BROWSER_PROFILE_ID) {
+      throw new Error("Incognito profiles do not keep imported cookies.");
+    }
+    if (cookies.length === 0) return { imported: 0, skipped: 0 };
+    const context = await this.contextFor(profileId);
+    let imported = 0;
+    let skipped = 0;
+    // A single malformed cookie rejects the whole CDP call; isolate it so the rest still import.
+    const chunkSize = 200;
+    for (let index = 0; index < cookies.length; index += chunkSize) {
+      const chunk = cookies.slice(index, index + chunkSize);
+      try {
+        await context.addCookies(chunk);
+        imported += chunk.length;
+      } catch {
+        for (const cookie of chunk) {
+          try {
+            await context.addCookies([cookie]);
+            imported += 1;
+          } catch {
+            skipped += 1;
+          }
+        }
+      }
+    }
+    return { imported, skipped };
+  }
+
   private async createContext(profileId: string, isolationKey?: string) {
     const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 };
     if (isolationKey !== undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) {

@@ -44,6 +44,7 @@ export const BrowserImportFailureReason = Schema.Literals([
   "keyMismatch",
   "unknownSource",
   "unknownSourceProfile",
+  "serverUnavailable",
   "sessionUnavailable",
   "profileNotSaved",
   "profileLimitReached",
@@ -88,6 +89,43 @@ export const DesktopPreviewImportCookiesInputSchema = Schema.Struct({
   targetProfileId: BrowserProfileId,
 });
 
+export const DesktopPreviewReadImportCookiesInputSchema = Schema.Struct({
+  sourceId: BrowserImportSourceId,
+  sourceProfileDirectory: NonBlankString,
+});
+export type DesktopPreviewReadImportCookiesInput =
+  typeof DesktopPreviewReadImportCookiesInputSchema.Type;
+
+const CookieUrl = NonBlankString.check(Schema.isMaxLength(2_048));
+const CookieName = Schema.String.check(Schema.isMaxLength(1_024));
+const CookieValue = Schema.String.check(Schema.isMaxLength(16_384));
+const CookieDomain = NonBlankString.check(Schema.isMaxLength(1_024));
+const CookiePath = Schema.String.check(Schema.isMaxLength(1_024));
+export const BROWSER_IMPORT_COOKIE_MAX_ITEMS = 10_000;
+
+/** The shape both Electron's cookie store and Playwright's `addCookies` accept. */
+export const BrowserImportCookie = Schema.Struct({
+  url: CookieUrl,
+  name: CookieName,
+  value: CookieValue,
+  domain: Schema.optional(CookieDomain),
+  path: CookiePath,
+  secure: Schema.Boolean,
+  httpOnly: Schema.Boolean,
+  expirationDate: Schema.optional(Schema.Number),
+  sameSite: Schema.Literals(["unspecified", "no_restriction", "lax", "strict"]),
+});
+export type BrowserImportCookie = typeof BrowserImportCookie.Type;
+
+export const BrowserImportCookiesPayload = Schema.Struct({
+  cookies: Schema.Array(BrowserImportCookie).check(
+    Schema.isMaxLength(BROWSER_IMPORT_COOKIE_MAX_ITEMS),
+  ),
+  skipped: Schema.Int,
+  skippedDomains: Schema.Array(Schema.String),
+});
+export type BrowserImportCookiesPayload = typeof BrowserImportCookiesPayload.Type;
+
 export const BrowserImportResult = Schema.Struct({
   imported: Schema.Int,
   skipped: Schema.Int,
@@ -116,6 +154,8 @@ export const BROWSER_IMPORT_FAILURE_COPY: Readonly<Record<BrowserImportFailureRe
     "T3 Code found browser encryption keys, but none could decrypt its cookies. Sign in to that browser again, then retry.",
   unknownSource: "That browser is no longer available to import from.",
   unknownSourceProfile: "That browser profile no longer exists.",
+  serverUnavailable:
+    "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   sessionUnavailable: "The target profile could not be opened.",
   profileNotSaved: "The cookies were imported, but the new profile couldn't be saved. Try again.",
   profileLimitReached:

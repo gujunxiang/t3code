@@ -350,9 +350,32 @@ describe("BrowserImport.importCookies", () => {
         const input = decodeDesktopImportInput({
           environmentId: "env1",
           sourceId: listed.id,
-          sourceProfileDirectory: listed.profiles[0]?.directory,
+          sourceProfileDirectory: listed.profiles[0]!.directory,
           targetProfileId: "default",
         });
+        assert.deepEqual(
+          yield* importer.readCookies({
+            sourceId: listed.id,
+            sourceProfileDirectory: listed.profiles[0]!.directory,
+          }),
+          {
+            cookies: [
+              {
+                url: "https://chromium.example/",
+                name: "session",
+                value: "fixture-session",
+                domain: undefined,
+                path: "/",
+                secure: true,
+                httpOnly: true,
+                expirationDate: undefined,
+                sameSite: "lax",
+              },
+            ],
+            skipped: 0,
+            skippedDomains: [],
+          },
+        );
         assert.deepEqual(
           yield* importer.importCookies({
             input,

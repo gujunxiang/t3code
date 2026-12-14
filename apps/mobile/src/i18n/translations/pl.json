@@ -9237,6 +9237,7 @@
   "dba49fc93fd524c8": "T3 Code znalazł klucze szyfrowania przeglądarki, ale żaden nie pozwolił odszyfrować jej plików cookie. Zaloguj się ponownie w tej przeglądarce i spróbuj jeszcze raz.",
   "a243612ac78996e2": "Ta przeglądarka nie jest już dostępna do importu.",
   "9079cb6102d596dd": "Ten profil przeglądarki już nie istnieje.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Nie udało się otworzyć profilu docelowego.",
   "b9180a40ba90af63": "Zaimportowano pliki cookie, ale nie udało się zapisać nowego profilu. Spróbuj ponownie.",
   "912e399e7987bff4": "Osiągnąłeś limit profili. Usuń profil albo zaimportuj do istniejącego.",

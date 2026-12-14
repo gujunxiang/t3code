@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { BrowserImportCookie, BROWSER_IMPORT_COOKIE_MAX_ITEMS } from "./browserImport.ts";
 import { BROWSER_PROFILE_MAX_COUNT, BrowserProfile, BrowserProfileId } from "./browserProfile.ts";
 
 export const PREVIEW_URL_MAX_LENGTH = 2_048;
@@ -259,6 +260,20 @@ export const PreviewClearProfileInput = Schema.Struct({
 });
 export type PreviewClearProfileInput = typeof PreviewClearProfileInput.Type;
 
+export const PreviewImportCookiesInput = Schema.Struct({
+  profileId: BrowserProfileId,
+  cookies: Schema.Array(BrowserImportCookie).check(
+    Schema.isMaxLength(BROWSER_IMPORT_COOKIE_MAX_ITEMS),
+  ),
+});
+export type PreviewImportCookiesInput = typeof PreviewImportCookiesInput.Type;
+
+export const PreviewImportCookiesResult = Schema.Struct({
+  imported: Schema.Int,
+  skipped: Schema.Int,
+});
+export type PreviewImportCookiesResult = typeof PreviewImportCookiesResult.Type;
+
 export const PreviewListInput = Schema.Struct({
   threadId: ThreadId,
 });
@@ -427,6 +442,24 @@ export class PreviewClearProfileError extends Schema.TaggedError<PreviewClearPro
 ) {
   override get message() {
     return "The environment could not delete this browser profile's data.";
+  }
+}
+
+export class PreviewImportCookiesError extends Schema.TaggedError<PreviewImportCookiesError>()(
+  "PreviewImportCookiesError",
+  {
+    profileId: Schema.String,
+    reason: Schema.Literals(["failed", "policy", "incognito"]),
+  },
+) {
+  override get message() {
+    if (this.reason === "policy") {
+      return "This environment's managed policy does not allow importing browser cookies.";
+    }
+    if (this.reason === "incognito") {
+      return "Incognito browser profiles do not keep imported cookies.";
+    }
+    return "The environment could not import cookies into this browser profile.";
   }
 }
 

@@ -8212,6 +8212,7 @@
   "dba49fc93fd524c8": "T3 Code encontró claves de cifrado del navegador, pero ninguna pudo descifrar sus cookies. Vuelve a iniciar sesión en ese navegador y reinténtalo.",
   "a243612ac78996e2": "Ese navegador ya no está disponible para importar.",
   "9079cb6102d596dd": "Ese perfil del navegador ya no existe.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "No se pudo abrir el perfil de destino.",
   "b9180a40ba90af63": "Las cookies se importaron, pero no se pudo guardar el nuevo perfil. Inténtalo de nuevo.",
   "912e399e7987bff4": "Has alcanzado el límite de perfiles. Elimina un perfil o importa en uno existente.",

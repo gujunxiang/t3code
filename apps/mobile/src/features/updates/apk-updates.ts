@@ -70,7 +70,7 @@ interface NativeApkUpdater {
     fileUri: string,
     expectedVersionCode: number,
     expectedSha256: string,
-  ) => Promise<void>;
+  ) => Promise<"silent" | "confirmation">;
   readonly openInstallPermissionSettings: () => Promise<void>;
 }
 
@@ -303,6 +303,8 @@ function installErrorMessage(error: unknown): string {
       return m(msg("The downloaded update failed verification. Download it again."));
     case "ERR_APK_PERMISSION":
       return m(msg("Allow app installs in Android settings, then try again."));
+    case "ERR_APK_INSTALL_FAILED":
+      return m(msg("Android could not install the update."));
     default:
       return m(msg("Could not open the Android installer."));
   }
@@ -399,9 +401,14 @@ export async function installReadyApkUpdate(): Promise<void> {
   setApkUpdateState({ status: "installing", manifest, fileUri });
   try {
     await requestUpdateNotificationPermission();
-    await (await nativeApkUpdater()).installApk(fileUri, manifest.versionCode, manifest.sha256);
-    // The system installer is now open. The package manager kills this process on success.
-    setApkUpdateState({ status: "ready", manifest, fileUri });
+    const installMode = await (
+      await nativeApkUpdater()
+    ).installApk(fileUri, manifest.versionCode, manifest.sha256);
+    // Confirmation leaves the system installer open; a silent install replaces this process, so
+    // keep the installing state until Android restarts the app.
+    if (installMode === "confirmation") {
+      setApkUpdateState({ status: "ready", manifest, fileUri });
+    }
   } catch (error) {
     const message = installErrorMessage(error);
     if (shouldRecheckApkUpdateAfterInstallError(nativeErrorCode(error))) {

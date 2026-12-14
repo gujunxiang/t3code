@@ -128,7 +128,7 @@ function AppSettingsSection() {
     if (!canInstall) {
       Dialog.alert(
         gt`Allow app installs`,
-        gt`Android needs your permission to install updates from this app. You will still confirm each installation.`,
+        gt`Android needs your permission to install updates from this app.`,
         [
           { text: gt`Cancel`, style: "cancel" },
           {
@@ -188,13 +188,11 @@ function AppSettingsSection() {
         : gt`${{ percent: apkUpdateState.progress }}% downloaded`
       : apkUpdateState.status === "ready" && apkManifest !== null
         ? gt`Version ${{ version: apkManifest.versionName }} is ready to install.`
-        : apkUpdateState.status === "installing"
-          ? gt`The system installer will ask you to confirm.`
-          : apkUpdateState.status === "error" && apkManifest !== null
-            ? apkUpdateState.message
-            : apkUpdateState.status === "available"
-              ? gt`Download over Wi-Fi, or tap to download now.`
-              : undefined;
+        : apkUpdateState.status === "error" && apkManifest !== null
+          ? apkUpdateState.message
+          : apkUpdateState.status === "available"
+            ? gt`Download over Wi-Fi, or tap to download now.`
+            : undefined;
 
   const versionRow = (
     <View className="flex-row items-center gap-4 p-4">

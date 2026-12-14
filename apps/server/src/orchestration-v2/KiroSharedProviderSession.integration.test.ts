@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the seam watches a real listener process write its status.
+// oxlint-disable effecttsgo/node-builtin-import -- the seam watches a real listener process write its status.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -55,6 +55,9 @@ const BETA_CONFIGURED_MODEL = {
 } satisfies ModelSelection;
 const ALPHA_SESSION_ID = "sess-kiro-shared-orchestrator-alpha";
 const BETA_SESSION_ID = "sess-kiro-shared-orchestrator-beta";
+// Listener discovery sees every process on the machine. A per-run suffix keeps an orphaned
+// listener from an earlier interrupted run out of this run's thread IDs.
+const THREAD_ID_SUFFIX = process.pid.toString(36);
 
 const initialize = {
   protocolVersion: 1,
@@ -110,9 +113,27 @@ const laneConfigOptions = (config: LaneConfig) => [
     category: "model",
     currentValue: config.model,
     options: [
-      option("auto", "Auto"),
-      option("claude-sonnet-4.5", "Claude Sonnet 4.5"),
-      option("claude-opus-4.6", "Claude Opus 4.6"),
+      { ...option("auto", "Auto"), _meta: { kiro: { hasEffort: false } } },
+      {
+        ...option("claude-sonnet-4.5", "Claude Sonnet 4.5"),
+        _meta: {
+          kiro: {
+            hasEffort: true,
+            effortLevels: ["medium", "high"],
+            defaultEffortLevel: "medium",
+          },
+        },
+      },
+      {
+        ...option("claude-opus-4.6", "Claude Opus 4.6"),
+        _meta: {
+          kiro: {
+            hasEffort: true,
+            effortLevels: ["medium", "high"],
+            defaultEffortLevel: "high",
+          },
+        },
+      },
     ],
   },
   {
@@ -404,6 +425,8 @@ const makeRealPortDiscoveryLayer = (
 ) => {
   const layerDependencies = Layer.mergeAll(
     ProcessRunner.layer,
+    // Port discovery only asks whether opportunistic work may run; the real policy needs a lease.
+    // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the policy is unrelated to this scanner.
     Layer.mock(BackgroundPolicy.BackgroundPolicy)({
       shouldRunOpportunisticWork: Effect.succeed(false),
     }),
@@ -430,19 +453,22 @@ const makeRealPortDiscoveryLayer = (
   ).pipe(Layer.provide(layerReal));
 };
 
-const layerSourceControlTest = Layer.mock(
+const sourceControlError = (operation: string, cwd: string) =>
+  new SourceControlProviderError({
+    provider: SourceControlProviderKind.make("unknown"),
+    operation,
+    cwd,
+    detail: "No source control provider in tests",
+  });
+
+const layerSourceControlTest = Layer.succeed(
   SourceControlProviderRegistry.SourceControlProviderRegistry,
 )({
   resolveLink: () => Effect.undefined,
-  resolve: ({ cwd }) =>
-    Effect.fail(
-      new SourceControlProviderError({
-        provider: SourceControlProviderKind.make("unknown"),
-        operation: "resolve",
-        cwd,
-        detail: "No source control provider in tests",
-      }),
-    ),
+  get: (kind) => Effect.die(`No ${kind} source control provider in tests`),
+  resolveHandle: ({ cwd }) => Effect.fail(sourceControlError("resolveHandle", cwd)),
+  resolve: ({ cwd }) => Effect.fail(sourceControlError("resolve", cwd)),
+  discover: Effect.succeed([]),
 });
 
 describe("Kiro shared provider session through OrchestratorV2", () => {
@@ -659,11 +685,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
         Effect.provide(
           layerProviderReplay(scenario, harness).pipe(
             Layer.provide(
-              Layer.mergeAll(
-                PortScanner.layerTest,
-                FetchHttpClient.layer,
-                layerSourceControlTest,
-              ),
+              Layer.mergeAll(PortScanner.layerTest, FetchHttpClient.layer, layerSourceControlTest),
             ),
           ),
         ),
@@ -825,7 +847,6 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
               event.payload.userMessageId === MessageId.make(`message:${key}`) &&
               ["completed", "failed", "interrupted", "cancelled"].includes(event.payload.status),
           ]);
-
         yield* orchestrator.dispatch(alpha.command);
         yield* orchestrator.dispatch(beta.command);
         yield* orchestrator.dispatch(
@@ -1037,11 +1058,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
         Effect.provide(
           layerProviderReplay(scenario, harness).pipe(
             Layer.provide(
-              Layer.mergeAll(
-                PortScanner.layerTest,
-                FetchHttpClient.layer,
-                layerSourceControlTest,
-              ),
+              Layer.mergeAll(PortScanner.layerTest, FetchHttpClient.layer, layerSourceControlTest),
             ),
           ),
         ),
@@ -1072,12 +1089,12 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
         Effect.provide(NodeServices.layer),
       );
       const alpha = threadCommand({
-        key: "kiro-shared-listener-alpha",
+        key: `kiro-shared-listener-alpha-${THREAD_ID_SUFFIX}`,
         title: "Kiro shared listener alpha",
         cwd: alphaCwd,
       });
       const beta = threadCommand({
-        key: "kiro-shared-listener-beta",
+        key: `kiro-shared-listener-beta-${THREAD_ID_SUFFIX}`,
         title: "Kiro shared listener beta",
         cwd: betaCwd,
       });
@@ -1148,6 +1165,16 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
               event.payload.userMessageId === MessageId.make(`message:${key}`) &&
               ["completed", "failed", "interrupted", "cancelled"].includes(event.payload.status),
           ]);
+        // The Kiro lane closes over real I/O, so stop each adjustment at the idle deadline:
+        // overshooting it also fires the unload's 10s timeout before that I/O can finish.
+        const advanceIdleClock = TestClock.adjust("30 minutes");
+        const awaitWhileAdvancingClock = (
+          predicates: ReadonlyArray<(event: OrchestrationV2DomainEvent) => boolean>,
+        ) =>
+          Effect.gen(function* () {
+            yield* advanceIdleClock;
+            yield* awaitEvents(predicates);
+          });
 
         yield* orchestrator.dispatch(alpha.command);
         yield* orchestrator.dispatch(beta.command);
@@ -1205,7 +1232,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
           beta.threadId,
         );
 
-        yield* TestClock.adjust("61 seconds");
+        yield* advanceIdleClock;
         const observed = new Set<ThreadId>();
         while (observed.size < 2) {
           const probe = yield* Queue.take(probes);
@@ -1230,8 +1257,7 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
 
         yield* stopShellListener(httpClient, alphaListener.port);
         yield* awaitFiles(replayDirectory, [`listener-${ALPHA_SESSION_ID}.exit`]);
-        yield* TestClock.adjust("61 seconds");
-        yield* awaitEvents([
+        yield* awaitWhileAdvancingClock([
           (event) =>
             event.type === "provider-session.detached" && event.threadId === alpha.threadId,
         ]);
@@ -1245,10 +1271,10 @@ describe("Kiro shared provider session through OrchestratorV2", () => {
 
         yield* stopShellListener(httpClient, betaListener.port);
         yield* awaitFiles(replayDirectory, [`listener-${BETA_SESSION_ID}.exit`]);
-        yield* TestClock.adjust("61 seconds");
-        yield* awaitEvents([
+        yield* awaitWhileAdvancingClock([
           (event) => event.type === "provider-session.detached" && event.threadId === beta.threadId,
         ]);
+        yield* advanceIdleClock;
         assert.isFalse(yield* manager.isLive(sharedProviderSessionId));
       }).pipe(
         Effect.provide(

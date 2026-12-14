@@ -104,12 +104,16 @@
     ],
     " não permite comandos de layout de worktree de projetos."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Prepara o contexto enquanto o agente trabalha com ",
     [
       "providers"
     ],
-    ". Nos testes com o Codex, as pausas caíram de 7–8 segundos para cerca de 20 ms. O Codex requer compactação remota v2 e aplica as alterações no próximo turno."
+    ". No ",
+    [
+      "openCode"
+    ],
+    ", as alterações entram em vigor na próxima vez que o T3 Code iniciar o servidor. Nos testes com o Codex, as pausas caíram de 7–8 segundos para cerca de 20 ms. O Codex requer compactação remota v2 e aplica as alterações no próximo turno."
   ],
   "5d32a2f2dc3fa825": "Usar padrão",
   "9166fb07e13f1ba7": "Quando você voltar",
@@ -989,6 +993,10 @@
     " caracteres."
   ],
   "171d2bd28d10fcc1": "Já existe uma visualização com este nome.",
+  "cb6e80b32c4159b4": "Enfileirar",
+  "a49146194dd37d55": "Espera o turno atual terminar e então inicia um novo turno.",
+  "db00c929f2ff47c0": "Direcionar ou iniciar",
+  "8f978068b714399f": "Direciona o turno atual quando ele pode receber novas instruções. Caso contrário, funciona como “Enfileirar”, que inicia um novo turno quando a thread está ociosa.",
   "e72bf3694ce42fdd": "é igual a",
   "128f0ff976464016": "é diferente de",
   "5b87f053a6eade85": "é um de",
@@ -1028,6 +1036,12 @@
   "8e204ff0a93b163a": "Fora do chat, em um arquivo privado que os comandos deste agente podem ler por 24 horas",
   "a378af4be3c2c500": "Fora do chat, em arquivos privados que os comandos deste agente podem ler por 24 horas",
   "a5d0450a81e31cfa": "Cole o segredo",
+  "280f5129804c69ed": [
+    [
+      "label"
+    ],
+    " (opcional)"
+  ],
   "5b9acf8a434c232e": "Salvo com segurança e mantido privado",
   "383ec0d25615ca90": [
     "Use uma referência do 1Password como ",
@@ -7560,6 +7574,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "Em cache",
   "37c2334897cd002b": [
     "Fase ",
     [
@@ -7781,6 +7796,12 @@
     "Executando ",
     [
       "groups"
+    ]
+  ],
+  "94d9357656f20c22": [
+    "Aguardando você · ",
+    [
+      "tasks"
     ]
   ],
   "d0a56145cb89b208": "Aguardando um subagente",
@@ -11244,33 +11265,42 @@
   "9bd3a944bac22f40": "Fúcsia",
   "4650289399883fd1": "Rosa",
   "24ad1d8afab5ea75": "Rosé",
+  "59ca3b2b117d0f54": "Trabalho",
+  "afbbef0baf3004c3": "Código",
+  "24d6ed67b6dcbe09": "Arquivos",
+  "a3a314ba1c5a1eb1": "Status",
+  "ef680014dbe0b225": "Objetos",
+  "09836b4f20f745f2": "Lugares",
+  "fa2be7d39b4fcad2": "Trabalho e tecnologia",
   "7a50043b4414337b": "Computador",
-  "196f10d90dcf0729": "Ferramentas",
-  "ae6274867c074936": "Foguete",
-  "1fd36ece520b22eb": "Robô",
-  "99af51cdba24e7a6": "Brilhos",
-  "98db1f0083009071": "Raio",
-  "cb54450eca2eafaa": "Web",
-  "f8d861b1a30a9c26": "Celular",
   "974cda9838d9f22d": "Desktop",
   "a49c674cb3929708": "Teclado",
+  "f8d861b1a30a9c26": "Celular",
+  "cb54450eca2eafaa": "Web",
+  "1fd36ece520b22eb": "Robô",
+  "cef3a9cf24a5aa9a": "Cérebro",
   "ae6f351d081f2eb1": "Engrenagem",
+  "196f10d90dcf0729": "Ferramentas",
+  "c8736e3e59638471": "Tubo de ensaio",
   "4a01165f8b389d92": "Banco de dados",
   "14c2106d90e10d76": "Nuvem",
   "8660908b4c4be271": "Pacote",
-  "3bd49cfd79716c62": "Livros",
-  "c8736e3e59638471": "Tubo de ensaio",
   "64aa2aea38f44e73": "Cadeado",
+  "a20c235845dc6f7e": "Ideias e status",
+  "ae6274867c074936": "Foguete",
+  "99af51cdba24e7a6": "Brilhos",
+  "98db1f0083009071": "Raio",
+  "60d9ed20e2651553": "Fogo",
+  "2b54c039e43778f1": "Ideia",
+  "bfc39d8ddada60e9": "Quebra-cabeça",
+  "360cfedebb30cb61": "Gráfico",
+  "3bd49cfd79716c62": "Livros",
+  "f98a3eced4876b0c": "Lazer e vida",
   "ffcd3b68b4fe0b17": "Jogo",
   "2a76ba4c4696a120": "Música",
   "84523e4bc89b6c95": "Filme",
   "347ed011ccf92113": "Imagem",
   "143cfe80090c5c1f": "Compras",
-  "60d9ed20e2651553": "Fogo",
-  "2b54c039e43778f1": "Ideia",
-  "bfc39d8ddada60e9": "Quebra-cabeça",
-  "360cfedebb30cb61": "Gráfico",
-  "cef3a9cf24a5aa9a": "Cérebro",
   "7ed26b9d8bbcd20a": "Unicórnio",
   "55f0ea2207e185b2": "Polvo",
   "cef63eba7dc7839b": "Muda",
@@ -14141,6 +14171,7 @@
     ")"
   ],
   "652b166e9c350086": "Aprovação pendente",
+  "4b4347a583a51a97": "Precisa de você",
   "1fa6718f54a57470": "Aguardando resposta",
   "058666c8064ee0d4": "Pedido de convidado",
   "81637e5d81ca080e": "Conectando",
@@ -14344,13 +14375,17 @@
   ],
   "109d9b2e249f0b3b": "Não foi possível atualizar algumas threads",
   "69b4919df47f81df": "Verifique a conexão e tente novamente.",
-  "e383e5fef833243b": "Renomear grupo",
+  "8e13d7c081a05ceb": "Editar grupo",
   "016a8894ec3445da": "Desagrupar threads",
   "3f6d72fd4277b411": "Adicionar ao grupo",
   "1d712cbfb1c36bc6": "Nome do grupo",
   "ab72d114d0d156a9": "Salvar",
   "17a26127d9e6c769": "Criar grupo",
   "b1d47cb8da547ee1": "As threads permanecem nas listas atuais.",
+  "4ee6b4e9f9d6e111": "Altere o nome, o ícone e a cor do grupo.",
+  "4614a422f1430cd7": "Nome",
+  "fa7abddc6635a0c7": "Pré-visualização",
+  "6e2bc642c17e5d14": "Remover ícone",
   "91dd9851247de1ac": "este ambiente",
   "02158996aa76f7f1": "Pesquisando…",
   "4fb8f22ba6bb3b31": "Falha na pesquisa",
@@ -15399,7 +15434,6 @@
   "84435bd5cb8cfac0": "Editar ação",
   "2d1f6668f713dca9": "Adicionar ação",
   "da1b3bc9635dcdc8": "Ações são comandos do projeto que você pode executar pela barra superior ou por atalhos de teclado.",
-  "4614a422f1430cd7": "Nome",
   "d3502e7db0cdb998": "Atalho de teclado",
   "86f71ac04d41f95e": [
     "Pressione um atalho. Use ",
@@ -17066,14 +17100,19 @@
   "66181bbbc33b88fc": "Citar",
   "b6b373dd217d8ca9": "Perguntar no chat paralelo",
   "a64fc1719e73c34e": "Ler a partir daqui",
+  "c269e209043238c5": "Mostrar mais",
   "b4e94c16db1d9373": "subagente",
   "a296bc3c238859b9": "comando",
   "b6ef047cb7b6c0dd": "monitor",
   "c3395b0598ed5d35": "tarefa em segundo plano",
   "87d9fff2bd603dde": "Comando",
+  "a1959ad320a84f28": "Comandos",
+  "923f23c203c37117": "Tarefas",
   "014fa4b777e09303": "Aguardando",
   "d3287679a6193a80": "Executando",
-  "2188eee8f81b0f51": "Abrir subagente",
+  "0d0ebe731397aaf5": "Saída",
+  "c186a804cc67f057": "Abrir aprovação",
+  "f7a70ef48552c98f": "Abrir pergunta",
   "b90e87f4b7125237": "Detalhes",
   "16dc67f5429d8bae": "Trabalho em segundo plano",
   "cd4d7b3556bc9fdf": "A imagem colada ainda não terminou de ser copiada. Cole novamente em instantes.",
@@ -17254,6 +17293,7 @@
       "host"
     ]
   ],
+  "9aea90dd2673afd1": "Ajustar a altura da saída do comando",
   "410ca2b79a82f31f": [
     "Não foi possível carregar a saída: ",
     {
@@ -17337,7 +17377,6 @@
   "62e73a0258ffec13": "Pesquisar linguagens",
   "71d8b593668d2106": "Nenhuma linguagem correspondente.",
   "f7801b67d901b54d": "Arquivos e pastas",
-  "a1959ad320a84f28": "Comandos",
   "3625049ca3119da9": "Skills",
   "8f8e68974908693e": "App",
   "1d6a28301430f480": "Skill do app",
@@ -17426,14 +17465,6 @@
   "a8175464e9a87042": "Mais opções de aprovação",
   "6c11f1262e9345cf": "Mostrar a pergunta e as opções",
   "8d81f55316b149aa": "Ocultar a pergunta e as opções",
-  "4664bc74668eba7f": "Pergunta",
-  "495fcf43280549d1": [
-    [
-      "provider"
-    ],
-    " precisa de uma resposta"
-  ],
-  "f2491d1cd8ba6272": "O agente precisa de uma resposta",
   "2b5e43938bc6c7cf": "Dispensar a pergunta sem responder",
   "22fd06b218d9da8a": "Enviando...",
   "90fb00d7799dd2a1": "Enviar",
@@ -18289,8 +18320,8 @@
   "06eaa31e4413f4f0": "Abrir a thread principal",
   "54667f9a590bed16": "Carregar turnos anteriores",
   "95e434270986b514": "Carregando turnos anteriores…",
-  "d4f75b155683fe16": "Carregando turnos ignorados…",
-  "d97ed11658559960": "Carregar turnos ignorados",
+  "f2e105ed82b1ed6f": "Carregando itens ignorados…",
+  "6b499328e2821246": "Carregar itens ignorados",
   "c8b554791f39f200": [
     [
       "title"
@@ -18955,8 +18986,6 @@
   "80de5b45f1bfe113": "Falha ao retomar o objetivo.",
   "7fd704ecd22e0262": "Falha ao limpar o objetivo.",
   "ec4a8e73f4673cde": "Dispensar aviso de mudança de branch",
-  "c186a804cc67f057": "Abrir aprovação",
-  "f7a70ef48552c98f": "Abrir pergunta",
   "9ac6bebc42b426de": "Retomar",
   "426354e32729bb5a": "Limpar",
   "0e3886b02fb92ae3": "O agente não está respondendo ao Parar",
@@ -18964,6 +18993,7 @@
   "aae1e87a3919b642": "Talvez esteja com pouca memória. Forçar parada encerra os processos dele.",
   "e9d48e7c2bae2f68": "Forçando a parada...",
   "b9a547b1936fb658": "Forçar parada",
+  "b1ce6149856a7fd3": "Aguardando você",
   "3ec95125ff90f5aa": [
     "Aguardando · ",
     {
@@ -19446,7 +19476,6 @@
   "1cbc8b5db51b4c77": "Mesclar",
   "9f6da3c4955bdd3a": "Não iniciada",
   "8e87a705b94895b2": "Em andamento",
-  "923f23c203c37117": "Tarefas",
   "4cfac1a091aae90a": "Tudo concluído",
   "89ff0ce41685e2e8": [
     "Recolher tarefas, ",
@@ -20237,6 +20266,7 @@
   ],
   "91aadfc843c600de": "Verificar conta Google",
   "a2aaca7ff8310186": "Abrir chat",
+  "2188eee8f81b0f51": "Abrir subagente",
   "3a02a2fef4bc8115": "Atividade",
   "2e3883e61e916493": "imagem",
   "ba2e438fdf4bed98": "Chamadas de ferramenta",
@@ -20510,6 +20540,12 @@
   "877cb42d60a049ac": "Cancelar download",
   "664e063ad59d3538": "Configurações de voz",
   "822ad2526e8f464c": "Começar a ditar",
+  "4fc09b0b8e318d50": [
+    "Conflita com ",
+    [
+      "baseBranch"
+    ]
+  ],
   "92e49aaf78e105ee": [
     "Workflow iniciado: ",
     [
@@ -20680,7 +20716,7 @@
     ],
     "."
   ],
-  "cbe29abb29b7b6e7": "Ambiente e worktree",
+  "d7cb45af5c78b157": "Checkout local ou worktree",
   "4a5b2fa42b4f00e5": "Branch e pull request",
   "aa3c0b142e86e0b7": "Alterações",
   "89b47ad6c14843e3": "Servidores",
@@ -23843,6 +23879,7 @@
     ]
   ],
   "e91952ce5869d80c": "agora",
+  "3ea437f214bc0c1d": "Voltar",
   "216ab7514aea1d61": "Começar sem agente",
   "1442a61abd91c920": [
     "T3 Code sends no product usage data by default. If you choose to enable it, see the",
@@ -26538,12 +26575,6 @@
   "570cc7f3230efa0a": "Maiores",
   "6e494a3d9c29d14a": "Menores",
   "331f996f662b518c": "Aguardando revisão",
-  "4fc09b0b8e318d50": [
-    "Conflita com ",
-    [
-      "baseBranch"
-    ]
-  ],
   "d967b0104ee266d8": "Tem conflitos",
   "00fa39796ba143d1": "Em execução",
   "9ebfbb25fac124f7": "Aguardando ação",
@@ -26782,6 +26813,31 @@
     ]
   ],
   "095a31bac63ac346": "Não foi possível atualizar o pull request da thread",
+  "9ac86d9a92dfda2c": "atual",
+  "bbfee7d6375fc94b": [
+    [
+      "position"
+    ],
+    " de ",
+    [
+      "count"
+    ]
+  ],
+  "f52752fa2ecef485": "Atual",
+  "9440a93941cd8f94": "Configurando",
+  "9d97a7f9e1151ede": "Meta",
+  "a64bf8a49e0b84ca": "Trabalhando",
+  "9842880493c5d4b3": "Aguardando",
+  "4e36ecfa529e06a6": "Aprovação",
+  "853f8ef3cf7eddc8": "Resposta",
+  "2b33fbdee40824e8": "Precisa de você",
+  "6a2627f2d443b9d1": "Pedido",
+  "4e2cda7e59c8b279": "Limitada",
+  "f2c2d92538d121a6": "Falhou",
+  "615d2fdc0a93bb24": "Despertou",
+  "3289313a9cc92802": "Pronta",
+  "1def7da6605df6de": "Threads recentes",
+  "8e36744e6d4d7f62": "Solte para abrir",
   "8ea93270a64cab1d": "Pesquisar no conteúdo do projeto…",
   "3a69e037cacc240b": [
     "Pesquisar no conteúdo dos arquivos de ",
@@ -27125,7 +27181,6 @@
     ],
     " foi adicionada."
   ],
-  "c269e209043238c5": "Mostrar mais",
   "f26ff5861e819ae9": "Mais provedores",
   "b52d5696e3dd83ca": "Informar manualmente",
   "c3f9fa259cdecbbd": [
@@ -29767,6 +29822,8 @@
   "2f33fd4ba878579a": "Fila: enviar primeira mensagem da fila",
   "f86dc7ceaa1160a9": "Fila: editar última mensagem da fila",
   "10f133661b6c6ca9": "Copiar link: Painel direito ou conversa",
+  "a18ad75272919742": "Threads recentes: próxima",
+  "ce5ca2a15e248983": "Threads recentes: anterior",
   "7becdc6f3255bcdb": "Barra lateral: alternar",
   "1f7a97cb2d7aeefd": "Navegação: voltar",
   "c772c85d5f2f8eea": "Navegação: avançar",
@@ -29967,6 +30024,8 @@
   "305873990baf4738": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
   "163de303cac06994": "Na barra lateral, escolha “Adicionar ao grupo…” ou “Mover para o grupo…” (em “Organizar”, se aparecer). Forks e threads iniciadas pelo agente entram automaticamente. Os subagentes ficam separados.",
   "2f50aa20dc2b1bf0": "Grupos de threads",
+  "ce10c93218c1a0df": "Tinge um grupo de threads e suas threads com a cor do ícone do grupo.",
+  "76d55f86413808ad": "Fundo com a cor do grupo",
   "d15c3375b72fa1de": "Mostra as threads das pastas em duas linhas: o título e, abaixo, os itens que você coloca no cartão de thread da barra lateral em Aparência.",
   "6601877529f4e924": "Linhas de pasta em duas linhas",
   "4d8fc9313e363b2d": "Abra uma thread em sua própria janela pelo menu do título ou pelo menu do botão direito.",
@@ -30663,22 +30722,24 @@
     ]
   ],
   "b4325276a4aec612": "Pesquisar arquivos de imagem…",
-  "9818db0d6372ba41": "Tipo de ícone",
-  "f81f2c8c3965f135": "Cor do ícone",
   "da3bebd127e59f24": "Pesquisar ícones Lucide",
   "63863985398eafbb": "Pesquisar todos os ícones Lucide",
   "226f216d4807b637": "Emoji personalizado",
   "38961df1c9b91935": "Cole um emoji",
-  "19fd1473d84aba97": "Escolher ícone do projeto",
-  "c2bc67f3ce7ee110": "Escolha um ícone, emoji ou monograma.",
+  "9818db0d6372ba41": "Tipo de ícone",
+  "f81f2c8c3965f135": "Cor do ícone",
+  "99787fcc8906b220": "Emoji",
+  "9f218771174cc38d": "Monograma",
+  "91547f3c1c36c209": "Nenhum ícone encontrado.",
+  "fc10b8da35c8560e": "Ou cole qualquer emoji",
   "9aea02b654162049": "Ícones",
   "78f6d1e1dbb5b986": "Emoji",
   "094ddd39c2536c8d": "Monograma",
   "b0cbc9acb4698e63": "Cor",
-  "91547f3c1c36c209": "Nenhum ícone encontrado.",
   "236f83dec2ef4eba": "Letras",
   "cd2acbace965052d": "Uma ou duas letras ou números.",
-  "fc10b8da35c8560e": "Ou cole qualquer emoji",
+  "19fd1473d84aba97": "Escolher ícone do projeto",
+  "c2bc67f3ce7ee110": "Escolha um ícone, emoji ou monograma.",
   "4051af9bdf152942": "Salvar ícone",
   "b752d257b98e76e8": "Repositório Git",
   "bf3283f05a785a2d": "Pasta",
@@ -31215,7 +31276,8 @@
   "0cd1d572e8d4d0de": "Argumentos de CLI adicionais passados ao pi --mode rpc no início da sessão.",
   "5de5b5e2925cbf52": "Restrito a um repositório, projeto ou workspace. Crie-o nas configurações do Bitbucket desse item.",
   "9e5b039959e38eb3": "Com um token de API em vez de um token de acesso.",
-  "cdeb60d92a16086a": "Acessa todos os repositórios que sua conta Atlassian acessa. Dê a ele acesso de leitura e gravação a repositórios e pull requests, além de read:user:bitbucket e read:workspace:bitbucket.",
+  "6a1b4100eb1d93cb": "Acessa todos os repositórios que sua conta Atlassian acessa.",
+  "f747f15315fb3022": "Criar um token de API",
   "733db4a56e82c7a4": "Um token do git.cafe, usado antes de CAFE_TOKEN e do cafe login, para que o GitCafe funcione sem login na CLI.",
   "cac6fd72a138de86": "ex.: --chrome",
   "517b443f80c8d58e": "ex.: 300000",
@@ -32278,6 +32340,7 @@
   "b0526919863fa87e": "Não foi possível atualizar a tarefa agendada",
   "1c4e8f979f5fe1f0": "Aguardando",
   "ee29435a561b86a5": "Não agendada",
+  "7434809c62781474": "Na fila",
   "9eef6c4b1c023fee": [
     "Ativar ",
     [
@@ -32364,6 +32427,7 @@
   "54a91ff60df73f67": "Executa em",
   "38a217dd7e45602f": "Ambiente indisponível",
   "7fb7c49543b38696": "ex.: Verificar issues do Sentry",
+  "bbf04c5214fca9bb": "Entrega",
   "fcc3128b08de70fe": "Selecione um projeto",
   "855b8ea5de8616f2": "Caminho do checkout",
   "86d681e02962bb29": "Prompt",
@@ -32808,6 +32872,7 @@
   "606a5e428d8689d7": "Comportamento de mensagens de acompanhamento",
   "a31a6194d7041928": "Abrir subagentes e chats paralelos em",
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
+  "025dcc42eb22e58a": "Abrir conversas na sua última mensagem",
   "a9790e6e86fd66cb": "Anúncios do leitor de tela",
   "b885cead8901c361": "Título da janela para leitor de tela",
   "6e01051c277edcf0": "Streaming de respostas",
@@ -32923,6 +32988,9 @@
   "18b71ad624469523": "Redefinir onde subagentes e chats paralelos abrem para o padrão",
   "8467ff4782eb3d00": "Painel lateral",
   "2843b5e02c1d158e": "Visualização principal",
+  "3b2d9ef9d4799c03": "Abrir conversas",
+  "a4b4399b75cd2179": "Mostra sua última mensagem no topo com a resposta abaixo, em vez de pular para o fim.",
+  "1b8cfc667adcf52e": "Redefinir abrir conversas na sua última mensagem para o padrão",
   "67ade6d93560c517": "Leitor de tela",
   "f81a46ae2bdf1781": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
   "d9507e2ba61f5d8a": "Redefinir as chamadas de ferramentas no chat para o padrão",
@@ -32946,7 +33014,7 @@
   "0f2f621b14cb9594": "Expandido",
   "5343a6d5a58c9fee": "Abre primeiro os subagentes ativos e os pull requests vinculados. Caso contrário, abre Alterações para edições em pelo menos 3 arquivos ou 50 linhas.",
   "04f0afcb696860e0": "Redefinir os painéis proativos para o padrão",
-  "1fdf38562bbcf86e": "Mostra uma próxima mensagem prevista no editor vazio após um turno do Claude ou do Codex. Tab a usa. Cada uma é uma requisição extra em cache no seu plano. Requer Codex 0.165+. As threads do Claude são atualizadas ao reiniciar.",
+  "8c876bf61f962449": "Mostra uma próxima mensagem prevista no editor vazio após um turno, nos provedores que oferecem suporte. Tab a usa na web e no desktop, Espaço no celular. Cada uma é uma requisição extra em cache no seu plano. Threads abertas podem precisar ser reiniciadas para aplicar uma mudança.",
   "c6fcc247fc1ddb08": "Redefinir a sugestão do próximo prompt para o padrão",
   "ab8c13ed56c1c28b": "Sugerir próximo prompt",
   "d0f59e3bd18a620a": "Quando compactar uma thread do Claude ociosa com mais de 200.000 tokens: depois que você voltar, logo antes de o cache do prompt expirar ou nunca. Cada provedor Claude pode substituir isso.",
@@ -33323,7 +33391,6 @@
   "0f7bd4a3bc5eb8e5": "O status de um thread, como Trabalhando ou Concluído, aparece no lugar do tempo. Com o tempo oculto, o status fica no fim da linha de cima.",
   "53943fffe1a49f5a": "Solte um item aqui para ocultá-lo.",
   "a6fdb122dbfc803d": "espaço",
-  "fa7abddc6635a0c7": "Pré-visualização",
   "25432b92f63341de": "Aleatório",
   "819b8358f449c6c2": "Altura da linha",
   "c29d5f2a4c4e6870": "Adicionar host Simlock",
@@ -35792,6 +35859,7 @@
   "12036a935185b94f": "Conecte um ambiente para salvar esta configuração.",
   "a13bf104e9658b64": "Conecte os checkouts selecionados ou atualize os ambientes deles para redefinir esta substituição.",
   "ccbf9b85953438d9": "Conecte os ambientes para redefinir estas substituições.",
+  "16cd2351d95d9dbc": "Esta configuração não existe mais na versão do T3 Code que este ambiente executa.",
   "bb07d11abf370eed": "Detalhes da política de segundo plano",
   "0a8e9faa011e7f80": [
     "Redefinir ",
@@ -35897,8 +35965,10 @@
   "cac7d70a0cd22347": "ocultar agrupar em execução monitoramento threads caixa de entrada barra lateral prateleira",
   "743dda5e37bdd614": "beta pastas projeto árvore barra lateral clássica",
   "5e44213d3518a6cd": "beta grupo threads relacionadas barra lateral máquinas adicionar ao grupo mover para o grupo organizar por assunto tema projetos forks subagentes",
+  "0fe6e693462795bc": "beta grupo threads tom cor fundo destaque barra lateral tint colour background",
   "43eeee8c6cc810b8": "beta barra lateral sem graça pasta linhas várias linhas branch pull request detalhes",
   "0419a86dcbff1088": "beta popout destacar flutuante independente thread janela",
+  "e49e4b1059a2797c": "rolagem posição âncora pular baixo fim última mensagem resposta início ler",
   "87826b0c9c56666e": "ocultar chamadas de ferramentas comandos edições pesquisas registro de trabalho atividade chat silencioso zen só respostas finais",
   "c5fe746ec731243f": "acessibilidade a11y leitor de tela nvda jaws voiceover orca narrador fala anunciar ler em voz alta mensagens atividade etapas",
   "6a6e92b79568d715": "acessibilidade a11y leitor de tela nvda jaws voiceover orca narrador título da janela título da aba alt tab barra de tarefas status da thread ordem trabalhando aprovação",
@@ -36307,6 +36377,7 @@
   "47b0ec14afc8d78e": ", falhou",
   "d65c42826207b5ea": ", pronto",
   "ed6d7d499e49f776": ", trabalhando",
+  "5d951bbad16901a1": "Fixadas",
   "2a75a0477e58f02c": [
     "Projetos: ",
     [
@@ -36321,24 +36392,10 @@
   ],
   "e2d530b6975f1016": "Dispensar aviso de atualização do provedor",
   "3cef7762c22f5fb1": "Dispensar até o status do provedor mudar",
-  "079c938b15263152": [
+  "5ca008b1629ffacb": [
+    "Pull requests: ",
     [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "shown"
-          ],
-          " thread com pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " threads com pull request"
-        ]
-      }
+      "count"
     ]
   ],
   "0d3c18666db35887": [
@@ -36347,17 +36404,6 @@
       "name"
     ]
   ],
-  "9440a93941cd8f94": "Configurando",
-  "9d97a7f9e1151ede": "Meta",
-  "a64bf8a49e0b84ca": "Trabalhando",
-  "9842880493c5d4b3": "Aguardando",
-  "4e36ecfa529e06a6": "Aprovação",
-  "853f8ef3cf7eddc8": "Resposta",
-  "6a2627f2d443b9d1": "Pedido",
-  "4e2cda7e59c8b279": "Limitada",
-  "f2c2d92538d121a6": "Falhou",
-  "615d2fdc0a93bb24": "Despertou",
-  "3289313a9cc92802": "Pronta",
   "fff4e0dabbb7668d": "Nova thread no grupo",
   "e63f39d2dec63ede": "Desafixar grupo",
   "9f574222c0dc9b59": "Fixar grupo",
@@ -36365,7 +36411,7 @@
   "dd34a9899eea60c4": "Concluir grupo",
   "1a6b9a352e22522d": "Reativar grupo",
   "4f6d4b853f5e7adc": "Adiar grupo",
-  "9061c9db0c7c9863": "Renomear grupo",
+  "69d1141bccec3edb": "Editar grupo",
   "67f766e89d72d0c8": "Desagrupar threads",
   "689aaab6a2ebc383": [
     "Nova thread (",
@@ -36422,7 +36468,6 @@
   "5b43574dce682f85": "Ocorreu um erro",
   "f923e3ed6cf7fd31": "Adiar thread",
   "915c92ecde05b381": "Pendente",
-  "5d951bbad16901a1": "Fixadas",
   "c44f94c59e5d5430": [
     [
       "count",
@@ -36439,7 +36484,6 @@
       }
     ]
   ],
-  "4eee0e126aaba815": "Dispensar notificação de despertar",
   "2e39e8c8279662d7": "Despertar thread agora",
   "a8f30f631e2b010e": "Aguardando sincronização com o ambiente",
   "374dac09151d4578": "Pendente",
@@ -36452,6 +36496,7 @@
     }
   ],
   "4b53176b7af3d87a": "Adiar thread",
+  "4851fe12e61ec84b": "Dispensar notificação de despertar",
   "9f20632581a1de90": "Fixar",
   "fcd14f3717170dae": "Desafixar",
   "8e800a9dfe7f9487": "Concluir",
@@ -36459,9 +36504,7 @@
   "5c3e33c17a1c7cf2": "Despertar",
   "f8fec76a8dea38d4": "Rascunho não enviado",
   "b0b811c800c8af57": "Desafixar thread",
-  "4851fe12e61ec84b": "Dispensar notificação de despertar",
   "4fca00950ff1db87": "Regenerando título",
-  "6bf3499c98fc67f2": "Despertou",
   "467c8192b9726ba6": "Reabrir thread",
   "9e8470dfcf1004d6": "Concluir thread",
   "a50ebf873ed7e8af": [
@@ -37953,7 +37996,6 @@
   "5012753505e77a68": "Entrada",
   "28b61d66af6934a2": "Leitura de cache",
   "8a51da6d48b38844": "Gravação de cache",
-  "0d0ebe731397aaf5": "Saída",
   "df402692553d8fd4": "Outras saídas",
   "d1d1a52cef61e4ec": "Padrão",
   "713e62905a105d79": "Rápido",

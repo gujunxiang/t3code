@@ -1296,6 +1296,14 @@
     ")"
   ],
   "d5b0e09ba936e07b": "Working",
+  "e383e5fef833243b": "Rename group",
+  "016a8894ec3445da": "Ungroup threads",
+  "0d3c18666db35887": [
+    "Group actions for ",
+    [
+      "name"
+    ]
+  ],
   "9d9449dceadb1b2c": [
     [
       "count",
@@ -1325,6 +1333,7 @@
   "7ca97056e5a14fad": "Offline",
   "eaea9892f463184a": "Approval",
   "6e1d559a3856612e": "Input",
+  "3e1325a7c4923f84": "Needs you",
   "9c1bd163f5d267d7": "Request",
   "a7c7e020c4e22e3b": "Setting up",
   "a64bf8a49e0b84ca": "Working",
@@ -1398,6 +1407,11 @@
   "14d96e3d6fdce978": "Never",
   "3c857a9759c68dc6": "Regenerating…",
   "a63790d180d14271": "Regenerate title",
+  "e94e473de6830d10": "Group",
+  "f5abe37d221769d7": "New group…",
+  "78b96e6088c4cb45": "Remove from group",
+  "f5deed8066f7edd5": "Move to group",
+  "56b266bf0bdd0a1c": "Add to group",
   "37217296b2d03faf": "Move to project…",
   "be9c6f9e4e9bd781": "Turn into project",
   "ab1555e69ea98628": "New thread on branch",
@@ -1517,6 +1531,40 @@
       }
     ]
   ],
+  "a65290b28738cfdc": "Could not update group",
+  "e45dcf348dd8213e": "This connection cannot change threads.",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread could not be updated"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads could not be updated"
+        ]
+      }
+    ]
+  ],
+  "69b4919df47f81df": "Check the connection and try again.",
+  "c2cb29128044e0d2": "New group",
+  "2cec26b48868bb17": "Create",
+  "792ceb7d959184e5": "Rename",
+  "24f4b84c739c460f": [
+    "Ungroup ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "3399ff8d8652ca56": "Threads stay in their current lists.",
   "a2412ead2d9184c9": "Could not archive thread",
   "aaf8d3347f250eb2": "Could not delete thread",
   "909243eceb30cb0f": "Could not settle thread",
@@ -1525,7 +1573,6 @@
   "88bfd515a4849e8f": "The thread could not be deleted.",
   "aee4f63ebd0a7bc5": "The thread could not be settled.",
   "57e709214d46e57b": "The thread could not be un-settled.",
-  "e45dcf348dd8213e": "This connection cannot change threads.",
   "00fd39155f15d018": "This environment's server does not support settling yet. Update the server to use Settle.",
   "1bc98082547bea7b": "This thread is working. Interrupt it first, then try again.",
   "d1d4186f433d5161": "Could not restore snooze",
@@ -1572,7 +1619,6 @@
   "576d1af7592d38b6": "This environment's server does not support title regeneration yet. Update the server to regenerate thread titles.",
   "c5f3c59f030f5efb": "The thread title could not be regenerated.",
   "8b6b79702f5776bd": "Rename thread",
-  "792ceb7d959184e5": "Rename",
   "7bbe0419bcc804fa": "Could not rename thread",
   "b96257e741d2d341": "Thread title cannot be empty.",
   "b6131c15e4f95d82": "The thread could not be renamed.",
@@ -2509,6 +2555,7 @@
   "5570b96b724cb342": "Work on this in a thread",
   "49e373cc96067a82": "Loading linked threads…",
   "0c4dbea074aef39c": "Linked thread",
+  "c269e209043238c5": "Show more",
   "b3789d2ef0a9c86b": "The branch changed",
   "f4cb675704a7484e": "Reload the changes before adding line comments.",
   "f54278ce75bb9ab5": "Jump to file",
@@ -3070,7 +3117,6 @@
     ". Open a layer to review it or merge the stack through that layer."
   ],
   "aab252b6f21fd9e3": "Edit",
-  "c269e209043238c5": "Show more",
   "9ff8fea51677383d": "Checks completed",
   "157fff4c984665e4": "Checks failing",
   "e4069c27c3532b77": "Checks running",
@@ -4471,7 +4517,8 @@
     ]
   ],
   "2f50aa20dc2b1bf0": "Thread groups",
-  "45fa5f7cada5d246": "In the web or desktop sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.",
+  "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
+  "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
   "eaa192350a5a77de": "Fast worktree checkout",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "bfe8496c33b2169d": "Background compaction",
@@ -4643,6 +4690,9 @@
   "4f45df35356752d3": "Your message reaches the agent right away, changing what it is working on.",
   "c6b68b5251170cac": "While the agent is running",
   "d0d51de28c6c1199": "Long-press on send, which uses the other option once, is not available yet.",
+  "3b2d9ef9d4799c03": "Opening threads",
+  "025dcc42eb22e58a": "Open threads at your last message",
+  "a4b4399b75cd2179": "Show your last message at the top with the reply below it, instead of jumping to the end.",
   "509a461bc24d0107": "Attachments",
   "291741e84bb0c0fd": "Resize image attachments",
   "602d54948e55dfc7": "Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads.",
@@ -4781,7 +4831,7 @@
   ],
   "dee7577532a78229": "Change account",
   "d2c60c72dce56502": "Sign in",
-  "e0aa6fd386bfdbbc": "New thread each run",
+  "9d1b5fc49478c312": "Started by the first run",
   "8ff45796457632f4": [
     "Thread ",
     [
@@ -4794,6 +4844,7 @@
   "715e17fded39a77a": "No branches found",
   "1a1bbef01a4c2aaf": "Destination",
   "e11ff5af2803aa84": "Search threads, including older ones",
+  "e0aa6fd386bfdbbc": "New thread each run",
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Connect an environment to view and create scheduled tasks.",
@@ -4836,6 +4887,7 @@
   "fd18f42dccbb6610": "Delete task?",
   "323911d52a848a99": "New scheduled task",
   "151c342d587d346a": "This task no longer exists.",
+  "bbf04c5214fca9bb": "Delivery",
   "acd51e3666266cfb": "Choose model",
   "a24d19fb446705f6": "No models available",
   "cc10e21581cfcf1b": "Invalid age limit",
@@ -4884,7 +4936,6 @@
   "77a5a402f217da4b": "Permissions",
   "77a5ed2fca169850": "Runs go to",
   "cdb305d7c5065a39": "Thread",
-  "9d1b5fc49478c312": "Started by the first run",
   "d4b2f7ee5a355f8b": "Workspace",
   "a7b5526677a20ae6": "Run in",
   "40c306c1398a9180": "Project checkout",
@@ -6212,7 +6263,6 @@
   "6d38a02add68cecc": "This stops the running process and clears its history.",
   "423bf0fb5c489b8d": "Confirm",
   "52b7ac343f4aa5c7": "Couldn't close terminal",
-  "69b4919df47f81df": "Check the connection and try again.",
   "97196ff1a8153a06": "Attach visible output",
   "133051b985374ef8": [
     "A- ",
@@ -6748,6 +6798,12 @@
   "c0ba1ec68e4e3faf": "Command",
   "56a4f42d7088ad75": "Monitor",
   "51501c6c2d5a471e": "Background task",
+  "5caab9cd43475707": [
+    "Waiting on you · ",
+    [
+      "kind"
+    ]
+  ],
   "d5fc26bc0e251a53": "Nothing running in the background.",
   "52dc93a40982a2a0": "Could not update thread",
   "c5385a5c132bc69a": "Stop sharing?",
@@ -8179,12 +8235,16 @@
     ],
     "'s policy does not allow project worktree layout commands."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Prepare context while the agent works with ",
     [
       "providers"
     ],
-    ". In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
+    ". For ",
+    [
+      "openCode"
+    ],
+    ", changes apply the next time T3 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
   ],
   "5d32a2f2dc3fa825": "Use default",
   "9166fb07e13f1ba7": "When you return",
@@ -9042,6 +9102,10 @@
     " characters or fewer."
   ],
   "171d2bd28d10fcc1": "A view with this name already exists.",
+  "cb6e80b32c4159b4": "Queue",
+  "a49146194dd37d55": "Waits for the current turn to finish, then starts a new turn.",
+  "db00c929f2ff47c0": "Steer or start",
+  "8f978068b714399f": "Steers the current turn when it can take new input. Otherwise works like Queue, which starts a new turn when the thread is idle.",
   "e72bf3694ce42fdd": "equals",
   "128f0ff976464016": "does not equal",
   "5b87f053a6eade85": "is one of",
@@ -9081,6 +9145,12 @@
   "8e204ff0a93b163a": "Kept out of chat, in a private file this agent's commands can read for 24 hours",
   "a378af4be3c2c500": "Kept out of chat, in private files this agent's commands can read for 24 hours",
   "a5d0450a81e31cfa": "Paste the secret",
+  "280f5129804c69ed": [
+    [
+      "label"
+    ],
+    " (optional)"
+  ],
   "5b9acf8a434c232e": "Saved securely and kept private",
   "383ec0d25615ca90": [
     "Use a 1Password reference like ",
@@ -15602,6 +15672,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "Cached",
   "37c2334897cd002b": [
     "Phase ",
     [
@@ -15806,6 +15877,12 @@
     "Running ",
     [
       "groups"
+    ]
+  ],
+  "94d9357656f20c22": [
+    "Waiting on you · ",
+    [
+      "tasks"
     ]
   ],
   "d0a56145cb89b208": "Waiting on a subagent",
@@ -22208,8 +22285,6 @@
       "item"
     ]
   ],
-  "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
-  "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
   "c8c52fccfab3ed12": "Inactive days",
   "bd1801b4c1402c9f": "Auto-settle defaults differ",
   "a39859173ceced06": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
@@ -22885,13 +22960,24 @@
   "7f26d39b2e4645a9": "Loading",
   "b655b62eded46c1a": "Could not load older threads. Retry",
   "aa485acaeb072b16": "Drag to reorder, pin, or settle. Changes save when you drop.",
-  "f23bdd9e60895d3b": [
-    "Open subagent ",
+  "9a471246c0b75e69": "Subagents",
+  "a97a2bca7216d622": "Open approval",
+  "820ab9da43259b4a": "Open question",
+  "97979066245a093e": [
+    "Show ",
     [
-      "label"
-    ]
+      "count"
+    ],
+    " more"
   ],
   "c3ae82e703d6e80b": "Nothing running in the background.",
+  "ece450a743ee54dc": [
+    "Waiting on you · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "67fcf7c0cfe9aba4": "Usage limits unavailable",
   "a4e5eb542d6e1711": "Attaching pasted text",
   "84f52e0e6608a31c": [
@@ -23395,6 +23481,7 @@
   "432b9348e3be0d06": "The server could not prepare triage.",
   "d709f5b9ca38b7d9": "Sending…",
   "55122b5dbc32e6d1": "Provider discovery failed.",
+  "9aea90dd2673afd1": "Resize command output",
   "346e42415ac6d374": "Earlier output not shown",
   "fcbb0fb807f28ffe": "Show provider account",
   "ee1504893044fff8": "Maximize thread",
@@ -23491,8 +23578,6 @@
     ],
     ", working"
   ],
-  "e383e5fef833243b": "Rename group",
-  "016a8894ec3445da": "Ungroup threads",
   "47cd1f3aafc890ef": [
     [
       "count",
@@ -23513,34 +23598,14 @@
       }
     ]
   ],
-  "079c938b15263152": [
+  "5ca008b1629ffacb": [
+    "Pull requests: ",
     [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "shown"
-          ],
-          " thread with a pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " threads with a pull request"
-        ]
-      }
+      "count"
     ]
   ],
   "3e9a8eef15d24479": "Shows the group's threads.",
   "5de57696f3ecc2e5": "Hides the group's threads.",
-  "0d3c18666db35887": [
-    "Group actions for ",
-    [
-      "name"
-    ]
-  ],
   "2901319785f41e37": [
     "Discard ",
     [
@@ -23577,11 +23642,6 @@
     ]
   ],
   "44cce1ae2a0c6181": "Arrange threads…",
-  "e94e473de6830d10": "Group",
-  "f5abe37d221769d7": "New group…",
-  "78b96e6088c4cb45": "Remove from group",
-  "f5deed8066f7edd5": "Move to group",
-  "56b266bf0bdd0a1c": "Add to group",
   "76381aba1fa60acd": "Try copying this thread again.",
   "3f2c947ba5cd21d9": "Opens the thread. Swipe left to archive.",
   "efa198520bc8e843": "Opens the thread. Swipe left for archive and snooze actions.",
@@ -23700,39 +23760,8 @@
   "c090d9a671e29ce6": "Reconnect this environment to load the conversation.",
   "b93a0fc300745519": "Could not sync messages",
   "df4264a13829e7f0": "Loading messages…",
-  "a65290b28738cfdc": "Could not update group",
-  "fd27cb192580730f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " thread could not be updated"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " threads could not be updated"
-        ]
-      }
-    ]
-  ],
-  "c2cb29128044e0d2": "New group",
   "1055bdbfa8f7525f": "Threads in a group list together, also across projects and machines.",
   "1d712cbfb1c36bc6": "Group name",
-  "2cec26b48868bb17": "Create",
-  "24f4b84c739c460f": [
-    "Ungroup ",
-    [
-      "name"
-    ],
-    "?"
-  ],
-  "3399ff8d8652ca56": "Threads stay in their current lists.",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -24594,13 +24623,6 @@
   "649cf2b56d20bc6c": "Repositories appear here once this thread changes them.",
   "712008dc3d24f18f": "This thread has no repository worktrees yet.",
   "c40dd083ef2241c1": "Show fewer",
-  "97979066245a093e": [
-    "Show ",
-    [
-      "count"
-    ],
-    " more"
-  ],
   "969c326dfa29e816": "Other repositories…",
   "81b1680c7d256484": [
     "Adding a worktree of ",

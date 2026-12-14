@@ -44,7 +44,7 @@ export const NativeBinding = Context.Reference<typeof import("ffi-rs") | null>(
 );
 
 /** Reads `pids` directly from each 64-bit process PEB via FFI; returns null if FFI cannot run. */
-const readNativeWindowsProcessEnvironments = (
+export const readNativeWindowsProcessEnvironments = (
   loaded: typeof import("ffi-rs"),
   pids: ReadonlyArray<number>,
   variables: ReadonlyArray<string>,

@@ -1295,6 +1295,14 @@
     ")"
   ],
   "d5b0e09ba936e07b": "En cours",
+  "e383e5fef833243b": "Renommer le groupe",
+  "016a8894ec3445da": "Dissocier les fils",
+  "0d3c18666db35887": [
+    "Actions du groupe ",
+    [
+      "name"
+    ]
+  ],
   "9d9449dceadb1b2c": [
     [
       "count",
@@ -1324,6 +1332,7 @@
   "7ca97056e5a14fad": "Hors ligne",
   "eaea9892f463184a": "Approbation",
   "6e1d559a3856612e": "Réponse",
+  "3e1325a7c4923f84": "Attend ton action",
   "9c1bd163f5d267d7": "Demande",
   "a7c7e020c4e22e3b": "Configuration",
   "a64bf8a49e0b84ca": "En cours",
@@ -1397,6 +1406,11 @@
   "14d96e3d6fdce978": "Jamais",
   "3c857a9759c68dc6": "Régénération…",
   "a63790d180d14271": "Régénérer le titre",
+  "e94e473de6830d10": "Groupe",
+  "f5abe37d221769d7": "Nouveau groupe…",
+  "78b96e6088c4cb45": "Retirer du groupe",
+  "f5deed8066f7edd5": "Déplacer vers le groupe",
+  "56b266bf0bdd0a1c": "Ajouter au groupe",
   "37217296b2d03faf": "Déplacer vers un projet…",
   "be9c6f9e4e9bd781": "Transformer en projet",
   "ab1555e69ea98628": "Nouveau fil sur une branche",
@@ -1516,6 +1530,40 @@
       }
     ]
   ],
+  "a65290b28738cfdc": "Impossible de mettre à jour le groupe",
+  "e45dcf348dd8213e": "Cette connexion ne peut pas modifier les fils.",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " fil n'a pas pu être mis à jour"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " fils n'ont pas pu être mis à jour"
+        ]
+      }
+    ]
+  ],
+  "69b4919df47f81df": "Vérifiez la connexion et réessayez.",
+  "c2cb29128044e0d2": "Nouveau groupe",
+  "2cec26b48868bb17": "Créer",
+  "792ceb7d959184e5": "Renommer",
+  "24f4b84c739c460f": [
+    "Dégrouper ",
+    [
+      "name"
+    ],
+    " ?"
+  ],
+  "3399ff8d8652ca56": "Les fils restent dans leurs listes actuelles.",
   "a2412ead2d9184c9": "Impossible d’archiver le fil",
   "aaf8d3347f250eb2": "Impossible de supprimer le fil",
   "909243eceb30cb0f": "Impossible de clore le fil",
@@ -1524,7 +1572,6 @@
   "88bfd515a4849e8f": "Le fil n’a pas pu être supprimé.",
   "aee4f63ebd0a7bc5": "Le fil n’a pas pu être clos.",
   "57e709214d46e57b": "Le fil n’a pas pu être rouvert.",
-  "e45dcf348dd8213e": "Cette connexion ne peut pas modifier les fils.",
   "00fd39155f15d018": "Le serveur de cet environnement ne permet pas encore de clore les fils. Mettez à jour le serveur pour utiliser Clore.",
   "1bc98082547bea7b": "Ce fil est en cours. Interrompez-le d’abord, puis réessayez.",
   "d1d4186f433d5161": "Impossible de rétablir le report",
@@ -1571,7 +1618,6 @@
   "576d1af7592d38b6": "Le serveur de cet environnement ne prend pas encore en charge la régénération des titres. Mettez à jour le serveur pour régénérer les titres des fils.",
   "c5f3c59f030f5efb": "Le titre du fil n’a pas pu être régénéré.",
   "8b6b79702f5776bd": "Renommer le fil",
-  "792ceb7d959184e5": "Renommer",
   "7bbe0419bcc804fa": "Impossible de renommer le fil",
   "b96257e741d2d341": "Le titre du fil ne peut pas être vide.",
   "b6131c15e4f95d82": "Le fil n’a pas pu être renommé.",
@@ -2506,6 +2552,7 @@
   "5570b96b724cb342": "Travailler dessus dans un fil",
   "49e373cc96067a82": "Chargement des fils associés…",
   "0c4dbea074aef39c": "Fil associé",
+  "c269e209043238c5": "Afficher plus",
   "b3789d2ef0a9c86b": "La branche a changé",
   "f4cb675704a7484e": "Rechargez les modifications avant d’ajouter des commentaires de ligne.",
   "f54278ce75bb9ab5": "Aller au fichier",
@@ -3067,7 +3114,6 @@
     ". Ouvrez une couche pour la relire ou fusionner la pile via cette couche."
   ],
   "aab252b6f21fd9e3": "Modifier",
-  "c269e209043238c5": "Afficher plus",
   "9ff8fea51677383d": "Vérifications terminées",
   "157fff4c984665e4": "Vérifications en échec",
   "e4069c27c3532b77": "Vérifications en cours",
@@ -4466,7 +4512,8 @@
     ]
   ],
   "2f50aa20dc2b1bf0": "Groupes de fils",
-  "45fa5f7cada5d246": "Dans la barre latérale sur le web ou sur ordinateur, choisissez « Ajouter à un groupe… » ou « Déplacer vers un groupe… » (sous « Organiser » si présent). Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
+  "9f93cd2411723c4a": "Appuyez longuement sur un fil. Choisissez « Plus » → « Ajouter au groupe » ou, s’il est déjà groupé, « Plus » → « Groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
+  "3842b7c563d94e76": "Appuyez longuement sur un fil. Dans « Plus » puis « Organiser » si présent, choisissez « Ajouter au groupe » ou « Déplacer vers le groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
   "eaa192350a5a77de": "Checkout rapide des worktrees",
   "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
   "bfe8496c33b2169d": "Compactage en arrière-plan",
@@ -4638,6 +4685,9 @@
   "4f45df35356752d3": "Votre message parvient immédiatement à l’agent et modifie ce sur quoi il travaille.",
   "c6b68b5251170cac": "Pendant que l’agent travaille",
   "d0d51de28c6c1199": "L’appui long sur Envoyer, qui utilise l’autre option une seule fois, n’est pas encore disponible.",
+  "3b2d9ef9d4799c03": "Ouverture des fils",
+  "025dcc42eb22e58a": "Ouvrir les fils à votre dernier message",
+  "a4b4399b75cd2179": "Affiche votre dernier message en haut avec la réponse en dessous, au lieu d’aller directement à la fin.",
   "509a461bc24d0107": "Pièces jointes",
   "291741e84bb0c0fd": "Redimensionner les images jointes",
   "602d54948e55dfc7": "Redimensionne les images jointes à 2000px maximum sur le côté le plus long. Désactivez pour conserver les dimensions d’origine jusqu’à 10 Mo ; certains fournisseurs refusent les images trop grandes dans les longs fils.",
@@ -4775,7 +4825,7 @@
   ],
   "dee7577532a78229": "Changer de compte",
   "d2c60c72dce56502": "Se connecter",
-  "e0aa6fd386bfdbbc": "Nouveau fil à chaque exécution",
+  "9d1b5fc49478c312": "Démarré par la première exécution",
   "8ff45796457632f4": [
     "Fil ",
     [
@@ -4788,6 +4838,7 @@
   "715e17fded39a77a": "No branches found",
   "1a1bbef01a4c2aaf": "Destination",
   "e11ff5af2803aa84": "Rechercher dans les fils, y compris les plus anciens",
+  "e0aa6fd386bfdbbc": "Nouveau fil à chaque exécution",
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Connectez un environnement pour voir et créer des tâches planifiées.",
@@ -4830,6 +4881,7 @@
   "fd18f42dccbb6610": "Supprimer la tâche ?",
   "323911d52a848a99": "Nouvelle tâche planifiée",
   "151c342d587d346a": "Cette tâche n’existe plus.",
+  "bbf04c5214fca9bb": "Envoi",
   "acd51e3666266cfb": "Choisir un modèle",
   "a24d19fb446705f6": "Aucun modèle disponible",
   "cc10e21581cfcf1b": "Limite d’âge non valide",
@@ -4878,7 +4930,6 @@
   "77a5a402f217da4b": "Permissions",
   "77a5ed2fca169850": "Les exécutions vont dans",
   "cdb305d7c5065a39": "Fil",
-  "9d1b5fc49478c312": "Démarré par la première exécution",
   "d4b2f7ee5a355f8b": "Espace de travail",
   "a7b5526677a20ae6": "Exécuter dans",
   "40c306c1398a9180": "Checkout du projet",
@@ -6200,7 +6251,6 @@
   "6d38a02add68cecc": "Cela arrête le processus en cours et efface son historique.",
   "423bf0fb5c489b8d": "Confirmer",
   "52b7ac343f4aa5c7": "Impossible de fermer le terminal",
-  "69b4919df47f81df": "Vérifiez la connexion et réessayez.",
   "97196ff1a8153a06": "Joindre la sortie visible",
   "133051b985374ef8": [
     "A- ",
@@ -6741,6 +6791,12 @@
   "c0ba1ec68e4e3faf": "Commande",
   "56a4f42d7088ad75": "Surveillance",
   "51501c6c2d5a471e": "Tâche en arrière-plan",
+  "5caab9cd43475707": [
+    "En attente de toi · ",
+    [
+      "kind"
+    ]
+  ],
   "d5fc26bc0e251a53": "Rien ne s’exécute en arrière-plan.",
   "52dc93a40982a2a0": "Impossible de mettre à jour le fil",
   "c5385a5c132bc69a": "Arrêter le partage ?",
@@ -8192,12 +8248,16 @@
     ],
     " n’autorise pas les commandes de disposition des worktrees des projets."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Prépare le contexte pendant que l’agent travaille avec ",
     [
       "providers"
     ],
-    ". Lors des tests avec Codex, les pauses sont passées de 7 à 8 secondes à environ 20 ms. Codex nécessite la compaction à distance v2 et applique les changements au tour suivant."
+    ". Pour ",
+    [
+      "openCode"
+    ],
+    ", les changements prennent effet au prochain démarrage du serveur par T3 Code. Lors des tests avec Codex, les pauses sont passées de 7 à 8 secondes à environ 20 ms. Codex nécessite la compaction à distance v2 et applique les changements au tour suivant."
   ],
   "5d32a2f2dc3fa825": "Utiliser la valeur par défaut",
   "9166fb07e13f1ba7": "À votre retour",
@@ -9050,6 +9110,10 @@
     " caractères au maximum."
   ],
   "171d2bd28d10fcc1": "Une vue portant ce nom existe déjà.",
+  "cb6e80b32c4159b4": "File d’attente",
+  "a49146194dd37d55": "Attend la fin du tour en cours, puis démarre un nouveau tour.",
+  "db00c929f2ff47c0": "Réorienter ou démarrer",
+  "8f978068b714399f": "Réoriente le tour en cours lorsqu’il peut recevoir de nouvelles instructions. Sinon, fonctionne comme « File d’attente », qui démarre un nouveau tour lorsque le fil est inactif.",
   "e72bf3694ce42fdd": "est égal à",
   "128f0ff976464016": "est différent de",
   "5b87f053a6eade85": "fait partie de",
@@ -9089,6 +9153,12 @@
   "8e204ff0a93b163a": "Hors de la discussion, dans un fichier privé que les commandes de cet agent peuvent lire pendant 24 heures",
   "a378af4be3c2c500": "Hors de la discussion, dans des fichiers privés que les commandes de cet agent peuvent lire pendant 24 heures",
   "a5d0450a81e31cfa": "Collez le secret",
+  "280f5129804c69ed": [
+    [
+      "label"
+    ],
+    " (facultatif)"
+  ],
   "5b9acf8a434c232e": "Enregistré de façon sécurisée et gardé privé",
   "383ec0d25615ca90": [
     "Utilisez une référence 1Password comme ",
@@ -15514,6 +15584,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "En cache",
   "37c2334897cd002b": [
     "Phase ",
     [
@@ -15713,6 +15784,12 @@
     "Exécution de ",
     [
       "groups"
+    ]
+  ],
+  "94d9357656f20c22": [
+    "En attente de toi · ",
+    [
+      "tasks"
     ]
   ],
   "d0a56145cb89b208": "En attente d’un sous-agent",
@@ -22091,8 +22168,6 @@
       "item"
     ]
   ],
-  "9f93cd2411723c4a": "Appuyez longuement sur un fil. Choisissez « Plus » → « Ajouter au groupe » ou, s’il est déjà groupé, « Plus » → « Groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
-  "3842b7c563d94e76": "Appuyez longuement sur un fil. Dans « Plus » puis « Organiser » si présent, choisissez « Ajouter au groupe » ou « Déplacer vers le groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
   "c8c52fccfab3ed12": "Jours d’inactivité",
   "bd1801b4c1402c9f": "Les valeurs par défaut de clôture automatique diffèrent",
   "a39859173ceced06": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la liste quand ils ont besoin de vous. Tant que l’option est activée, les fils actifs sont triés par date et ne peuvent pas être déplacés.",
@@ -22773,13 +22848,24 @@
   "7f26d39b2e4645a9": "Chargement",
   "b655b62eded46c1a": "Impossible de charger les fils plus anciens. Réessayer",
   "aa485acaeb072b16": "Faites glisser pour réordonner, épingler ou clore. Les modifications sont enregistrées au dépôt.",
-  "f23bdd9e60895d3b": [
-    "Ouvrir le sous-agent ",
+  "9a471246c0b75e69": "Sous-agents",
+  "a97a2bca7216d622": "Ouvrir l’approbation",
+  "820ab9da43259b4a": "Ouvrir la question",
+  "97979066245a093e": [
+    "Afficher ",
     [
-      "label"
-    ]
+      "count"
+    ],
+    " de plus"
   ],
   "c3ae82e703d6e80b": "Rien ne s’exécute en arrière-plan.",
+  "ece450a743ee54dc": [
+    "En attente de toi · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "67fcf7c0cfe9aba4": "Limites d’utilisation indisponibles",
   "a4e5eb542d6e1711": "Ajout du texte collé",
   "84f52e0e6608a31c": [
@@ -23284,6 +23370,7 @@
   "432b9348e3be0d06": "Le serveur n’a pas pu préparer le tri.",
   "d709f5b9ca38b7d9": "Envoi…",
   "55122b5dbc32e6d1": "La découverte des fournisseurs a échoué.",
+  "9aea90dd2673afd1": "Redimensionner la sortie de la commande",
   "346e42415ac6d374": "Sortie antérieure non affichée",
   "fcbb0fb807f28ffe": "Afficher le compte du fournisseur",
   "ee1504893044fff8": "Agrandir le fil",
@@ -23380,8 +23467,6 @@
     ],
     ", en cours"
   ],
-  "e383e5fef833243b": "Renommer le groupe",
-  "016a8894ec3445da": "Dissocier les fils",
   "47cd1f3aafc890ef": [
     [
       "count",
@@ -23402,34 +23487,14 @@
       }
     ]
   ],
-  "079c938b15263152": [
+  "5ca008b1629ffacb": [
+    "Pull requests : ",
     [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "shown"
-          ],
-          " fil avec une pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " fils avec une pull request"
-        ]
-      }
+      "count"
     ]
   ],
   "3e9a8eef15d24479": "Affiche les fils du groupe.",
   "5de57696f3ecc2e5": "Masque les fils du groupe.",
-  "0d3c18666db35887": [
-    "Actions du groupe ",
-    [
-      "name"
-    ]
-  ],
   "2901319785f41e37": [
     "Supprimer ",
     [
@@ -23466,11 +23531,6 @@
     ]
   ],
   "44cce1ae2a0c6181": "Organiser les fils…",
-  "e94e473de6830d10": "Groupe",
-  "f5abe37d221769d7": "Nouveau groupe…",
-  "78b96e6088c4cb45": "Retirer du groupe",
-  "f5deed8066f7edd5": "Déplacer vers le groupe",
-  "56b266bf0bdd0a1c": "Ajouter au groupe",
   "76381aba1fa60acd": "Essayez de copier à nouveau ce fil.",
   "3f2c947ba5cd21d9": "Ouvre le fil. Balayez vers la gauche pour l’archiver.",
   "efa198520bc8e843": "Ouvre le fil. Balayez vers la gauche pour les actions d’archivage et de report.",
@@ -23589,39 +23649,8 @@
   "c090d9a671e29ce6": "Reconnectez cet environnement pour charger la conversation.",
   "b93a0fc300745519": "Impossible de synchroniser les messages",
   "df4264a13829e7f0": "Chargement des messages…",
-  "a65290b28738cfdc": "Impossible de mettre à jour le groupe",
-  "fd27cb192580730f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " fil n'a pas pu être mis à jour"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " fils n'ont pas pu être mis à jour"
-        ]
-      }
-    ]
-  ],
-  "c2cb29128044e0d2": "Nouveau groupe",
   "1055bdbfa8f7525f": "Les fils d'un groupe s'affichent ensemble, y compris entre projets et machines.",
   "1d712cbfb1c36bc6": "Nom du groupe",
-  "2cec26b48868bb17": "Créer",
-  "24f4b84c739c460f": [
-    "Dégrouper ",
-    [
-      "name"
-    ],
-    " ?"
-  ],
-  "3399ff8d8652ca56": "Les fils restent dans leurs listes actuelles.",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -24483,13 +24512,6 @@
   "649cf2b56d20bc6c": "Les dépôts apparaissent ici dès que ce fil les modifie.",
   "712008dc3d24f18f": "Ce fil n’a pas encore de worktrees de dépôt.",
   "c40dd083ef2241c1": "Afficher moins",
-  "97979066245a093e": [
-    "Afficher ",
-    [
-      "count"
-    ],
-    " de plus"
-  ],
   "969c326dfa29e816": "Autres dépôts…",
   "81b1680c7d256484": [
     "Ajout d’un worktree de ",

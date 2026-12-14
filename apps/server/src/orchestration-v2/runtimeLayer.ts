@@ -163,13 +163,7 @@ const layerProviderAuthServiceProvided = ProviderAuthService.layer.pipe(
 );
 
 const layerPromptSuggestionProvided = PromptSuggestionService.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      ProjectStore.layer,
-      layerProviderSessionManagerProvided,
-      TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer)),
-    ),
-  ),
+  Layer.provide(Layer.mergeAll(ProjectStore.layer, layerProviderSessionManagerProvided)),
   Layer.provide(ProjectionStore.layer),
 );
 

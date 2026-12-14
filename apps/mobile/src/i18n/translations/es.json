@@ -1297,6 +1297,14 @@
     ")"
   ],
   "d5b0e09ba936e07b": "En curso",
+  "e383e5fef833243b": "Cambiar nombre del grupo",
+  "016a8894ec3445da": "Desagrupar hilos",
+  "0d3c18666db35887": [
+    "Acciones del grupo ",
+    [
+      "name"
+    ]
+  ],
   "9d9449dceadb1b2c": [
     [
       "count",
@@ -1326,6 +1334,7 @@
   "7ca97056e5a14fad": "Sin conexión",
   "eaea9892f463184a": "Aprobación",
   "6e1d559a3856612e": "Respuesta",
+  "3e1325a7c4923f84": "Te necesita",
   "9c1bd163f5d267d7": "Solicitud",
   "a7c7e020c4e22e3b": "Preparando",
   "a64bf8a49e0b84ca": "Trabajando",
@@ -1400,6 +1409,11 @@
   "14d96e3d6fdce978": "Nunca",
   "3c857a9759c68dc6": "Regenerando…",
   "a63790d180d14271": "Regenerar título",
+  "e94e473de6830d10": "Grupo",
+  "f5abe37d221769d7": "Nuevo grupo…",
+  "78b96e6088c4cb45": "Quitar del grupo",
+  "f5deed8066f7edd5": "Mover al grupo",
+  "56b266bf0bdd0a1c": "Añadir al grupo",
   "37217296b2d03faf": "Mover a un proyecto…",
   "be9c6f9e4e9bd781": "Convertir en proyecto",
   "ab1555e69ea98628": "Nuevo hilo en la rama",
@@ -1519,6 +1533,40 @@
       }
     ]
   ],
+  "a65290b28738cfdc": "No se pudo actualizar el grupo",
+  "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " hilo no se pudo actualizar"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " hilos no se pudieron actualizar"
+        ]
+      }
+    ]
+  ],
+  "69b4919df47f81df": "Comprueba la conexión e inténtalo de nuevo.",
+  "c2cb29128044e0d2": "Nuevo grupo",
+  "2cec26b48868bb17": "Crear",
+  "792ceb7d959184e5": "Renombrar",
+  "24f4b84c739c460f": [
+    "¿Desagrupar ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "3399ff8d8652ca56": "Los hilos se quedan en sus listas actuales.",
   "a2412ead2d9184c9": "No se pudo archivar el hilo",
   "aaf8d3347f250eb2": "No se pudo eliminar el hilo",
   "909243eceb30cb0f": "No se pudo resolver el hilo",
@@ -1527,7 +1575,6 @@
   "88bfd515a4849e8f": "No se pudo eliminar el hilo.",
   "aee4f63ebd0a7bc5": "No se pudo resolver el hilo.",
   "57e709214d46e57b": "No se pudo quitar el hilo de resueltos.",
-  "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
   "00fd39155f15d018": "El servidor de este entorno aún no permite resolver hilos. Actualiza el servidor para usar Resolver.",
   "1bc98082547bea7b": "Este hilo está trabajando. Interrúmpelo primero y vuelve a intentarlo.",
   "d1d4186f433d5161": "No se pudo restaurar el pospuesto",
@@ -1574,7 +1621,6 @@
   "576d1af7592d38b6": "El servidor de este entorno aún no admite regenerar títulos. Actualiza el servidor para regenerar los títulos de los hilos.",
   "c5f3c59f030f5efb": "No se pudo regenerar el título del hilo.",
   "8b6b79702f5776bd": "Cambiar nombre del hilo",
-  "792ceb7d959184e5": "Renombrar",
   "7bbe0419bcc804fa": "No se pudo renombrar el hilo",
   "b96257e741d2d341": "El título del hilo no puede estar vacío.",
   "b6131c15e4f95d82": "No se pudo renombrar el hilo.",
@@ -2508,6 +2554,7 @@
   "5570b96b724cb342": "Trabajar en esto en un hilo",
   "49e373cc96067a82": "Cargando hilos vinculados…",
   "0c4dbea074aef39c": "Hilo vinculado",
+  "c269e209043238c5": "Mostrar más",
   "b3789d2ef0a9c86b": "La rama cambió",
   "f4cb675704a7484e": "Recarga los cambios antes de añadir comentarios de línea.",
   "f54278ce75bb9ab5": "Ir al archivo",
@@ -3069,7 +3116,6 @@
     ". Abre una capa para revisarla o fusionar la pila a través de esa capa."
   ],
   "aab252b6f21fd9e3": "Editar",
-  "c269e209043238c5": "Mostrar más",
   "9ff8fea51677383d": "Comprobaciones completadas",
   "157fff4c984665e4": "Comprobaciones con fallos",
   "e4069c27c3532b77": "Comprobaciones en curso",
@@ -4469,7 +4515,8 @@
     ]
   ],
   "2f50aa20dc2b1bf0": "Grupos de hilos",
-  "45fa5f7cada5d246": "En la barra lateral de la web o la app de escritorio, elige «Añadir a un grupo…» o «Mover a un grupo…» (en «Organizar» si aparece). Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
+  "9f93cd2411723c4a": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
+  "3842b7c563d94e76": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "bfe8496c33b2169d": "Compactación en segundo plano",
@@ -4641,6 +4688,9 @@
   "4f45df35356752d3": "Tu mensaje llega al agente al instante y cambia aquello en lo que está trabajando.",
   "c6b68b5251170cac": "Mientras el agente trabaja",
   "d0d51de28c6c1199": "Mantener pulsado Enviar, que usa la otra opción una vez, aún no está disponible.",
+  "3b2d9ef9d4799c03": "Abrir hilos",
+  "025dcc42eb22e58a": "Abrir los hilos en tu último mensaje",
+  "a4b4399b75cd2179": "Muestra tu último mensaje arriba con la respuesta debajo, en lugar de saltar al final.",
   "509a461bc24d0107": "Adjuntos",
   "291741e84bb0c0fd": "Redimensionar imágenes adjuntas",
   "602d54948e55dfc7": "Escala las imágenes adjuntas a un máximo de 2000px en el lado más largo. Desactívalo para conservar las dimensiones originales hasta 10 MB; algunos proveedores rechazan imágenes muy grandes en hilos largos.",
@@ -4778,7 +4828,7 @@
   ],
   "dee7577532a78229": "Cambiar de cuenta",
   "d2c60c72dce56502": "Iniciar sesión",
-  "e0aa6fd386bfdbbc": "Un hilo nuevo en cada ejecución",
+  "9d1b5fc49478c312": "Lo inicia la primera ejecución",
   "8ff45796457632f4": [
     "Hilo ",
     [
@@ -4791,6 +4841,7 @@
   "715e17fded39a77a": "No branches found",
   "1a1bbef01a4c2aaf": "Destino",
   "e11ff5af2803aa84": "Buscar hilos, incluidos los más antiguos",
+  "e0aa6fd386bfdbbc": "Un hilo nuevo en cada ejecución",
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Conecta un entorno para ver y crear tareas programadas.",
@@ -4833,6 +4884,7 @@
   "fd18f42dccbb6610": "¿Eliminar la tarea?",
   "323911d52a848a99": "Nueva tarea programada",
   "151c342d587d346a": "Esta tarea ya no existe.",
+  "bbf04c5214fca9bb": "Entrega",
   "acd51e3666266cfb": "Elegir modelo",
   "a24d19fb446705f6": "No hay modelos disponibles",
   "cc10e21581cfcf1b": "Límite de antigüedad no válido",
@@ -4881,7 +4933,6 @@
   "77a5a402f217da4b": "Permissions",
   "77a5ed2fca169850": "Las ejecuciones van a",
   "cdb305d7c5065a39": "Hilo",
-  "9d1b5fc49478c312": "Lo inicia la primera ejecución",
   "d4b2f7ee5a355f8b": "Espacio de trabajo",
   "a7b5526677a20ae6": "Ejecutar en",
   "40c306c1398a9180": "Checkout del proyecto",
@@ -6209,7 +6260,6 @@
   "6d38a02add68cecc": "Esto detiene el proceso en ejecución y borra su historial.",
   "423bf0fb5c489b8d": "Confirmar",
   "52b7ac343f4aa5c7": "No se pudo cerrar la terminal",
-  "69b4919df47f81df": "Comprueba la conexión e inténtalo de nuevo.",
   "97196ff1a8153a06": "Adjuntar la salida visible",
   "133051b985374ef8": [
     "A- ",
@@ -6749,6 +6799,12 @@
   "c0ba1ec68e4e3faf": "Comando",
   "56a4f42d7088ad75": "Monitor",
   "51501c6c2d5a471e": "Tarea en segundo plano",
+  "5caab9cd43475707": [
+    "Esperándote · ",
+    [
+      "kind"
+    ]
+  ],
   "d5fc26bc0e251a53": "No hay nada ejecutándose en segundo plano.",
   "52dc93a40982a2a0": "No se pudo actualizar el hilo",
   "c5385a5c132bc69a": "¿Dejar de compartir?",
@@ -8201,12 +8257,16 @@
     ],
     " no permite comandos de diseño de worktrees de proyectos."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Prepara el contexto mientras el agente trabaja con ",
     [
       "providers"
     ],
-    ". En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."
+    ". En ",
+    [
+      "openCode"
+    ],
+    ", los cambios se aplican la próxima vez que T3 Code inicia el servidor. En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."
   ],
   "5d32a2f2dc3fa825": "Usar valor predeterminado",
   "9166fb07e13f1ba7": "Cuando vuelvas",
@@ -9064,6 +9124,10 @@
     " caracteres como máximo."
   ],
   "171d2bd28d10fcc1": "Ya existe una vista con este nombre.",
+  "cb6e80b32c4159b4": "En cola",
+  "a49146194dd37d55": "Espera a que termine el turno actual y luego inicia un turno nuevo.",
+  "db00c929f2ff47c0": "Redirigir o iniciar",
+  "8f978068b714399f": "Redirige el turno actual cuando puede recibir nuevas instrucciones. Si no, funciona como «En cola», que inicia un turno nuevo cuando el hilo está inactivo.",
   "e72bf3694ce42fdd": "es igual a",
   "128f0ff976464016": "no es igual a",
   "5b87f053a6eade85": "es uno de",
@@ -9103,6 +9167,12 @@
   "8e204ff0a93b163a": "Fuera del chat, en un archivo privado que los comandos de este agente pueden leer durante 24 horas",
   "a378af4be3c2c500": "Fuera del chat, en archivos privados que los comandos de este agente pueden leer durante 24 horas",
   "a5d0450a81e31cfa": "Pega el secreto",
+  "280f5129804c69ed": [
+    [
+      "label"
+    ],
+    " (opcional)"
+  ],
   "5b9acf8a434c232e": "Guardado de forma segura y privada",
   "383ec0d25615ca90": [
     "Usa una referencia de 1Password como ",
@@ -15627,6 +15697,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "En caché",
   "37c2334897cd002b": [
     "Fase ",
     [
@@ -15826,6 +15897,12 @@
     "Ejecutando ",
     [
       "groups"
+    ]
+  ],
+  "94d9357656f20c22": [
+    "Esperándote · ",
+    [
+      "tasks"
     ]
   ],
   "d0a56145cb89b208": "Esperando a un subagente",
@@ -22226,8 +22303,6 @@
       "item"
     ]
   ],
-  "9f93cd2411723c4a": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
-  "3842b7c563d94e76": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "c8c52fccfab3ed12": "Días de inactividad",
   "bd1801b4c1402c9f": "Los valores predeterminados de resolución automática difieren",
   "a39859173ceced06": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la lista cuando te necesitan. Mientras esté activado, los hilos activos se ordenan por tiempo y no se pueden mover.",
@@ -22908,13 +22983,24 @@
   "7f26d39b2e4645a9": "Cargando",
   "b655b62eded46c1a": "No se pudieron cargar los hilos anteriores. Reintentar",
   "aa485acaeb072b16": "Arrastra para reordenar, fijar o resolver. Los cambios se guardan al soltar.",
-  "f23bdd9e60895d3b": [
-    "Abrir el subagente ",
+  "9a471246c0b75e69": "Subagentes",
+  "a97a2bca7216d622": "Abrir aprobación",
+  "820ab9da43259b4a": "Abrir pregunta",
+  "97979066245a093e": [
+    "Mostrar ",
     [
-      "label"
-    ]
+      "count"
+    ],
+    " más"
   ],
   "c3ae82e703d6e80b": "No hay nada ejecutándose en segundo plano.",
+  "ece450a743ee54dc": [
+    "Esperándote · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "67fcf7c0cfe9aba4": "Límites de uso no disponibles",
   "a4e5eb542d6e1711": "Adjuntando texto pegado",
   "84f52e0e6608a31c": [
@@ -23421,6 +23507,7 @@
   "432b9348e3be0d06": "El servidor no pudo preparar el triaje.",
   "d709f5b9ca38b7d9": "Enviando…",
   "55122b5dbc32e6d1": "Falló la detección de proveedores.",
+  "9aea90dd2673afd1": "Ajustar la altura de la salida del comando",
   "346e42415ac6d374": "No se muestra la salida anterior",
   "fcbb0fb807f28ffe": "Mostrar cuenta del proveedor",
   "ee1504893044fff8": "Maximizar hilo",
@@ -23517,8 +23604,6 @@
     ],
     ", en curso"
   ],
-  "e383e5fef833243b": "Cambiar nombre del grupo",
-  "016a8894ec3445da": "Desagrupar hilos",
   "47cd1f3aafc890ef": [
     [
       "count",
@@ -23539,34 +23624,14 @@
       }
     ]
   ],
-  "079c938b15263152": [
+  "5ca008b1629ffacb": [
+    "Pull requests: ",
     [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "shown"
-          ],
-          " hilo con pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " hilos con pull request"
-        ]
-      }
+      "count"
     ]
   ],
   "3e9a8eef15d24479": "Muestra los hilos del grupo.",
   "5de57696f3ecc2e5": "Oculta los hilos del grupo.",
-  "0d3c18666db35887": [
-    "Acciones del grupo ",
-    [
-      "name"
-    ]
-  ],
   "2901319785f41e37": [
     "Descartar ",
     [
@@ -23603,11 +23668,6 @@
     ]
   ],
   "44cce1ae2a0c6181": "Organizar hilos…",
-  "e94e473de6830d10": "Grupo",
-  "f5abe37d221769d7": "Nuevo grupo…",
-  "78b96e6088c4cb45": "Quitar del grupo",
-  "f5deed8066f7edd5": "Mover al grupo",
-  "56b266bf0bdd0a1c": "Añadir al grupo",
   "76381aba1fa60acd": "Prueba a copiar este hilo de nuevo.",
   "3f2c947ba5cd21d9": "Abre el hilo. Desliza a la izquierda para archivarlo.",
   "efa198520bc8e843": "Abre el hilo. Desliza a la izquierda para archivar o posponer.",
@@ -23726,39 +23786,8 @@
   "c090d9a671e29ce6": "Vuelve a conectar este entorno para cargar la conversación.",
   "b93a0fc300745519": "No se pudieron sincronizar los mensajes",
   "df4264a13829e7f0": "Cargando mensajes…",
-  "a65290b28738cfdc": "No se pudo actualizar el grupo",
-  "fd27cb192580730f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " hilo no se pudo actualizar"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " hilos no se pudieron actualizar"
-        ]
-      }
-    ]
-  ],
-  "c2cb29128044e0d2": "Nuevo grupo",
   "1055bdbfa8f7525f": "Los hilos de un grupo aparecen juntos, también entre proyectos y máquinas.",
   "1d712cbfb1c36bc6": "Nombre del grupo",
-  "2cec26b48868bb17": "Crear",
-  "24f4b84c739c460f": [
-    "¿Desagrupar ",
-    [
-      "name"
-    ],
-    "?"
-  ],
-  "3399ff8d8652ca56": "Los hilos se quedan en sus listas actuales.",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -24622,13 +24651,6 @@
   "649cf2b56d20bc6c": "Los repositorios aparecen aquí cuando este hilo los modifica.",
   "712008dc3d24f18f": "Este hilo aún no tiene worktrees de repositorio.",
   "c40dd083ef2241c1": "Mostrar menos",
-  "97979066245a093e": [
-    "Mostrar ",
-    [
-      "count"
-    ],
-    " más"
-  ],
   "969c326dfa29e816": "Otros repositorios…",
   "81b1680c7d256484": [
     "Añadiendo un worktree de ",

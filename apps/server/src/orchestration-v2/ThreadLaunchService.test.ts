@@ -50,7 +50,7 @@ import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -193,6 +193,7 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
       generateThreadTitle: () => Effect.succeed({ title: "Generated title" }),
       generateBranchName:
         options.generateBranchName ?? (() => Effect.succeed({ branch: "generated-branch" })),
+      generatePromptSuggestion: () => Effect.die("unused"),
     }),
     options.taskFolders ??
       layerTaskFoldersWithGit({

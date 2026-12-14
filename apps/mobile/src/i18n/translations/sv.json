@@ -1294,6 +1294,14 @@
     ")"
   ],
   "d5b0e09ba936e07b": "Arbetar",
+  "e383e5fef833243b": "Byt namn på grupp",
+  "016a8894ec3445da": "Dela upp gruppen",
+  "0d3c18666db35887": [
+    "Gruppåtgärder för ",
+    [
+      "name"
+    ]
+  ],
   "9d9449dceadb1b2c": [
     [
       "count",
@@ -1323,6 +1331,7 @@
   "7ca97056e5a14fad": "Offline",
   "eaea9892f463184a": "Godkännande",
   "6e1d559a3856612e": "Indata",
+  "3e1325a7c4923f84": "Behöver dig",
   "9c1bd163f5d267d7": "Förfrågan",
   "a7c7e020c4e22e3b": "Konfigurerar",
   "a64bf8a49e0b84ca": "Arbetar",
@@ -1399,6 +1408,11 @@
   "14d96e3d6fdce978": "Aldrig",
   "3c857a9759c68dc6": "Genererar om…",
   "a63790d180d14271": "Generera om titel",
+  "e94e473de6830d10": "Grupp",
+  "f5abe37d221769d7": "Ny grupp…",
+  "78b96e6088c4cb45": "Ta bort från grupp",
+  "f5deed8066f7edd5": "Flytta till grupp",
+  "56b266bf0bdd0a1c": "Lägg till i grupp",
   "37217296b2d03faf": "Flytta till projekt…",
   "be9c6f9e4e9bd781": "Gör om till projekt",
   "ab1555e69ea98628": "Ny tråd på gren",
@@ -1518,6 +1532,40 @@
       }
     ]
   ],
+  "a65290b28738cfdc": "Det gick inte att uppdatera gruppen",
+  "e45dcf348dd8213e": "Den här anslutningen kan inte ändra trådar.",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " tråd kunde inte uppdateras"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " trådar kunde inte uppdateras"
+        ]
+      }
+    ]
+  ],
+  "69b4919df47f81df": "Kontrollera anslutningen och försök igen.",
+  "c2cb29128044e0d2": "Ny grupp",
+  "2cec26b48868bb17": "Skapa",
+  "792ceb7d959184e5": "Byt namn",
+  "24f4b84c739c460f": [
+    "Dela upp ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "3399ff8d8652ca56": "Trådarna stannar i sina nuvarande listor.",
   "a2412ead2d9184c9": "Kunde inte arkivera tråden",
   "aaf8d3347f250eb2": "Kunde inte ta bort tråden",
   "909243eceb30cb0f": "Kunde inte markera tråden som klar",
@@ -1526,7 +1574,6 @@
   "88bfd515a4849e8f": "Tråden kunde inte tas bort.",
   "aee4f63ebd0a7bc5": "Tråden kunde inte markeras som klar.",
   "57e709214d46e57b": "Tråden kunde inte markeras som ej klar.",
-  "e45dcf348dd8213e": "Den här anslutningen kan inte ändra trådar.",
   "00fd39155f15d018": "Den här miljöns server stöder inte markering som klar än. Uppdatera servern för att använda Markera som klar.",
   "1bc98082547bea7b": "Tråden arbetar. Avbryt den först och försök sedan igen.",
   "d1d4186f433d5161": "Kunde inte återställa snoozen",
@@ -1573,7 +1620,6 @@
   "576d1af7592d38b6": "Miljöns server stöder inte omgenerering av titlar än. Uppdatera servern för att generera om trådtitlar.",
   "c5f3c59f030f5efb": "Trådtiteln kunde inte genereras om.",
   "8b6b79702f5776bd": "Byt namn på tråd",
-  "792ceb7d959184e5": "Byt namn",
   "7bbe0419bcc804fa": "Kunde inte byta namn på tråden",
   "b96257e741d2d341": "Trådtiteln får inte vara tom.",
   "b6131c15e4f95d82": "Tråden kunde inte byta namn.",
@@ -2516,6 +2562,7 @@
   "5570b96b724cb342": "Arbeta med det här i en tråd",
   "49e373cc96067a82": "Läser in länkade trådar…",
   "0c4dbea074aef39c": "Länkad tråd",
+  "c269e209043238c5": "Visa mer",
   "b3789d2ef0a9c86b": "Grenen har ändrats",
   "f4cb675704a7484e": "Läs in ändringarna igen innan du lägger till radkommentarer.",
   "f54278ce75bb9ab5": "Gå till fil",
@@ -3077,7 +3124,6 @@
     ". Öppna ett lager för att granska det eller merga stacken genom det lagret."
   ],
   "aab252b6f21fd9e3": "Redigera",
-  "c269e209043238c5": "Visa mer",
   "9ff8fea51677383d": "Kontrollerna är klara",
   "157fff4c984665e4": "Kontroller misslyckas",
   "e4069c27c3532b77": "Kontrollerna körs",
@@ -4478,7 +4524,8 @@
     ]
   ],
   "2f50aa20dc2b1bf0": "Trådgrupper",
-  "45fa5f7cada5d246": "På webben eller i skrivbordsappen väljer du ”Lägg till i grupp…” eller ”Flytta till grupp…” i sidofältet (under ”Organisera” om det visas). Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
+  "9f93cd2411723c4a": "Tryck länge på en tråd. Välj ”Mer” → ”Lägg till i grupp” eller ”Mer” → ”Grupp” om tråden redan ingår i en grupp. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
+  "3842b7c563d94e76": "Tryck länge på en tråd. Öppna ”Mer” och sedan ”Organisera” om det visas. Välj ”Lägg till i grupp” eller ”Flytta till grupp”. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
   "bfe8496c33b2169d": "Komprimering i bakgrunden",
@@ -4650,6 +4697,9 @@
   "4f45df35356752d3": "Ditt meddelande når agenten direkt och ändrar det den arbetar med.",
   "c6b68b5251170cac": "Medan agenten körs",
   "d0d51de28c6c1199": "Långtryck på skicka, som använder det andra alternativet en gång, är inte tillgängligt än.",
+  "3b2d9ef9d4799c03": "Öppna trådar",
+  "025dcc42eb22e58a": "Öppna trådar vid ditt senaste meddelande",
+  "a4b4399b75cd2179": "Visar ditt senaste meddelande överst med svaret under, i stället för att hoppa till slutet.",
   "509a461bc24d0107": "Bilagor",
   "291741e84bb0c0fd": "Ändra storlek på bifogade bilder",
   "602d54948e55dfc7": "Skala bifogade bilder till högst 2000px på den längsta sidan. Stäng av för att behålla originalmåtten upp till 10 MB; vissa leverantörer avvisar för stora bilder i långa trådar.",
@@ -4787,7 +4837,7 @@
   ],
   "dee7577532a78229": "Byt konto",
   "d2c60c72dce56502": "Logga in",
-  "e0aa6fd386bfdbbc": "Ny tråd vid varje körning",
+  "9d1b5fc49478c312": "Startas av den första körningen",
   "8ff45796457632f4": [
     "Tråd ",
     [
@@ -4800,6 +4850,7 @@
   "715e17fded39a77a": "No branches found",
   "1a1bbef01a4c2aaf": "Mål",
   "e11ff5af2803aa84": "Sök trådar, även äldre",
+  "e0aa6fd386bfdbbc": "Ny tråd vid varje körning",
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Anslut en miljö för att visa och skapa schemalagda uppgifter.",
@@ -4842,6 +4893,7 @@
   "fd18f42dccbb6610": "Ta bort uppgiften?",
   "323911d52a848a99": "Ny schemalagd uppgift",
   "151c342d587d346a": "Uppgiften finns inte längre.",
+  "bbf04c5214fca9bb": "Leverans",
   "acd51e3666266cfb": "Välj modell",
   "a24d19fb446705f6": "Inga modeller tillgängliga",
   "cc10e21581cfcf1b": "Ogiltig åldersgräns",
@@ -4890,7 +4942,6 @@
   "77a5a402f217da4b": "Permissions",
   "77a5ed2fca169850": "Körningar hamnar i",
   "cdb305d7c5065a39": "Tråd",
-  "9d1b5fc49478c312": "Startas av den första körningen",
   "d4b2f7ee5a355f8b": "Arbetsyta",
   "a7b5526677a20ae6": "Kör i",
   "40c306c1398a9180": "Projektets utcheckning",
@@ -6219,7 +6270,6 @@
   "6d38a02add68cecc": "Det här stoppar den körande processen och rensar dess historik.",
   "423bf0fb5c489b8d": "Bekräfta",
   "52b7ac343f4aa5c7": "Det gick inte att stänga terminalen",
-  "69b4919df47f81df": "Kontrollera anslutningen och försök igen.",
   "97196ff1a8153a06": "Bifoga synlig utdata",
   "133051b985374ef8": [
     "A- ",
@@ -6760,6 +6810,12 @@
   "c0ba1ec68e4e3faf": "Kommando",
   "56a4f42d7088ad75": "Övervakare",
   "51501c6c2d5a471e": "Bakgrundsuppgift",
+  "5caab9cd43475707": [
+    "Väntar på dig · ",
+    [
+      "kind"
+    ]
+  ],
   "d5fc26bc0e251a53": "Inget körs i bakgrunden.",
   "52dc93a40982a2a0": "Kunde inte uppdatera tråden",
   "c5385a5c132bc69a": "Sluta dela?",
@@ -8196,12 +8252,16 @@
     ],
     " tillåter inte projekts layoutkommandon för worktrees."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Förbered kontexten medan agenten arbetar med ",
     [
       "providers"
     ],
-    ". I Codex-tester minskade pauserna från 7–8 sekunder till cirka 20 ms. Codex kräver fjärrkomprimering v2 och tillämpar ändringar nästa tur."
+    ". För ",
+    [
+      "openCode"
+    ],
+    " börjar ändringarna gälla nästa gång T3 Code startar servern. I Codex-tester minskade pauserna från 7–8 sekunder till cirka 20 ms. Codex kräver fjärrkomprimering v2 och tillämpar ändringar nästa tur."
   ],
   "5d32a2f2dc3fa825": "Använd standard",
   "9166fb07e13f1ba7": "När du kommer tillbaka",
@@ -9055,6 +9115,10 @@
     " tecken."
   ],
   "171d2bd28d10fcc1": "Det finns redan en vy med det här namnet.",
+  "cb6e80b32c4159b4": "Köa",
+  "a49146194dd37d55": "Väntar tills den aktuella omgången är klar och startar sedan en ny omgång.",
+  "db00c929f2ff47c0": "Styr om eller starta",
+  "8f978068b714399f": "Styr om den aktuella omgången när den kan ta emot ny inmatning. Annars fungerar det som ”Köa”, som startar en ny omgång när tråden är inaktiv.",
   "e72bf3694ce42fdd": "är lika med",
   "128f0ff976464016": "är inte lika med",
   "5b87f053a6eade85": "är en av",
@@ -9094,6 +9158,12 @@
   "8e204ff0a93b163a": "Hålls utanför chatten, i en privat fil som den här agentens kommandon kan läsa i 24 timmar",
   "a378af4be3c2c500": "Hålls utanför chatten, i privata filer som den här agentens kommandon kan läsa i 24 timmar",
   "a5d0450a81e31cfa": "Klistra in hemligheten",
+  "280f5129804c69ed": [
+    [
+      "label"
+    ],
+    " (valfritt)"
+  ],
   "5b9acf8a434c232e": "Sparad säkert och hålls privat",
   "383ec0d25615ca90": [
     "Använd en 1Password-referens som ",
@@ -15618,6 +15688,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "Cachad",
   "37c2334897cd002b": [
     "Fas ",
     [
@@ -15817,6 +15888,12 @@
     "Kör ",
     [
       "groups"
+    ]
+  ],
+  "94d9357656f20c22": [
+    "Väntar på dig · ",
+    [
+      "tasks"
     ]
   ],
   "d0a56145cb89b208": "Väntar på en subagent",
@@ -22182,8 +22259,6 @@
       "item"
     ]
   ],
-  "9f93cd2411723c4a": "Tryck länge på en tråd. Välj ”Mer” → ”Lägg till i grupp” eller ”Mer” → ”Grupp” om tråden redan ingår i en grupp. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
-  "3842b7c563d94e76": "Tryck länge på en tråd. Öppna ”Mer” och sedan ”Organisera” om det visas. Välj ”Lägg till i grupp” eller ”Flytta till grupp”. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
   "c8c52fccfab3ed12": "Inaktiva dagar",
   "bd1801b4c1402c9f": "Standardvärdena för automatisk markering som klar skiljer sig åt",
   "a39859173ceced06": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i listan när de behöver dig. När detta är på sorteras aktiva trådar efter tid och kan inte flyttas.",
@@ -22865,13 +22940,24 @@
   "7f26d39b2e4645a9": "Läser in",
   "b655b62eded46c1a": "Kunde inte läsa in äldre trådar. Försök igen",
   "aa485acaeb072b16": "Dra för att ändra ordning, fästa eller markera som klar. Ändringarna sparas när du släpper.",
-  "f23bdd9e60895d3b": [
-    "Öppna subagenten ",
+  "9a471246c0b75e69": "Underagenter",
+  "a97a2bca7216d622": "Öppna godkännande",
+  "820ab9da43259b4a": "Öppna fråga",
+  "97979066245a093e": [
+    "Visa ",
     [
-      "label"
-    ]
+      "count"
+    ],
+    " till"
   ],
   "c3ae82e703d6e80b": "Inget körs i bakgrunden.",
+  "ece450a743ee54dc": [
+    "Väntar på dig · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "67fcf7c0cfe9aba4": "Användningsgränser är inte tillgängliga",
   "a4e5eb542d6e1711": "Bifogar inklistrad text",
   "84f52e0e6608a31c": [
@@ -23377,6 +23463,7 @@
   "432b9348e3be0d06": "Servern kunde inte förbereda triage.",
   "d709f5b9ca38b7d9": "Skickar…",
   "55122b5dbc32e6d1": "Identifieringen av leverantörer misslyckades.",
+  "9aea90dd2673afd1": "Ändra höjd på kommandots utdata",
   "346e42415ac6d374": "Tidigare utdata visas inte",
   "fcbb0fb807f28ffe": "Visa leverantörskonto",
   "ee1504893044fff8": "Maximera tråden",
@@ -23473,8 +23560,6 @@
     ],
     ", arbetar"
   ],
-  "e383e5fef833243b": "Byt namn på grupp",
-  "016a8894ec3445da": "Dela upp gruppen",
   "47cd1f3aafc890ef": [
     [
       "count",
@@ -23495,34 +23580,14 @@
       }
     ]
   ],
-  "079c938b15263152": [
+  "5ca008b1629ffacb": [
+    "Pull requests: ",
     [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "shown"
-          ],
-          " tråd med pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " trådar med pull request"
-        ]
-      }
+      "count"
     ]
   ],
   "3e9a8eef15d24479": "Visar gruppens trådar.",
   "5de57696f3ecc2e5": "Döljer gruppens trådar.",
-  "0d3c18666db35887": [
-    "Gruppåtgärder för ",
-    [
-      "name"
-    ]
-  ],
   "2901319785f41e37": [
     "Kasta ",
     [
@@ -23559,11 +23624,6 @@
     ]
   ],
   "44cce1ae2a0c6181": "Ordna trådar…",
-  "e94e473de6830d10": "Grupp",
-  "f5abe37d221769d7": "Ny grupp…",
-  "78b96e6088c4cb45": "Ta bort från grupp",
-  "f5deed8066f7edd5": "Flytta till grupp",
-  "56b266bf0bdd0a1c": "Lägg till i grupp",
   "76381aba1fa60acd": "Försök kopiera tråden igen.",
   "3f2c947ba5cd21d9": "Öppnar tråden. Svep åt vänster för att arkivera.",
   "efa198520bc8e843": "Öppnar tråden. Svep åt vänster för arkiverings- och snooze-åtgärder.",
@@ -23682,39 +23742,8 @@
   "c090d9a671e29ce6": "Återanslut miljön för att läsa in konversationen.",
   "b93a0fc300745519": "Det gick inte att synkronisera meddelanden",
   "df4264a13829e7f0": "Läser in meddelanden…",
-  "a65290b28738cfdc": "Det gick inte att uppdatera gruppen",
-  "fd27cb192580730f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " tråd kunde inte uppdateras"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " trådar kunde inte uppdateras"
-        ]
-      }
-    ]
-  ],
-  "c2cb29128044e0d2": "Ny grupp",
   "1055bdbfa8f7525f": "Trådar i en grupp listas tillsammans, även över projekt och datorer.",
   "1d712cbfb1c36bc6": "Gruppnamn",
-  "2cec26b48868bb17": "Skapa",
-  "24f4b84c739c460f": [
-    "Dela upp ",
-    [
-      "name"
-    ],
-    "?"
-  ],
-  "3399ff8d8652ca56": "Trådarna stannar i sina nuvarande listor.",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -24576,13 +24605,6 @@
   "649cf2b56d20bc6c": "Repon visas här när den här tråden ändrar dem.",
   "712008dc3d24f18f": "Den här tråden har inga repo-worktrees än.",
   "c40dd083ef2241c1": "Visa färre",
-  "97979066245a093e": [
-    "Visa ",
-    [
-      "count"
-    ],
-    " till"
-  ],
   "969c326dfa29e816": "Andra repon…",
   "81b1680c7d256484": [
     "Lägger till en worktree av ",

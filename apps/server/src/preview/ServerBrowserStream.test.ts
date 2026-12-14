@@ -101,6 +101,7 @@ it.effect.each([
     ]);
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
@@ -204,6 +205,7 @@ it.effect("sends replies ahead of stale frames and only the newest frame after a
       );
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
@@ -323,6 +325,7 @@ it.effect.each([
     let attachments = 0;
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
@@ -364,6 +367,7 @@ it.effect("serves a tab's download only to an authorized session", () =>
     const requests: Array<unknown> = [];
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: (input) =>
         Effect.sync(() => {
@@ -415,6 +419,7 @@ it.effect("passes uploaded files to the page's open picker and needs operate sco
     }> = [];
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
       answerFileChooser: (input) =>
@@ -513,6 +518,7 @@ it.effect.each([
   Effect.gen(function* () {
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
@@ -574,6 +580,7 @@ it.effect("pauses, resumes and resizes frame streaming over the wire for read-on
     });
     const browser = ServerBrowser.ServerBrowser.of({
       clearProfile: () => Effect.void,
+      importCookies: () => Effect.succeed({ imported: 0, skipped: 0 }),
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),

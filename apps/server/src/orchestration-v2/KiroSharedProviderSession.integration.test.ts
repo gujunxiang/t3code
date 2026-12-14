@@ -35,8 +35,8 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
-import { provideDeterministicTestRuntime } from "./testkit/DeterministicRuntime.ts";
-import { layerProviderReplay } from "./testkit/ProviderReplayHarness.ts";
+import { provideDeterministicTestRuntime } from "../../testkit/DeterministicRuntime.ts";
+import { layerProviderReplay } from "../../testkit/ProviderReplayHarness.ts";
 
 const INSTANCE_ID = ProviderInstanceId.make("kiro");
 const MODEL_SELECTION = { instanceId: INSTANCE_ID, model: "default" };

@@ -36,11 +36,11 @@ it.live.skipIf(!nativeHost)("reads process environments through FFI without Powe
       runner,
       process.env,
       [pid, process.pid, 999_999_999],
-      "t3code_agent_thread_id",
+      ["t3code_agent_thread_id"],
     );
     const childRow = found?.get(pid);
     assert.strictEqual(childRow?.parentPid, process.pid);
-    assert.strictEqual(childRow?.value, "thread-native-ffi-1");
+    assert.strictEqual(childRow?.values.get("t3code_agent_thread_id"), "thread-native-ffi-1");
     assert.include(childRow?.commandLine, marker);
     assert.isFalse(found?.has(999_999_999));
 
@@ -48,8 +48,8 @@ it.live.skipIf(!nativeHost)("reads process environments through FFI without Powe
       runner,
       process.env,
       [pid],
-      "T3CODE_EMPTY_TEST_VAR",
+      ["T3CODE_EMPTY_TEST_VAR"],
     );
-    assert.strictEqual(empty?.get(pid)?.value, "");
+    assert.strictEqual(empty?.get(pid)?.values.get("T3CODE_EMPTY_TEST_VAR"), "");
   }).pipe(Effect.scoped),
 );

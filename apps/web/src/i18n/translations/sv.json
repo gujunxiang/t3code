@@ -125,6 +125,7 @@
   "dba49fc93fd524c8": "T3 Code hittade krypteringsnycklar för webbläsaren, men ingen kunde dekryptera dess cookies. Logga in i webbläsaren igen och försök på nytt.",
   "a243612ac78996e2": "Den webbläsaren går inte längre att importera från.",
   "9079cb6102d596dd": "Den webbläsarprofilen finns inte längre.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Målprofilen kunde inte öppnas.",
   "b9180a40ba90af63": "Cookies importerades, men den nya profilen kunde inte sparas. Försök igen.",
   "912e399e7987bff4": "Du har nått gränsen för profiler. Ta bort en profil eller importera till en befintlig.",
@@ -27447,10 +27448,13 @@
   "77251d338cdf52b3": "Åtkomst krävs fortfarande. Avsluta och öppna T3 Code igen om du precis tillät det, och försök sedan importera igen.",
   "21e392c4f60f319d": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna T3 Code igen och försök sedan importera igen.",
   "e4955b221bd7c8ed": "Du har nått gränsen för profiler. Välj en befintlig profil att importera till.",
+  "00b6873cbc423fef": "Destination",
+  "1e19ced615a6590a": "Server browser · cookies are sent to this machine",
   "85ad4f28189b521f": "Från",
   "d61bde17529b8cf1": "Till",
   "4a823c3b43732ace": "Ny profil",
   "f74db2a7ffe4b455": "Skapad för de här cookies",
+  "891e6ea540b0a226": "Default profile · used by new tabs and agents",
   "ae0a862d2f967394": "Befintlig profil",
   "1c1cbabb98e59c7d": "Kontrollerar Full skivåtkomst.",
   "28632790712fbbcc": "Kontrollerar om webbläsaren har stängts.",
@@ -27602,13 +27606,14 @@
       "v": "v"
     }
   ],
-  "11b0461e33ff1463": [
-    "Välj vilka cookies som ska importeras för ",
+  "7606754872dd11f1": "Choose which cookies to import and where they go.",
+  "c59b1e6bcaef4f17": [
+    "Cookies will be sent to ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " and stored in its server browser. Anyone with access to that machine can use these signed-in sessions."
   ],
   "2860d54cde04d33f": "Importerar cookies",
   "81149d282e60295a": "Det här kan ta en stund.",

@@ -120,6 +120,7 @@
   "dba49fc93fd524c8": "T3 Code가 브라우저 암호화 키를 찾았지만 쿠키를 복호화할 수 있는 키가 없습니다. 해당 브라우저에 다시 로그인한 후 재시도하세요.",
   "a243612ac78996e2": "더 이상 해당 브라우저에서 가져올 수 없습니다.",
   "9079cb6102d596dd": "해당 브라우저 프로필이 더 이상 없습니다.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "대상 프로필을 열 수 없습니다.",
   "b9180a40ba90af63": "쿠키를 가져왔지만 새 프로필을 저장할 수 없습니다. 다시 시도하세요.",
   "912e399e7987bff4": "프로필 한도에 도달했습니다. 프로필을 삭제하거나 기존 프로필로 가져오세요.",
@@ -24464,10 +24465,13 @@
   "77251d338cdf52b3": "아직 액세스 권한이 필요합니다. 방금 허용했다면 T3 Code를 종료했다가 다시 연 후 가져오기를 다시 시도하세요.",
   "21e392c4f60f319d": "허용한 후에도 액세스가 업데이트되지 않으면 T3 Code를 종료했다가 다시 연 후 가져오기를 다시 시도하세요.",
   "e4955b221bd7c8ed": "프로필 한도에 도달했습니다. 가져올 기존 프로필을 선택하세요.",
+  "00b6873cbc423fef": "Destination",
+  "1e19ced615a6590a": "Server browser · cookies are sent to this machine",
   "85ad4f28189b521f": "원본",
   "d61bde17529b8cf1": "대상",
   "4a823c3b43732ace": "새 프로필",
   "f74db2a7ffe4b455": "이 쿠키를 위해 생성됨",
+  "891e6ea540b0a226": "Default profile · used by new tabs and agents",
   "ae0a862d2f967394": "기존 프로필",
   "1c1cbabb98e59c7d": "전체 디스크 접근 권한을 확인하는 중입니다.",
   "28632790712fbbcc": "브라우저가 종료되었는지 확인하는 중입니다.",
@@ -24586,12 +24590,14 @@
     },
     "에서 가져오기"
   ],
-  "11b0461e33ff1463": [
+  "7606754872dd11f1": "Choose which cookies to import and where they go.",
+  "c59b1e6bcaef4f17": [
+    "Cookies will be sent to ",
     {
       "i": 1,
       "v": "v"
     },
-    "에 가져올 쿠키를 선택하세요."
+    " and stored in its server browser. Anyone with access to that machine can use these signed-in sessions."
   ],
   "2860d54cde04d33f": "쿠키 가져오는 중",
   "81149d282e60295a": "잠시 걸릴 수 있습니다.",

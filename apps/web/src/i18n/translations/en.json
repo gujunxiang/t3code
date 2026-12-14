@@ -120,6 +120,7 @@
   "dba49fc93fd524c8": "T3 Code found browser encryption keys, but none could decrypt its cookies. Sign in to that browser again, then retry.",
   "a243612ac78996e2": "That browser is no longer available to import from.",
   "9079cb6102d596dd": "That browser profile no longer exists.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "The target profile could not be opened.",
   "b9180a40ba90af63": "The cookies were imported, but the new profile couldn't be saved. Try again.",
   "912e399e7987bff4": "You've reached the profile limit. Delete a profile or import into an existing one.",
@@ -27498,10 +27499,13 @@
   "77251d338cdf52b3": "Access is still required. Quit and reopen T3 Code if you just allowed it, then retry the import.",
   "21e392c4f60f319d": "If access doesn't update after you allow it, quit and reopen T3 Code, then retry the import.",
   "e4955b221bd7c8ed": "You've reached the profile limit. Choose an existing profile to import into.",
+  "00b6873cbc423fef": "Destination",
+  "1e19ced615a6590a": "Server browser · cookies are sent to this machine",
   "85ad4f28189b521f": "From",
   "d61bde17529b8cf1": "Into",
   "4a823c3b43732ace": "New profile",
   "f74db2a7ffe4b455": "Created for these cookies",
+  "891e6ea540b0a226": "Default profile · used by new tabs and agents",
   "ae0a862d2f967394": "Existing profile",
   "1c1cbabb98e59c7d": "Checking Full Disk Access.",
   "28632790712fbbcc": "Checking whether the browser has closed.",
@@ -27654,13 +27658,14 @@
       "v": "v"
     }
   ],
-  "11b0461e33ff1463": [
-    "Choose which cookies to import for ",
+  "7606754872dd11f1": "Choose which cookies to import and where they go.",
+  "c59b1e6bcaef4f17": [
+    "Cookies will be sent to ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " and stored in its server browser. Anyone with access to that machine can use these signed-in sessions."
   ],
   "2860d54cde04d33f": "Importing cookies",
   "81149d282e60295a": "This may take a moment.",

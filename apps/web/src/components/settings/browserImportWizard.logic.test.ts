@@ -3,6 +3,7 @@ import type { BrowserImportSource } from "@t3tools/contracts";
 
 import {
   formatProfileCount,
+  initialTargetSelection,
   initialWizardStep,
   isRetryableReason,
   requestBrowserImportSources,
@@ -28,6 +29,24 @@ describe("refreshedSourceProfileDirectory", () => {
 
   it("preserves a selected non-first profile after the browser quits", () => {
     expect(refreshedSourceProfileDirectory("Profile 2", refreshed)).toBe("Profile 2");
+  });
+});
+
+describe("initialTargetSelection", () => {
+  const profiles = [
+    { id: "default", name: "Default" },
+    { id: "work", name: "Work" },
+  ];
+
+  it("prefers the default profile for a remote import", () => {
+    expect(initialTargetSelection(true, profiles, "work")).toEqual({
+      kind: "existing",
+      profileId: "work",
+    });
+  });
+
+  it("falls back to a new profile when no default is known", () => {
+    expect(initialTargetSelection(true, profiles)).toEqual({ kind: "new" });
   });
 });
 

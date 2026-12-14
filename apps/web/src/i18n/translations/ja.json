@@ -122,6 +122,7 @@
   "dba49fc93fd524c8": "ブラウザーの暗号化キーは見つかりましたが、Cookie を復号できるキーがありませんでした。そのブラウザーに再度サインインしてから、もう一度お試しください。",
   "a243612ac78996e2": "そのブラウザーからはもうインポートできません。",
   "9079cb6102d596dd": "そのブラウザーのプロファイルはもう存在しません。",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "インポート先のプロファイルを開けませんでした。",
   "b9180a40ba90af63": "Cookie はインポートされましたが、新しいプロファイルを保存できませんでした。もう一度お試しください。",
   "912e399e7987bff4": "プロファイルの上限に達しました。プロファイルを削除するか、既存のプロファイルにインポートしてください。",
@@ -24418,10 +24419,13 @@
   "77251d338cdf52b3": "まだアクセス権が必要です。許可したばかりの場合は、T3 Code を終了して開き直してから、インポートを再試行してください。",
   "21e392c4f60f319d": "許可した後もアクセスが反映されない場合は、T3 Code を終了して開き直してから、インポートを再試行してください。",
   "e4955b221bd7c8ed": "プロファイルの上限に達しました。インポート先の既存のプロファイルを選択してください。",
+  "00b6873cbc423fef": "Destination",
+  "1e19ced615a6590a": "Server browser · cookies are sent to this machine",
   "85ad4f28189b521f": "インポート元",
   "d61bde17529b8cf1": "インポート先",
   "4a823c3b43732ace": "新しいプロファイル",
   "f74db2a7ffe4b455": "これらの Cookie 用に作成",
+  "891e6ea540b0a226": "Default profile · used by new tabs and agents",
   "ae0a862d2f967394": "既存のプロファイル",
   "1c1cbabb98e59c7d": "フルディスクアクセスを確認しています。",
   "28632790712fbbcc": "ブラウザーが終了したか確認しています。",
@@ -24538,12 +24542,14 @@
     },
     " からインポート"
   ],
-  "11b0461e33ff1463": [
+  "7606754872dd11f1": "Choose which cookies to import and where they go.",
+  "c59b1e6bcaef4f17": [
+    "Cookies will be sent to ",
     {
       "i": 1,
       "v": "v"
     },
-    " 用にインポートする Cookie を選択してください。"
+    " and stored in its server browser. Anyone with access to that machine can use these signed-in sessions."
   ],
   "2860d54cde04d33f": "Cookie をインポートしています",
   "81149d282e60295a": "しばらく時間がかかる場合があります。",

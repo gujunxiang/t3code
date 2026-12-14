@@ -9,6 +9,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { it } from "@effect/vitest";
 import {
   EnvironmentId,
+  INCOGNITO_BROWSER_PROFILE_ID,
   PreviewTabId,
   ProviderInstanceId,
   ThreadId,
@@ -40,6 +41,7 @@ import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
@@ -65,6 +67,10 @@ vi.mock("./ServerBrowserContexts.ts", () => ({
       }
       contexts.push(context);
       return context as unknown as BrowserContext;
+    }
+    async importCookies(profileId: string, cookies: ReadonlyArray<unknown>) {
+      importedCookies.push({ profileId, cookies });
+      return { imported: cookies.length, skipped: 0 };
     }
     async scratchPage() {
       return encoderPageOverride ?? (makeEncoderPage() as unknown as Page);
@@ -410,6 +416,7 @@ let realContextOverride: BrowserContext | undefined;
 const encoderStreams: Array<{ frameRate: number | undefined; bitsPerSecond: number }> = [];
 let decodeGate: PromiseWithResolvers<void> | null = null;
 const contextRequests: Array<{ profileId: string; isolated: boolean }> = [];
+const importedCookies: Array<{ profileId: string; cookies: ReadonlyArray<unknown> }> = [];
 let contextGate: PromiseWithResolvers<void> | null = null;
 let heldStill: (() => Promise<void>) | null = null;
 let pageCopy = "";
@@ -566,6 +573,7 @@ const dependencies = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-server-browser-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provideMerge(ManagedPolicy.layerTest()),
 );
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
 const ready = Effect.gen(function* () {
@@ -623,6 +631,7 @@ beforeEach(() => {
   encoderStreams.length = 0;
   decodeGate = null;
   contextRequests.length = 0;
+  importedCookies.length = 0;
   contextGate = null;
   heldStill = null;
   contextFailure = null;
@@ -3769,6 +3778,60 @@ it.effect(
     ).pipe(Effect.provide(layer)),
 );
 
+it.effect("imports cookies into a profile and refuses incognito", () =>
+  Effect.gen(function* () {
+    const browser = yield* ServerBrowser.ServerBrowser;
+    const result = yield* browser.importCookies({
+      profileId: "profile-work",
+      cookies: [
+        {
+          url: "https://github.com/",
+          name: "user_session",
+          value: "secret",
+          path: "/",
+          secure: true,
+          httpOnly: true,
+          sameSite: "lax",
+        },
+        {
+          url: "https://github.com/",
+          name: "domain_session",
+          value: "secret",
+          domain: ".github.com",
+          path: "/",
+          secure: true,
+          httpOnly: true,
+          sameSite: "unspecified",
+        },
+      ],
+    });
+    expect(result).toEqual({ imported: 2, skipped: 0 });
+    expect(importedCookies).toEqual([
+      {
+        profileId: "profile-work",
+        cookies: [
+          expect.objectContaining({
+            name: "user_session",
+            url: "https://github.com/",
+            sameSite: "Lax",
+          }),
+          expect.objectContaining({
+            name: "domain_session",
+            domain: ".github.com",
+            path: "/",
+          }),
+        ],
+      },
+    ]);
+    expect(importedCookies[0]!.cookies[1]).not.toHaveProperty("url");
+    expect(importedCookies[0]!.cookies[1]).not.toHaveProperty("sameSite");
+    const failure = yield* browser
+      .importCookies({ profileId: INCOGNITO_BROWSER_PROFILE_ID, cookies: [] })
+      .pipe(Effect.flip);
+    expect(failure).toMatchObject({ _tag: "PreviewImportCookiesError", reason: "incognito" });
+  }).pipe(Effect.provide(layer)),
+);
+
 // Holds the next profile save at its temp-file cleanup, after the rename, until released.
 const gateSaveCleanup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -3848,6 +3911,7 @@ it.effect(
         Effect.provide(
           Layer.fresh(ServerBrowser.layer).pipe(
             Layer.provide(Layer.succeed(FileSystem.FileSystem, gate.fs)),
+            Layer.provide(ManagedPolicy.layerTest()),
           ),
         ),
       );
@@ -3861,7 +3925,11 @@ it.effect(
           operation: "open",
           input: { reuseExistingTab: false, show: false, profileId: "Work" },
         });
-      }).pipe(Effect.provide(Layer.fresh(ServerBrowser.layer)));
+      }).pipe(
+        Effect.provide(
+          Layer.fresh(ServerBrowser.layer).pipe(Layer.provide(ManagedPolicy.layerTest())),
+        ),
+      );
 
       expect(contextRequests).toEqual([{ profileId: "profile-work", isolated: false }]);
       expect(restarted.tabs).toMatchObject([{ profileId: "profile-work" }]);

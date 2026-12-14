@@ -8155,6 +8155,7 @@
   "dba49fc93fd524c8": "T3 Code hat Browser-Schlüssel gefunden, aber keiner konnte die Cookies entschlüsseln. Melden Sie sich erneut in diesem Browser an und versuchen Sie es noch einmal.",
   "a243612ac78996e2": "Aus diesem Browser kann nicht mehr importiert werden.",
   "9079cb6102d596dd": "Dieses Browserprofil existiert nicht mehr.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Das Zielprofil konnte nicht geöffnet werden.",
   "b9180a40ba90af63": "Die Cookies wurden importiert, aber das neue Profil konnte nicht gespeichert werden. Versuche es erneut.",
   "912e399e7987bff4": "Du hast das Profillimit erreicht. Lösche ein Profil oder importiere in ein bestehendes.",

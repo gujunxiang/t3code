@@ -1,7 +1,11 @@
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
 import { browserImportFailureMessage } from "@t3tools/client-runtime/contract-labels";
-import type { BROWSER_IMPORT_FAILURE_COPY, BrowserImportSource } from "@t3tools/contracts";
+import type {
+  BROWSER_IMPORT_FAILURE_COPY,
+  BrowserImportSource,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
@@ -10,6 +14,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { cn, randomUUID } from "~/lib/utils";
 
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -33,6 +38,7 @@ import {
   refreshedSourceProfileDirectory,
   refreshedSourceStep,
   resolveWizardTarget,
+  type BrowserImportDestination,
   type ImportOutcome,
   type WizardTarget,
   type WizardTargetProfile,
@@ -44,10 +50,13 @@ export type { WizardTarget } from "./browserImportWizard.logic";
 
 interface BrowserImportWizardProps {
   readonly source: BrowserImportSource;
-  readonly destinationEnvironmentName: string;
+  readonly destinations: ReadonlyArray<BrowserImportDestination>;
+  readonly initialEnvironmentId: EnvironmentId;
+  readonly defaultProfileId: string | undefined;
   readonly targetProfiles: ReadonlyArray<WizardTargetProfile>;
   readonly canCreateProfile: boolean;
   readonly onImport: (input: {
+    readonly environmentId: EnvironmentId;
     readonly sourceProfileDirectory: string;
     readonly target: WizardTarget;
   }) => Promise<ImportOutcome>;
@@ -59,7 +68,9 @@ interface BrowserImportWizardProps {
 
 export function BrowserImportWizard({
   source: initialSource,
-  destinationEnvironmentName,
+  destinations,
+  initialEnvironmentId,
+  defaultProfileId,
   targetProfiles,
   canCreateProfile,
   onImport,
@@ -70,20 +81,36 @@ export function BrowserImportWizard({
 }: BrowserImportWizardProps) {
   const gt = useGT();
   const [source, setSource] = useState(initialSource);
+  const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
+  const [remoteConsent, setRemoteConsent] = useState(false);
   const [step, setStep] = useState<WizardStep>(() => initialWizardStep(initialSource));
   const [sourceProfileDirectory, setSourceProfileDirectory] = useState(
     () => initialSource.profiles[0]?.directory ?? "",
   );
   const [target, setTarget] = useState<WizardTargetSelection>(() =>
-    initialTargetSelection(canCreateProfile, targetProfiles),
+    initialTargetSelection(
+      canCreateProfile,
+      targetProfiles,
+      // A remote import exists to sign the agent in; agents use the default profile unless told
+      // otherwise, so do not silently create a profile the agent never opens.
+      (
+        destinations.find((candidate) => candidate.environmentId === initialEnvironmentId) ??
+        destinations[0]
+      )?.kind === "remote"
+        ? defaultProfileId
+        : undefined,
+    ),
   );
   const [targetError, setTargetError] = useState<string>();
   const newProfileId = useRef(`profile-${randomUUID()}`);
+  const destination =
+    destinations.find((candidate) => candidate.environmentId === environmentId) ?? destinations[0];
   // Guard synchronously so a second click's refusal cannot leave the importing step during the first write.
   const importInFlight = useRef(false);
 
   const runImport = () => {
     if (importInFlight.current) return;
+    if (destination === undefined || (destination.kind === "remote" && !remoteConsent)) return;
     const chosen = resolveWizardTarget(target, newProfileId.current, targetProfiles);
     if (chosen === undefined) {
       setTargetError(
@@ -95,7 +122,11 @@ export function BrowserImportWizard({
     setTargetError(undefined);
     importInFlight.current = true;
     setStep({ step: "importing" });
-    void onImport({ sourceProfileDirectory, target: chosen })
+    void onImport({
+      environmentId: destination.environmentId,
+      sourceProfileDirectory,
+      target: chosen,
+    })
       .then((outcome) => setStep(outcomeToStep(outcome)))
       .catch(() => setStep({ step: "blocked", reason: "readFailed" }))
       .finally(() => {
@@ -150,7 +181,7 @@ export function BrowserImportWizard({
         ) : step.step === "done" ? (
           <DoneStep
             {...step}
-            destinationEnvironmentName={destinationEnvironmentName}
+            destinationEnvironmentName={destination?.name ?? ""}
             onClose={onClose}
           />
         ) : step.step === "blocked" ? (
@@ -166,8 +197,16 @@ export function BrowserImportWizard({
         ) : (
           <ConfigureStep
             source={source}
-            destinationEnvironmentName={destinationEnvironmentName}
+            destinations={destinations}
+            environmentId={destination?.environmentId ?? environmentId}
+            onEnvironmentChange={(next) => {
+              setEnvironmentId(next);
+              setRemoteConsent(false);
+            }}
+            remoteConsent={remoteConsent}
+            onRemoteConsentChange={setRemoteConsent}
             targetProfiles={targetProfiles}
+            defaultProfileId={defaultProfileId}
             canCreateProfile={canCreateProfile}
             sourceProfileDirectory={sourceProfileDirectory}
             onSourceProfileChange={setSourceProfileDirectory}
@@ -238,8 +277,13 @@ function cookieCountLabel(count: number | undefined, resolve: MessageResolver): 
 
 type ConfigureStepProps = {
   readonly source: BrowserImportSource;
-  readonly destinationEnvironmentName: string;
+  readonly destinations: ReadonlyArray<BrowserImportDestination>;
+  readonly environmentId: EnvironmentId;
+  readonly onEnvironmentChange: (environmentId: EnvironmentId) => void;
+  readonly remoteConsent: boolean;
+  readonly onRemoteConsentChange: (checked: boolean) => void;
   readonly targetProfiles: ReadonlyArray<WizardTargetProfile>;
+  readonly defaultProfileId: string | undefined;
   readonly canCreateProfile: boolean;
   readonly sourceProfileDirectory: string;
   readonly onSourceProfileChange: (directory: string) => void;
@@ -345,8 +389,13 @@ function FullDiskAccessStep({
 }
 function ConfigureStep({
   source,
-  destinationEnvironmentName,
+  destinations,
+  environmentId,
+  onEnvironmentChange,
+  remoteConsent,
+  onRemoteConsentChange,
   targetProfiles,
+  defaultProfileId,
   canCreateProfile,
   sourceProfileDirectory,
   onSourceProfileChange,
@@ -369,6 +418,9 @@ function ConfigureStep({
       : targetUncreatable
         ? gt`You've reached the profile limit. Choose an existing profile to import into.`
         : undefined);
+  const destination =
+    destinations.find((candidate) => candidate.environmentId === environmentId) ?? destinations[0];
+  const needsConsent = destination?.kind === "remote" && !remoteConsent;
   return (
     <>
       <DialogHeader>
@@ -378,12 +430,44 @@ function ConfigureStep({
           </T>
         </DialogTitle>
         <DialogDescription>
-          <T>
-            Choose which cookies to import for <Var>{destinationEnvironmentName}</Var>.
-          </T>
+          <T>Choose which cookies to import and where they go.</T>
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
+        <section className="mb-4 space-y-2">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {gt({ context: "cookie import destination" })`Destination`}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {destinations.map((candidate) => (
+              <SelectableTile
+                key={candidate.environmentId}
+                selected={candidate.environmentId === environmentId}
+                title={candidate.name}
+                subtitle={
+                  candidate.kind === "local"
+                    ? gt`This device`
+                    : gt`Server browser · cookies are sent to this machine`
+                }
+                onSelect={() => onEnvironmentChange(candidate.environmentId)}
+              />
+            ))}
+          </div>
+          {destination?.kind === "remote" ? (
+            <label className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+              <Checkbox
+                checked={remoteConsent}
+                onCheckedChange={(checked) => onRemoteConsentChange(checked === true)}
+              />
+              <span>
+                <T>
+                  Cookies will be sent to <Var>{destination.name}</Var> and stored in its server
+                  browser. Anyone with access to that machine can use these signed-in sessions.
+                </T>
+              </span>
+            </label>
+          ) : null}
+        </section>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
           <section className="flex-1 space-y-2">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -420,7 +504,11 @@ function ConfigureStep({
                 key={profile.id}
                 selected={target.kind === "existing" && target.profileId === profile.id}
                 title={profile.name}
-                subtitle={gt`Existing profile`}
+                subtitle={
+                  profile.id === defaultProfileId
+                    ? gt`Default profile · used by new tabs and agents`
+                    : gt`Existing profile`
+                }
                 onSelect={() => onTargetChange({ kind: "existing", profileId: profile.id })}
               />
             ))}
@@ -437,7 +525,9 @@ function ConfigureStep({
           <T>Cancel</T>
         </Button>
         <Button
-          disabled={sourceProfileDirectory === "" || targetMissing || targetUncreatable}
+          disabled={
+            sourceProfileDirectory === "" || targetMissing || targetUncreatable || needsConsent
+          }
           onClick={onImport}
         >
           {gt({ context: "verb" })`Import`}

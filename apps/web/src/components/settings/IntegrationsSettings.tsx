@@ -5,6 +5,7 @@ import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings"
 import { ScopedSwitch } from "./ScopedSwitch";
 import { DeviceSourcesSettings } from "./DeviceSourcesSettings";
 import {
+  AuthPreviewOperateScope,
   AuthSettingsWriteScope,
   BrowserImportFailureReason,
   BROWSER_PROFILE_MAX_COUNT,
@@ -33,6 +34,8 @@ import {
   isBuiltInBrowserProfileId,
   resolveBrowserProfiles,
   type BrowserImportSource,
+  type BrowserImportCookie,
+  type PreviewImportCookiesResult,
   type PreviewAppearancePreference,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
@@ -50,8 +53,14 @@ import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic"
 import { previewBridge } from "~/components/preview/previewBridge";
 import { cn, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { deviceEnvironment, useDeviceState } from "~/state/device";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "~/state/session";
+import { useAtomValue } from "@effect/atom-react";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatEnvironmentQueryError } from "~/state/query";
 import { previewEnvironment } from "~/state/preview";
@@ -111,6 +120,7 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { BrowserImportWizard, type WizardTarget } from "./BrowserImportWizard";
+import type { BrowserImportDestination } from "./browserImportWizard.logic";
 import {
   requestBrowserImportSources,
   requestBrowserImportSourcesScan,
@@ -209,16 +219,66 @@ const importPolicyRefusal = (cause: unknown): string | undefined => {
 async function importBrowserCookiesIntoTarget(
   bridge: NonNullable<typeof previewBridge>,
   source: BrowserImportSource,
-  environmentId: EnvironmentId,
+  destination: BrowserImportDestination,
   input: { readonly sourceProfileDirectory: string; readonly target: WizardTarget },
+  importServerCookies:
+    | ((
+        environmentId: EnvironmentId,
+        input: {
+          readonly profileId: string;
+          readonly cookies: ReadonlyArray<BrowserImportCookie>;
+        },
+      ) => Promise<PreviewImportCookiesResult>)
+    | undefined,
+  serverProfileData: ServerProfileData | undefined,
 ): Promise<ImportOutcome> {
   try {
-    const result = await bridge.importBrowserCookies({
-      environmentId,
-      sourceId: source.id,
-      sourceProfileDirectory: input.sourceProfileDirectory,
-      targetProfileId: input.target.profileId,
-    });
+    let result: { imported: number; skipped: number; skippedDomains: ReadonlyArray<string> };
+    if (destination.kind === "remote") {
+      if (importServerCookies === undefined) {
+        return { kind: "blocked", reason: "serverUnavailable" };
+      }
+      const payload = await bridge.readBrowserImportCookies({
+        sourceId: source.id,
+        sourceProfileDirectory: input.sourceProfileDirectory,
+      });
+      let serverResult: PreviewImportCookiesResult;
+      try {
+        serverResult = await importServerCookies(destination.environmentId, {
+          profileId: input.target.profileId,
+          cookies: payload.cookies,
+        });
+      } catch {
+        return { kind: "blocked", reason: "serverUnavailable" };
+      }
+      // A server that knows the RPC reports every cookie as imported or skipped. Both zero while a
+      // payload was sent means it silently ignored the request.
+      if (serverResult.imported === 0 && serverResult.skipped === 0 && payload.cookies.length > 0) {
+        return { kind: "blocked", reason: "serverUnavailable" };
+      }
+      // Desktop-hosted tabs for this environment use a local partition. Seed it too, but the
+      // server profile is authoritative here, so a local write failure must not undo the import.
+      await bridge
+        .importBrowserCookies({
+          environmentId: destination.environmentId,
+          sourceId: source.id,
+          sourceProfileDirectory: input.sourceProfileDirectory,
+          targetProfileId: input.target.profileId,
+        })
+        .catch(() => undefined);
+      result = {
+        imported: serverResult.imported,
+        skipped: payload.skipped + serverResult.skipped,
+        skippedDomains: payload.skippedDomains,
+      };
+    } else {
+      result = await bridge.importBrowserCookies({
+        environmentId: destination.environmentId,
+        sourceId: source.id,
+        sourceProfileDirectory: input.sourceProfileDirectory,
+        targetProfileId: input.target.profileId,
+      });
+    }
     if (
       input.target.kind === "existing" &&
       !resolveBrowserProfiles(getClientSettings().browserProfiles).some(
@@ -259,9 +319,12 @@ async function importBrowserCookiesIntoTarget(
         } catch (cause) {
           // Clear the new target's partition on registration failure so imported cookies cannot outlive its
           // profile.
-          await clearBrowserProfileData(bridge, [environmentId], input.target.profileId).catch(
-            () => undefined,
-          );
+          await clearBrowserProfileData(
+            bridge,
+            [destination.environmentId],
+            input.target.profileId,
+            serverProfileData,
+          ).catch(() => undefined);
           const reason = isProfileLimitReachedError(cause)
             ? "profileLimitReached"
             : "profileNotSaved";
@@ -1175,11 +1238,13 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   // Profile edits pair with profile data on disk, so they save for this device in every scope.
   const updateSettings = useUpdatePrimarySettings();
   const updateDefaultProfile = useUpdateScopedSettings();
-  const { scope } = useSettingsScope();
+  const { scope, target: scopedEnvironment } = useSettingsScope();
   // The default profile is a device preference, which a project cannot override.
   const defaultProfileReadOnly = scope.kind === "project" || scope.kind === "checkout";
   const { environments, isReady: environmentsReady } = useEnvironments();
   const primaryEnvironment = usePrimaryEnvironment();
+  const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
+  const previewOperableIds = useEnvironmentsWithScope(environments, AuthPreviewOperateScope);
   // Cookie import runs on this desktop, whose policy the primary environment reports.
   const messages = useMessages();
   const cookieImportDenial = managedCapabilityDenial(
@@ -1190,8 +1255,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   const [sources, setSources] = useState<ReadonlyArray<BrowserImportSource> | null>(null);
   const [importSession, setImportSession] = useState<{
     readonly source: BrowserImportSource;
-    readonly environmentId: EnvironmentId;
-    readonly environmentName: string;
+    readonly destination: BrowserImportDestination;
   } | null>(null);
   const [profilePendingRemoval, setProfilePendingRemoval] = useState<BrowserProfile | null>(null);
   const [profilePendingClear, setProfilePendingClear] = useState<BrowserProfile | null>(null);
@@ -1207,6 +1271,36 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   const runClearServerProfile = useAtomCommand(previewEnvironment.clearProfile, {
     reportFailure: false,
   });
+  const runImportServerCookies = useAtomCommand(previewEnvironment.importCookies, {
+    reportFailure: false,
+  });
+  const importDestinations: ReadonlyArray<BrowserImportDestination> = environments
+    .filter((environment) => {
+      if (environment.environmentId === localEnvironmentId) return true;
+      const capabilities = serverConfigs.get(environment.environmentId)?.environment.capabilities;
+      return (
+        capabilities?.serverBrowser === true &&
+        capabilities.serverBrowserCookieImport === true &&
+        previewOperableIds.has(environment.environmentId)
+      );
+    })
+    .map((environment) => ({
+      environmentId: environment.environmentId,
+      name: resolveEnvironmentOptionLabel({
+        isPrimary: environment.environmentId === primaryEnvironment?.environmentId,
+        environmentId: environment.environmentId,
+        runtimeLabel: environment.label,
+      }),
+      kind: environment.environmentId === localEnvironmentId ? "local" : "remote",
+    }));
+  const defaultImportDestination =
+    importDestinations.find(
+      (destination) => destination.environmentId === scopedEnvironment?.environmentId,
+    ) ??
+    importDestinations.find(
+      (destination) => destination.environmentId === primaryEnvironment?.environmentId,
+    ) ??
+    importDestinations[0];
   const serverProfileData: ServerProfileData = {
     environmentIds: environments
       .map((environment) => environment.environmentId)
@@ -1361,7 +1455,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
 
   const runWizardImport = async (
     source: BrowserImportSource,
-    environmentId: EnvironmentId,
+    destination: BrowserImportDestination,
     input: { readonly sourceProfileDirectory: string; readonly target: WizardTarget },
   ): Promise<ImportOutcome> => {
     if (!previewBridge) return { kind: "blocked", reason: "sessionUnavailable" };
@@ -1377,12 +1471,23 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
     if (importInFlightRef.current) return { kind: "blocked", reason: "readFailed" };
     importInFlightRef.current = true;
     setImportInFlight(true);
-    return importBrowserCookiesIntoTarget(previewBridge, source, environmentId, input).finally(
-      () => {
-        importInFlightRef.current = false;
-        setImportInFlight(false);
-      },
-    );
+    return importBrowserCookiesIntoTarget(
+      previewBridge,
+      source,
+      destination,
+      input,
+      destination.kind === "remote"
+        ? async (environmentId, serverInput) => {
+            const result = await runImportServerCookies({ environmentId, input: serverInput });
+            if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+            return result.value;
+          }
+        : undefined,
+      serverProfileData,
+    ).finally(() => {
+      importInFlightRef.current = false;
+      setImportInFlight(false);
+    });
   };
 
   const refreshImportSource = async (
@@ -1443,23 +1548,18 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                 sources={sources}
                 cookieImportDenial={cookieImportDenial}
                 scanSupported={scanSupported}
-                environmentConnected={primaryEnvironment != null}
-                selectable={settingsHydrated && primaryEnvironment != null}
+                environmentConnected={importDestinations.length > 0}
+                selectable={settingsHydrated && defaultImportDestination !== undefined}
                 scanning={scanningSources}
                 hasScanned={hasScannedSources}
                 scanFailed={scanFailed}
                 sourcesLoadFailed={sourcesLoadFailed}
                 onScan={scanForOtherBrowsers}
                 onSelect={(source) => {
-                  if (!settingsHydrated || primaryEnvironment == null) return;
+                  if (!settingsHydrated || defaultImportDestination === undefined) return;
                   setImportSession({
                     source,
-                    environmentId: primaryEnvironment.environmentId,
-                    environmentName: resolveEnvironmentOptionLabel({
-                      isPrimary: true,
-                      environmentId: primaryEnvironment.environmentId,
-                      runtimeLabel: primaryEnvironment.label,
-                    }),
+                    destination: defaultImportDestination,
                   });
                 }}
               />
@@ -1663,12 +1763,18 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
       {importSession ? (
         <BrowserImportWizard
           source={importSession.source}
-          destinationEnvironmentName={importSession.environmentName}
+          destinations={importDestinations}
+          initialEnvironmentId={importSession.destination.environmentId}
+          defaultProfileId={resolvedDefaultId}
           targetProfiles={listedProfiles.map((profile) => ({ id: profile.id, name: profile.name }))}
           canCreateProfile={settingsHydrated && !atProfileLimit}
-          onImport={(input) =>
-            runWizardImport(importSession.source, importSession.environmentId, input)
-          }
+          onImport={(input) => {
+            const destination =
+              importDestinations.find(
+                (candidate) => candidate.environmentId === input.environmentId,
+              ) ?? importSession.destination;
+            return runWizardImport(importSession.source, destination, input);
+          }}
           onRefreshSource={() => refreshImportSource(importSession.source.id)}
           onCheckFullDiskAccess={
             window.desktopBridge

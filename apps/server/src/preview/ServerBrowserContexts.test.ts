@@ -20,10 +20,16 @@ vi.mock("node:fs/promises", () => ({ mkdir: launches.mkdir, rm: launches.rm }));
 const makeContext = () => {
   const events = new NodeEvents.EventEmitter();
   let closed = false;
+  const addedCookies: Array<{ name: string; value: string }> = [];
   return {
     on: vi.fn((event: string, listener: () => void) => events.on(event, listener)),
     pages: vi.fn(() => []),
     newPage: vi.fn(async () => ({ once: vi.fn() })),
+    addCookies: vi.fn(async (cookies: ReadonlyArray<{ name: string; value: string }>) => {
+      if (cookies.some((cookie) => cookie.value === "bad")) throw new Error("rejected cookie");
+      addedCookies.push(...cookies);
+    }),
+    addedCookies,
     isClosed: () => closed,
     close: vi.fn(async () => {
       if (!closed) {
@@ -193,6 +199,23 @@ describe("ServerBrowserContexts", () => {
       recursive: true,
       force: true,
     });
+    await pool.close();
+  });
+
+  it("imports cookies and isolates one the browser rejects", async () => {
+    const context = makeContext();
+    launches.persistent.mockResolvedValue(context as unknown as BrowserContext);
+    const pool = new ServerBrowserContexts(options());
+    const result = await pool.importCookies("default", [
+      { name: "good", value: "1", url: "https://example.com/" },
+      { name: "bad", value: "bad", url: "https://example.com/" },
+    ]);
+    expect(result).toEqual({ imported: 1, skipped: 1 });
+    expect(context.addedCookies).toHaveLength(1);
+    expect(context.addedCookies[0]).toMatchObject({ name: "good", value: "1" });
+    await expect(pool.importCookies(INCOGNITO_BROWSER_PROFILE_ID, [])).rejects.toThrow(
+      "Incognito profiles do not keep imported cookies.",
+    );
     await pool.close();
   });
 

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  BrowserImportCookiesPayload,
   BrowserImportSource,
   BrowserImportSourceId,
   BrowserImportUnavailableReason,
@@ -15,6 +16,7 @@ const decodeListInput = Schema.decodeUnknownSync(DesktopPreviewListBrowserImport
 const decodeImportInput = Schema.decodeUnknownSync(DesktopPreviewImportCookiesInputSchema);
 const decodeUnavailableReason = Schema.decodeUnknownSync(BrowserImportUnavailableReason);
 const decodeSource = Schema.decodeUnknownSync(BrowserImportSource);
+const decodePayload = Schema.decodeUnknownSync(BrowserImportCookiesPayload);
 
 describe("browser import discovery contracts", () => {
   it("accepts known and opaque discovered Chromium and Firefox source IDs", () => {
@@ -68,6 +70,41 @@ describe("browser import discovery contracts", () => {
         targetProfileId: "default",
       });
     }
+  });
+
+  it("round-trips cookies for a server browser import", () => {
+    expect(
+      decodePayload({
+        cookies: [
+          {
+            url: "https://github.com/",
+            name: "user_session",
+            value: "secret",
+            path: "/",
+            secure: true,
+            httpOnly: true,
+            sameSite: "lax",
+          },
+        ],
+        skipped: 2,
+        skippedDomains: ["example.com"],
+      }),
+    ).toEqual({
+      cookies: [
+        {
+          url: "https://github.com/",
+          name: "user_session",
+          value: "secret",
+          path: "/",
+          secure: true,
+          httpOnly: true,
+          sameSite: "lax",
+        },
+      ],
+      skipped: 2,
+      skippedDomains: ["example.com"],
+    });
+    expect(BROWSER_IMPORT_FAILURE_COPY.serverUnavailable).toContain("server browser");
   });
 
   it("exposes app-bound encryption in source listings and failure copy", () => {

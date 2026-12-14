@@ -17,8 +17,10 @@ import {
   DesktopPreviewSetCaptureDrawnInputSchema,
   DesktopPreviewSetColorSchemeInputSchema,
   DesktopPreviewSetZoomFactorInputSchema,
+  BrowserImportCookiesPayload,
   BrowserImportResult,
   BrowserImportSource,
+  DesktopPreviewReadImportCookiesInputSchema,
   DesktopPreviewListBrowserImportSourcesInputSchema,
   DesktopPreviewClearDataInputSchema,
   DesktopPreviewImportCookiesInputSchema,
@@ -459,6 +461,16 @@ export const importBrowserCookies = DesktopIpc.makeIpcMethod({
       persistent,
       ...(namespace === undefined ? {} : { namespace }),
     });
+  }),
+});
+
+export const readBrowserImportCookies = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PREVIEW_READ_IMPORT_COOKIES_CHANNEL,
+  payload: DesktopPreviewReadImportCookiesInputSchema,
+  result: BrowserImportCookiesPayload,
+  handler: Effect.fn("desktop.ipc.preview.readBrowserImportCookies")(function* (input) {
+    const browserImport = yield* BrowserImport.BrowserImport;
+    return yield* browserImport.readCookies(input);
   }),
 });
 

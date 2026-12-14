@@ -1,5 +1,6 @@
 import type {
   BrowserImportInput,
+  BrowserImportCookiesPayload,
   BrowserImportResult,
   BrowserImportSource,
   BrowserImportUnavailableReason,
@@ -49,6 +50,8 @@ import {
   type BrowserImportPathContext,
   type BrowserImportSourceDefinition,
 } from "./Sources.ts";
+
+export type BrowserImportReadInput = Omit<BrowserImportInput, "targetProfileId">;
 
 export class BrowserImportFailedError extends Schema.TaggedError<BrowserImportFailedError>()(
   "BrowserImportFailedError",
@@ -133,6 +136,12 @@ export class BrowserImport extends Context.Service<
     }) => Effect.Effect<
       ReadonlyArray<BrowserImportSource>,
       BrowserImportPolicyError | PlatformError.PlatformError
+    >;
+    readonly readCookies: (
+      input: BrowserImportReadInput,
+    ) => Effect.Effect<
+      BrowserImportCookiesPayload,
+      BrowserImportFailedError | BrowserImportPolicyError
     >;
     readonly importCookies: (input: {
       readonly input: BrowserImportInput;
@@ -281,11 +290,8 @@ export const make = Effect.gen(function* BrowserImportMake() {
     ).pipe(Effect.provide(platformServices));
   });
 
-  const importCookies = Effect.fn("BrowserImport.importCookies")(function* (input: {
-    readonly input: BrowserImportInput;
-    readonly scope: string;
-    readonly persistent: boolean;
-    readonly namespace?: BrowserSession.BrowserSessionPartitionNamespace;
+  const readSourceCookies = Effect.fn("BrowserImport.readSourceCookies")(function* (input: {
+    readonly input: BrowserImportReadInput;
   }) {
     yield* checkBrowserImportPolicy(managedPolicy.read);
     const definition =
@@ -449,13 +455,34 @@ export const make = Effect.gen(function* BrowserImportMake() {
       }),
     );
 
+    return result;
+  });
+
+  const readCookies = Effect.fn("BrowserImport.readCookies")(function* (
+    input: BrowserImportReadInput,
+  ) {
+    const result = yield* readSourceCookies({ input });
+    return {
+      cookies: result.cookies,
+      skipped: result.undecryptable,
+      skippedDomains: result.undecryptableHosts.slice(0, 20),
+    } satisfies BrowserImportCookiesPayload;
+  });
+
+  const importCookies = Effect.fn("BrowserImport.importCookies")(function* (input: {
+    readonly input: BrowserImportInput;
+    readonly scope: string;
+    readonly persistent: boolean;
+    readonly namespace?: BrowserSession.BrowserSessionPartitionNamespace;
+  }) {
+    const result = yield* readSourceCookies({ input: input.input });
     const session = yield* browserSession
       .getSession(input.scope, input.persistent, input.namespace)
       .pipe(
         Effect.mapError(
           (cause) =>
             new BrowserImportFailedError({
-              sourceId: definition.id,
+              sourceId: input.input.sourceId,
               reason: "sessionUnavailable",
               cause,
             }),
@@ -466,7 +493,7 @@ export const make = Effect.gen(function* BrowserImportMake() {
     return yield* writeCookies(session, result);
   });
 
-  return BrowserImport.of({ listSources, importCookies });
+  return BrowserImport.of({ listSources, readCookies, importCookies });
 });
 
 export const layer = Layer.effect(BrowserImport, make);

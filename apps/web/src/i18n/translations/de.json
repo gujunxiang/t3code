@@ -126,6 +126,7 @@
   "dba49fc93fd524c8": "T3 Code hat Browser-Schlüssel gefunden, aber keiner konnte die Cookies entschlüsseln. Melde dich erneut in diesem Browser an und versuche es noch einmal.",
   "a243612ac78996e2": "Aus diesem Browser kann nicht mehr importiert werden.",
   "9079cb6102d596dd": "Dieses Browserprofil existiert nicht mehr.",
+  "e74f9f67677c1aa5": "The environment's server browser could not accept these cookies. Update that environment, then retry.",
   "170738dcd2f8ec5b": "Das Zielprofil konnte nicht geöffnet werden.",
   "b9180a40ba90af63": "Die Cookies wurden importiert, aber das neue Profil konnte nicht gespeichert werden. Versuche es erneut.",
   "912e399e7987bff4": "Du hast das Profillimit erreicht. Lösche ein Profil oder importiere in ein bestehendes.",
@@ -27489,10 +27490,13 @@
   "77251d338cdf52b3": "Der Zugriff ist weiterhin erforderlich. Beende T3 Code und öffne es erneut, falls du ihn gerade erlaubt hast, und wiederhole dann den Import.",
   "21e392c4f60f319d": "Falls der Zugriff nach dem Erlauben nicht übernommen wird, beende T3 Code, öffne es erneut und wiederhole dann den Import.",
   "e4955b221bd7c8ed": "Du hast das Profillimit erreicht. Wähle ein vorhandenes Profil für den Import.",
+  "00b6873cbc423fef": "Destination",
+  "1e19ced615a6590a": "Server browser · cookies are sent to this machine",
   "85ad4f28189b521f": "Von",
   "d61bde17529b8cf1": "Nach",
   "4a823c3b43732ace": "Neues Profil",
   "f74db2a7ffe4b455": "Für diese Cookies erstellt",
+  "891e6ea540b0a226": "Default profile · used by new tabs and agents",
   "ae0a862d2f967394": "Vorhandenes Profil",
   "1c1cbabb98e59c7d": "Festplattenvollzugriff wird geprüft.",
   "28632790712fbbcc": "Es wird geprüft, ob der Browser geschlossen wurde.",
@@ -27641,13 +27645,14 @@
     },
     " importieren"
   ],
-  "11b0461e33ff1463": [
-    "Wähle, welche Cookies für ",
+  "7606754872dd11f1": "Choose which cookies to import and where they go.",
+  "c59b1e6bcaef4f17": [
+    "Cookies will be sent to ",
     {
       "i": 1,
       "v": "v"
     },
-    " importiert werden."
+    " and stored in its server browser. Anyone with access to that machine can use these signed-in sessions."
   ],
   "2860d54cde04d33f": "Cookies werden importiert",
   "81149d282e60295a": "Das kann einen Moment dauern.",

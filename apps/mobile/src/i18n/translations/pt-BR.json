@@ -11135,6 +11135,94 @@
       }
     ]
   ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Escreveu ",
+          [
+            "count"
+          ],
+          " relatório de feedback do T3"
+        ],
+        "other": [
+          "Escreveu ",
+          [
+            "count"
+          ],
+          " relatórios de feedback do T3"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou escrever ",
+          [
+            "count"
+          ],
+          " relatório de feedback do T3"
+        ],
+        "other": [
+          "Tentou escrever ",
+          [
+            "count"
+          ],
+          " relatórios de feedback do T3"
+        ]
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Pesquisou ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Pesquisou ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou pesquisar ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Tentou pesquisar ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -18480,6 +18568,34 @@
         "inProgress": "Enviando uma mensagem",
         "other": "Enviando uma mensagem",
         "stopped": "Parou de enviar uma mensagem"
+      }
+    ]
+  ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Escreveu feedback do T3",
+        "declined": "Recusou-se a escrever feedback do T3",
+        "failed": "Falha ao escrever feedback do T3",
+        "inProgress": "Escrevendo feedback do T3",
+        "other": "Escrevendo feedback do T3",
+        "stopped": "Parou de escrever feedback do T3"
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Pesquisou ferramentas do T3",
+        "declined": "Recusou-se a pesquisar ferramentas do T3",
+        "failed": "Falha ao pesquisar ferramentas do T3",
+        "inProgress": "Pesquisando ferramentas do T3",
+        "other": "Pesquisando ferramentas do T3",
+        "stopped": "Parou de pesquisar ferramentas do T3"
       }
     ]
   ],

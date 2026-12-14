@@ -3004,6 +3004,94 @@
       }
     ]
   ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Redactó ",
+          [
+            "count"
+          ],
+          " informe de comentarios de T3"
+        ],
+        "other": [
+          "Redactó ",
+          [
+            "count"
+          ],
+          " informes de comentarios de T3"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Intentó redactar ",
+          [
+            "count"
+          ],
+          " informe de comentarios de T3"
+        ],
+        "other": [
+          "Intentó redactar ",
+          [
+            "count"
+          ],
+          " informes de comentarios de T3"
+        ]
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Buscó herramientas de T3 ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Buscó herramientas de T3 ",
+          [
+            "count"
+          ],
+          " veces"
+        ]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Intentó buscar herramientas de T3 ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Intentó buscar herramientas de T3 ",
+          [
+            "count"
+          ],
+          " veces"
+        ]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -10430,6 +10518,34 @@
       }
     ]
   ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Redactó comentarios de T3",
+        "declined": "Se rechazó redactar comentarios de T3",
+        "failed": "No se pudieron redactar comentarios de T3",
+        "inProgress": "Redactando comentarios de T3",
+        "other": "Redactando comentarios de T3",
+        "stopped": "Se dejó de redactar comentarios de T3"
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Buscó herramientas de T3",
+        "declined": "Se rechazó buscar herramientas de T3",
+        "failed": "No se pudieron buscar herramientas de T3",
+        "inProgress": "Buscando herramientas de T3",
+        "other": "Buscando herramientas de T3",
+        "stopped": "Se dejó de buscar herramientas de T3"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Pensando",
   "e9425ec49c42b470": "Razonamiento",
   "547f96861c267f10": "Archivo leído",
@@ -16205,15 +16321,6 @@
     ]
   ],
   "b17960a16cc445b4": "Falló el guardado. Prueba a volver a conectar y guardar de nuevo.",
-  "917a4fde1c0f4874": "Actualiza los servidores antiguos para guardar este ajuste.",
-  "80d6f348b2263cd0": "Ajuste guardado en algunos entornos",
-  "e75521c17d51ef09": [
-    "Guardado en ",
-    [
-      "environments"
-    ],
-    "."
-  ],
   "5ddd22b70b76ed3e": "Abrir en el panel lateral",
   "8d739f39efade9eb": [
     "No se pudo copiar. Escribe ",
@@ -36280,6 +36387,7 @@
   ],
   "d0e044944aaf0bfb": "Este modelo no está disponible en un entorno seleccionado. Selecciona ese entorno para elegir su modelo por separado.",
   "b5550427288c7e1b": "Esta conexión no tiene permiso para cambiar estos ajustes.",
+  "80d6f348b2263cd0": "Ajuste guardado en algunos entornos",
   "1c87438d92076772": [
     "No se pudo guardar en ",
     [
@@ -36289,6 +36397,13 @@
     [
       "message"
     ]
+  ],
+  "e75521c17d51ef09": [
+    "Guardado en ",
+    [
+      "environments"
+    ],
+    "."
   ],
   "ec5403735cffbcd4": "No se pudo iniciar la grabación del atajo.",
   "d5b3aa8dfac0544b": "Añade una letra, un número o una tecla de función a tu atajo.",

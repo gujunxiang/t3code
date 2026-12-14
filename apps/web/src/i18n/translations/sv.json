@@ -2999,6 +2999,94 @@
       }
     ]
   ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Skrev ",
+          [
+            "count"
+          ],
+          " T3-feedbackrapport"
+        ],
+        "other": [
+          "Skrev ",
+          [
+            "count"
+          ],
+          " T3-feedbackrapporter"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Försökte skriva ",
+          [
+            "count"
+          ],
+          " T3-feedbackrapport"
+        ],
+        "other": [
+          "Försökte skriva ",
+          [
+            "count"
+          ],
+          " T3-feedbackrapporter"
+        ]
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Sökte bland T3-verktyg ",
+          [
+            "count"
+          ],
+          " gång"
+        ],
+        "other": [
+          "Sökte bland T3-verktyg ",
+          [
+            "count"
+          ],
+          " gånger"
+        ]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Försökte söka bland T3-verktyg ",
+          [
+            "count"
+          ],
+          " gång"
+        ],
+        "other": [
+          "Försökte söka bland T3-verktyg ",
+          [
+            "count"
+          ],
+          " gånger"
+        ]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -10425,6 +10513,34 @@
       }
     ]
   ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Skrev T3-feedback",
+        "declined": "Avböjde att skriva T3-feedback",
+        "failed": "Kunde inte skriva T3-feedback",
+        "inProgress": "Skriver T3-feedback",
+        "other": "Skriver T3-feedback",
+        "stopped": "Slutade skriva T3-feedback"
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Sökte bland T3-verktyg",
+        "declined": "Avböjde att söka bland T3-verktyg",
+        "failed": "Kunde inte söka bland T3-verktyg",
+        "inProgress": "Söker bland T3-verktyg",
+        "other": "Söker bland T3-verktyg",
+        "stopped": "Slutade söka bland T3-verktyg"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Tänker",
   "e9425ec49c42b470": "Tanke",
   "547f96861c267f10": "Läste fil",
@@ -16169,15 +16285,6 @@
     ]
   ],
   "b17960a16cc445b4": "Det gick inte att spara. Försök att återansluta och spara igen.",
-  "917a4fde1c0f4874": "Uppdatera äldre servrar för att spara den här inställningen.",
-  "80d6f348b2263cd0": "Inställningen sparades i vissa miljöer",
-  "e75521c17d51ef09": [
-    "Sparat på ",
-    [
-      "environments"
-    ],
-    "."
-  ],
   "5ddd22b70b76ed3e": "Öppna i sidopanelen",
   "8d739f39efade9eb": [
     "Kunde inte kopiera. Skriv ",
@@ -36222,6 +36329,7 @@
   ],
   "d0e044944aaf0bfb": "Modellen är inte tillgänglig i en vald miljö. Välj den miljön för att välja dess modell separat.",
   "b5550427288c7e1b": "Den här anslutningen saknar behörighet att ändra de här inställningarna.",
+  "80d6f348b2263cd0": "Inställningen sparades i vissa miljöer",
   "1c87438d92076772": [
     "Kunde inte spara på ",
     [
@@ -36231,6 +36339,13 @@
     [
       "message"
     ]
+  ],
+  "e75521c17d51ef09": [
+    "Sparat på ",
+    [
+      "environments"
+    ],
+    "."
   ],
   "ec5403735cffbcd4": "Kunde inte starta inspelning av kortkommando.",
   "d5b3aa8dfac0544b": "Lägg till en bokstav, siffra eller funktionstangent i ditt kortkommando.",

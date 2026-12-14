@@ -34,7 +34,7 @@ import {
 interface SharedLane {
   readonly appThreadId: ThreadId;
   readonly providerSessionId: ProviderSessionId;
-  readonly runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly runtime: ProviderAdapter.ProviderAdapterSessionRuntime;
   readonly connection: AcpConnection.AcpConnection["Service"] | undefined;
   readonly scope: Scope.Closeable;
   readonly configuration: Ref.Ref<SharedLaneConfiguration>;
@@ -42,13 +42,13 @@ interface SharedLane {
 
 interface SharedLaneConfiguration {
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
 }
 
 interface LaneSeed {
   readonly appThreadId: ThreadId;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
   readonly initialNativeThreadId?: string;
   readonly initialProviderItemIdentityVersion?: 2;
 }
@@ -102,9 +102,9 @@ function rewriteRuntimeRequest(
 }
 
 function rewriteError(
-  error: ProviderAdapter.ProviderAdapterV2Error,
+  error: ProviderAdapter.ProviderAdapterError,
   providerSessionId: ProviderSessionId,
-): ProviderAdapter.ProviderAdapterV2Error {
+): ProviderAdapter.ProviderAdapterError {
   switch (error._tag) {
     case "ProviderAdapterEventStreamError":
       return new ProviderAdapter.ProviderAdapterEventStreamError({
@@ -128,7 +128,7 @@ function rewriteError(
 
 function forkFromTurnMeta(input: {
   readonly driver: ProviderDriverKind;
-  readonly forkInput: ProviderAdapter.ProviderAdapterV2ForkThreadInput;
+  readonly forkInput: ProviderAdapter.ProviderAdapterForkThreadInput;
 }): NonNullable<EffectAcpSchema.ForkSessionRequest["_meta"]> | undefined | null {
   const { forkInput } = input;
   if (forkInput.providerTurnId === undefined) return undefined;
@@ -153,7 +153,7 @@ function forkFromTurnMeta(input: {
 export const makeKiroSharedProviderSessionAdapter = Effect.fn(
   "KiroSharedProviderSession.makeAdapter",
 )(function* (input: {
-  readonly base: ProviderAdapter.ProviderAdapterV2["Service"];
+  readonly base: ProviderAdapter.ProviderAdapter["Service"];
   readonly connection: Effect.Effect<Option.Option<AcpConnection.AcpConnection["Service"]>>;
   readonly onActive: Effect.Effect<void>;
   readonly onIdle: Effect.Effect<void>;
@@ -168,13 +168,13 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
     ...base,
     getCapabilities: () => base.getCapabilities().pipe(Effect.map(sharedCapabilities)),
     openSession: Effect.fn("KiroSharedProviderSession.openSession")(function* (
-      sessionInput: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+      sessionInput: ProviderAdapter.ProviderAdapterOpenSessionInput,
     ) {
       const sessionScope = yield* Effect.scope;
       const providerSessionId = sessionInput.providerSessionId;
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event,
-        ProviderAdapter.ProviderAdapterV2Error
+        ProviderAdapter.ProviderAdapterEvent,
+        ProviderAdapter.ProviderAdapterError
       >();
       const lanes = yield* Ref.make<ReadonlyMap<ThreadId, SharedLane>>(new Map());
       const lanesByProviderThread = yield* Ref.make<ReadonlyMap<ProviderThreadId, SharedLane>>(
@@ -240,8 +240,8 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
 
       const translateEvent = (
         lane: SharedLane,
-        event: ProviderAdapter.ProviderAdapterV2Event,
-      ): Effect.Effect<Option.Option<ProviderAdapter.ProviderAdapterV2Event>> => {
+        event: ProviderAdapter.ProviderAdapterEvent,
+      ): Effect.Effect<Option.Option<ProviderAdapter.ProviderAdapterEvent>> => {
         switch (event.type) {
           case "provider_session.updated": {
             const phase = event.providerSession.startupPhase;
@@ -456,7 +456,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
 
       const ensureLane = (
         seed: LaneSeed,
-      ): Effect.Effect<LaneLookup, ProviderAdapter.ProviderAdapterV2Error> =>
+      ): Effect.Effect<LaneLookup, ProviderAdapter.ProviderAdapterError> =>
         laneCreation.withPermit(
           Effect.gen(function* () {
             const existing = (yield* Ref.get(lanes)).get(seed.appThreadId);
@@ -480,7 +480,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
       const laneSeedForProviderThread = (input: {
         readonly providerThread: OrchestrationV2ProviderThread;
         readonly modelSelection?: ModelSelection;
-        readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+        readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
         readonly initialNativeThreadId?: string;
       }): LaneSeed | undefined => {
         const appThreadId = input.providerThread.appThreadId;
@@ -499,7 +499,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         function* (input: {
           readonly providerThread: OrchestrationV2ProviderThread;
           readonly modelSelection?: ModelSelection;
-          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
           readonly initialNativeThreadId?: string;
         }) {
           const existing = yield* findLaneByProviderThread(input.providerThread);
@@ -567,7 +567,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         lane: SharedLane,
         update: {
           readonly modelSelection?: ModelSelection;
-          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
         },
       ) =>
         Ref.update(lane.configuration, (current) => ({
@@ -624,7 +624,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
         ...(preserveId === undefined ? {} : { id: preserveId }),
       });
 
-      const sessionRuntime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+      const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
         instanceId: providerInstanceId,
         driver,
         providerSessionId,
@@ -653,7 +653,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
             ),
           ),
         ensureThread: Effect.fn("KiroSharedProviderSession.ensureThread")(function* (
-          threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
+          threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput,
         ) {
           const initialNativeThreadId =
             threadInput.forceNewNativeThread === true
@@ -701,7 +701,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           readonly providerThread: OrchestrationV2ProviderThread;
           readonly threadId?: ThreadId;
           readonly modelSelection?: ModelSelection;
-          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+          readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
           readonly importedNativeSession?: boolean;
         }) {
           const appThreadId =
@@ -734,7 +734,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           return rewritten;
         }),
         startTurn: Effect.fn("KiroSharedProviderSession.startTurn")(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
         ) {
           const lookup = yield* laneForProviderThread({
             providerThread: turnInput.providerThread,
@@ -759,7 +759,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
           });
         }),
         compactThread: Effect.fn("KiroSharedProviderSession.compactThread")(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
         ) {
           const lookup = yield* laneForProviderThread({
             providerThread: turnInput.providerThread,
@@ -1042,5 +1042,5 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
       });
       return sessionRuntime;
     }),
-  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+  } satisfies ProviderAdapter.ProviderAdapter["Service"];
 });

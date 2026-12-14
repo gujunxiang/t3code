@@ -46,12 +46,12 @@ import { acpPermissionDisposition } from "@t3tools/provider-acp/server/clientPol
 import { acpCompletedTurnShouldTerminalizeTool } from "@t3tools/provider-acp/server/adapter";
 import {
   makeGrokAcpAdapterFlavor,
-  makeGrokAdapterV2,
+  makeGrokAdapter,
   GROK_PROVIDER,
   GROK_ACP_INITIALIZE_META,
 } from "@t3tools/provider-grok/testing";
 
-import { makeAcpReplayRuntime, type AcpReplayTranscript } from "./AcpAdapterV2.testkit.ts";
+import { makeAcpReplayRuntime, type AcpReplayTranscript } from "./AcpAdapter.testkit.ts";
 
 const LAUNCH_TEST_GROK_SETTINGS = Schema.decodeSync(GrokSettings)({
   binaryPath: "grok-launch-test",
@@ -80,7 +80,7 @@ function runtimePolicy(input: {
   readonly approvalPolicy?: unknown;
   readonly sandboxPolicy?: unknown;
 }) {
-  return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
     runtimeMode: input.runtimeMode,
     interactionMode: "default",
     cwd: "/workspace",
@@ -89,7 +89,7 @@ function runtimePolicy(input: {
   });
 }
 
-describe("GrokAdapterV2 capabilities", () => {
+describe("GrokAdapter capabilities", () => {
   it("rejects invalid Grok context metadata and ignores aggregate turn usage", () => {
     const flavor = makeGrokAcpAdapterFlavor(
       {
@@ -285,7 +285,7 @@ describe("Grok launch permission mode", () => {
     layerHost,
   ).pipe(Layer.provideMerge(NodeCrypto.layer));
 
-  const launchArgs = (runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) =>
+  const launchArgs = (runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy) =>
     Effect.gen(function* () {
       const launches: Array<ReadonlyArray<string>> = [];
       const childProcessSpawner = ChildProcessSpawner.make((command) => {
@@ -299,7 +299,7 @@ describe("Grok launch permission mode", () => {
         );
       });
       const instanceId = ProviderInstanceId.make("grok-launch-test");
-      const adapter = yield* makeGrokAdapterV2({
+      const adapter = yield* makeGrokAdapter({
         instanceId,
         settings: LAUNCH_TEST_GROK_SETTINGS,
         environment: {},
@@ -319,9 +319,9 @@ describe("Grok launch permission mode", () => {
 
   const policy = (
     runtimeMode: RuntimeMode,
-    override: Partial<ProviderAdapter.ProviderAdapterV2RuntimePolicy> = {},
+    override: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy> = {},
   ) =>
-    ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    ProviderAdapter.ProviderAdapterRuntimePolicy.make({
       runtimeMode,
       interactionMode: "default",
       cwd: process.cwd(),
@@ -382,22 +382,43 @@ describe("Grok launch permission mode", () => {
           RuntimePolicy.layerFromProjectStore.pipe(
             Layer.provide(ServerSettings.layerTest()),
             Layer.provide(
-              Layer.mock(WorkspaceFolders.WorkspaceFolders)({
-                forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
-              }),
+              Layer.succeed(
+                WorkspaceFolders.WorkspaceFolders,
+                WorkspaceFolders.WorkspaceFolders.of({
+                  forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
+                  submodules: () => Effect.succeed([]),
+                  list: () => Effect.die("unused"),
+                  scan: () => Effect.die("unused"),
+                }),
+              ),
             ),
             Layer.provide(
-              Layer.mock(ProjectStore.ProjectStoreV2)({
-                get: () => Effect.die("the thread has a worktree"),
-              }),
+              Layer.succeed(
+                ProjectStore.ProjectStoreV2,
+                ProjectStore.ProjectStoreV2.of({
+                  apply: () => Effect.die("unused"),
+                  get: () => Effect.die("the thread has a worktree"),
+                  list: () => Effect.die("unused"),
+                  findActiveByWorkspaceRoot: () => Effect.die("unused"),
+                  getShell: () => Effect.die("unused"),
+                  listShells: () => Effect.die("unused"),
+                }),
+              ),
             ),
             Layer.provide(
-              Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-                getInstance: () =>
-                  Effect.succeed({
-                    snapshot: { getSnapshot: Effect.succeed(snapshot) },
-                  } as ProviderInstance),
-              }),
+              Layer.succeed(
+                ProviderInstanceRegistry.ProviderInstanceRegistry,
+                ProviderInstanceRegistry.ProviderInstanceRegistry.of({
+                  getInstance: () =>
+                    Effect.succeed({
+                      snapshot: { getSnapshot: Effect.succeed(snapshot) },
+                    } as ProviderInstance),
+                  listInstances: Effect.succeed([]),
+                  listUnavailable: Effect.succeed([]),
+                  streamChanges: Stream.empty,
+                  subscribeChanges: Effect.die("unused"),
+                }),
+              ),
             ),
           ),
         ),
@@ -515,7 +536,7 @@ describe("Grok native questions", () => {
       );
       const instanceId = ProviderInstanceId.make("grok-context");
       const threadId = ThreadId.make("grok-context-thread");
-      const adapter = yield* makeGrokAdapterV2({
+      const adapter = yield* makeGrokAdapter({
         instanceId,
         settings: LAUNCH_TEST_GROK_SETTINGS,
         environment: {},
@@ -530,7 +551,7 @@ describe("Grok native questions", () => {
           initializeMeta: GROK_ACP_INITIALIZE_META,
         }),
       });
-      const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const policy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: workspace,
@@ -715,7 +736,7 @@ describe("Grok native questions", () => {
       );
       const instanceId = ProviderInstanceId.make("grok-multi-select");
       const threadId = ThreadId.make("grok-multi-select-thread");
-      const adapter = yield* makeGrokAdapterV2({
+      const adapter = yield* makeGrokAdapter({
         instanceId,
         settings: LAUNCH_TEST_GROK_SETTINGS,
         environment: {},
@@ -730,7 +751,7 @@ describe("Grok native questions", () => {
           initializeMeta: GROK_ACP_INITIALIZE_META,
         }),
       });
-      const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const policy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: workspace,

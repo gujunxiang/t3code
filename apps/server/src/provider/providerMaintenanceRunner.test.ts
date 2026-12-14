@@ -583,33 +583,52 @@ describe("providerMaintenanceRunner", () => {
     );
   });
 
-  it.effect("records command failure output in provider update state", () =>
-    Effect.gen(function* () {
-      const { registry } = yield* makeRegistry();
-      const updater = yield* makeTestRunner(registry);
-
-      const result = yield* updater.updateProvider(CODEX_DRIVER);
-      const updateState = result.providers[0]?.updateState;
-
-      assert.strictEqual(updateState?.status, "failed");
-      assert.strictEqual(
-        updateState?.message,
+  it.effect.each([
+    {
+      name: "last error line",
+      stdout: "checking install\n",
+      stderr: "Error: Could not detect the Codex installation method.\n\n",
+      code: 1,
+      message:
         "Update command exited with code 1: Error: Could not detect the Codex installation method.",
-      );
-      assert.include(updateState?.output ?? "", "checking install");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          layerNonWindowsPlatform,
-          layerLatestVersionHttpClient("1.0.0"),
-          layerMockSpawner(() => ({
-            stdout: "checking install\n",
-            stderr: "Error: Could not detect the Codex installation method.\n\n",
-            code: 1,
-          })),
+      output: "checking install",
+    },
+    {
+      name: "npm system error over its trailing hints",
+      stdout: "",
+      stderr: [
+        "npm error code EACCES",
+        "npm error Error: EACCES: permission denied, rename '/usr/lib/node_modules/@openai/codex'",
+        "npm error If you believe this might be a permissions issue, please double-check the permissions.",
+        "npm error A complete log of this run can be found in: /tmp/npm-debug-0.log",
+      ].join("\n"),
+      code: 243,
+      message:
+        "Update command exited with code 243: npm error Error: EACCES: permission denied, rename '/usr/lib/node_modules/@openai/codex'",
+      output: "npm error code EACCES",
+    },
+  ] as const)(
+    "records command failure output in provider update state: $name",
+    ({ stdout, stderr, code, message, output }) =>
+      Effect.gen(function* () {
+        const { registry } = yield* makeRegistry();
+        const updater = yield* makeTestRunner(registry);
+
+        const result = yield* updater.updateProvider(CODEX_DRIVER);
+        const updateState = result.providers[0]?.updateState;
+
+        assert.strictEqual(updateState?.status, "failed");
+        assert.strictEqual(updateState?.message, message);
+        assert.include(updateState?.output ?? "", output);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerNonWindowsPlatform,
+            layerLatestVersionHttpClient("1.0.0"),
+            layerMockSpawner(() => ({ stdout, stderr, code })),
+          ),
         ),
       ),
-    ),
   );
 
   it.effect(
@@ -752,15 +771,35 @@ describe("providerMaintenanceRunner", () => {
       const textGeneration = yield* TextGeneration.make.pipe(
         Effect.provide(
           Layer.mergeAll(
-            Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-              listInstances: Effect.succeed([instance]),
-              getInstance: (id) => Effect.succeed(id === CODEX_INSTANCE_ID ? instance : undefined),
-            }),
+            Layer.effect(
+              ProviderInstanceRegistry.ProviderInstanceRegistry,
+              Effect.map(ProviderInstanceRegistry.ProviderInstanceRegistry, (empty) =>
+                ProviderInstanceRegistry.ProviderInstanceRegistry.of({
+                  ...empty,
+                  listInstances: Effect.succeed([instance]),
+                  getInstance: (id) =>
+                    Effect.succeed(id === CODEX_INSTANCE_ID ? instance : undefined),
+                }),
+              ),
+            ).pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty)),
             ServerSettings.layerTest(),
-            Layer.mock(TextGenerators.TextGenerators)({ runner: () => Effect.undefined }),
-            Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-              resolveLink: () => Effect.die("unused"),
-            }),
+            Layer.succeed(
+              TextGenerators.TextGenerators,
+              TextGenerators.TextGenerators.of({
+                runner: () => Effect.undefined,
+                listModels: () => Effect.die("unused"),
+              }),
+            ),
+            Layer.succeed(
+              SourceControlProviderRegistry.SourceControlProviderRegistry,
+              SourceControlProviderRegistry.SourceControlProviderRegistry.of({
+                resolveLink: () => Effect.die("unused"),
+                get: () => Effect.die("unused"),
+                resolveHandle: () => Effect.die("unused"),
+                resolve: () => Effect.die("unused"),
+                discover: Effect.succeed([]),
+              }),
+            ),
           ),
         ),
       );

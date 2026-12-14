@@ -31,7 +31,7 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-import { type KiroAdapterV2DriverEnv, makeKiroAdapterV2Driver } from "./adapter.ts";
+import { type KiroAdapterDriverEnv, makeKiroAdapterDriver } from "./adapter.ts";
 import { buildKiroAcpSpawnInput } from "./acpSupport.ts";
 import { kiroCloudSessionWebUrl, listKiroSessions } from "./sessionManagement.ts";
 import {
@@ -77,7 +77,7 @@ const unsupportedSessionOperation = (
   Effect.fail(new AcpRegistryOperationError({ reason, message }));
 
 export type KiroDriverEnv =
-  | KiroAdapterV2DriverEnv
+  | KiroAdapterDriverEnv
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -152,7 +152,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
     );
 
     // "Kiro default" selects the default the snapshot read from Kiro's model list.
-    const orchestrationAdapter = yield* makeKiroAdapterV2Driver(
+    const orchestrationAdapter = yield* makeKiroAdapterDriver(
       snapshot.getSnapshot.pipe(Effect.map((current) => kiroDefaultModelId(current.models))),
     )
       .create({

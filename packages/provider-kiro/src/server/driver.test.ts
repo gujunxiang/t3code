@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 
 import { KiroSettings } from "../settings.ts";
 import { kiroApprovalPresentation } from "./acpSupport.ts";
-import { makeKiroAdapterV2Driver } from "./adapter.ts";
+import { makeKiroAdapterDriver } from "./adapter.ts";
 import { kiroAuthFromWhoami } from "./status.ts";
 
 const decodeSettings = Schema.decodeUnknownSync(KiroSettings);
@@ -234,7 +234,7 @@ it.layer(layerTest)("Kiro process mode", (it) => {
           instanceId: string,
           settings: Parameters<typeof decodeSettings>[0],
         ) =>
-          makeKiroAdapterV2Driver(Effect.succeed("auto")).create({
+          makeKiroAdapterDriver(Effect.succeed("auto")).create({
             instanceId: ProviderInstanceId.make(instanceId),
             displayName: undefined,
             enabled: true,

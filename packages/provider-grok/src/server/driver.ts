@@ -12,7 +12,7 @@ import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderL
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeGrokTextGeneration } from "./textGeneration.ts";
-import { GrokAdapterV2Driver, type GrokAdapterV2DriverEnv } from "./adapter.ts";
+import { GrokAdapterDriver, type GrokAdapterDriverEnv } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialGrokProviderSnapshot,
@@ -130,7 +130,7 @@ const UPDATE: ProviderMaintenanceCapabilitiesResolver = {
 };
 
 export type GrokDriverEnv =
-  | GrokAdapterV2DriverEnv
+  | GrokAdapterDriverEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
@@ -190,7 +190,7 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv, Path.Path> 
         Effect.provideService(Path.Path, path),
       ),
     );
-    const orchestrationAdapter = yield* GrokAdapterV2Driver.create({
+    const orchestrationAdapter = yield* GrokAdapterDriver.create({
       instanceId,
       displayName,
       accentColor,

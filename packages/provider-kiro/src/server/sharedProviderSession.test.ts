@@ -10,7 +10,7 @@ import {
   ProviderTurnId,
   ThreadId,
 } from "@t3tools/contracts";
-import { AcpProviderCapabilitiesV2 } from "@t3tools/provider-acp/server/adapter";
+import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/adapter";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,7 +31,7 @@ const selection = (model: string): ModelSelection => ({
 const driver = DRIVER;
 const instanceId = INSTANCE_ID;
 const modelSelection = selection("default");
-const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
   runtimeMode: "approval-required",
   interactionMode: "default",
   cwd: "/workspace",
@@ -79,15 +79,15 @@ const makeBase = (supportsDelegation: boolean) => {
     readonly threadId: ThreadId | null;
     readonly includeSubagents: boolean | undefined;
   }> = [];
-  const base: ProviderAdapter.ProviderAdapterV2["Service"] = {
+  const base: ProviderAdapter.ProviderAdapter["Service"] = {
     instanceId: INSTANCE_ID,
     driver: DRIVER,
-    getCapabilities: () => Effect.succeed(AcpProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(AcpProviderCapabilities),
     planSelectionTransition: () => Effect.die("unused"),
     openSession: (input) =>
       Effect.sync(() => {
         const thread = (threadId: ThreadId) => providerThread(threadId, input.providerSessionId);
-        const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: INSTANCE_ID,
           driver: DRIVER,
           providerSessionId: input.providerSessionId,
@@ -98,7 +98,7 @@ const makeBase = (supportsDelegation: boolean) => {
             status: "ready",
             cwd: input.runtimePolicy.cwd ?? "/workspace",
             model: input.modelSelection.model,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpProviderCapabilities,
             createdAt: NOW,
             updatedAt: NOW,
             lastError: null,
@@ -168,7 +168,7 @@ const makeBase = (supportsDelegation: boolean) => {
 
 it.effect(
   "delegates optional methods only after a supporting lane exists",
-  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error, Scope.Scope> =>
+  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterError, Scope.Scope> =>
     Effect.gen(function* () {
       const { base, calls, probeCalls } = makeBase(true);
       const adapter = yield* makeKiroSharedProviderSessionAdapter({
@@ -181,7 +181,7 @@ it.effect(
       const threadB = ThreadId.make("thread:shared-unit-b");
       const modelA = selection("model-a");
       const modelB = selection("model-b");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/workspace",
@@ -252,7 +252,7 @@ it.effect(
 
 it.effect(
   "does not advertise optional methods an inner lane lacks",
-  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error, Scope.Scope> =>
+  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterError, Scope.Scope> =>
     Effect.gen(function* () {
       const { base } = makeBase(false);
       const adapter = yield* makeKiroSharedProviderSessionAdapter({
@@ -263,7 +263,7 @@ it.effect(
       });
       const threadId = ThreadId.make("thread:shared-unit-no-delegates");
       const modelSelection = selection("default");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/workspace",
@@ -284,18 +284,18 @@ it.effect(
 it.effect("attributes startup phases to the lane that reported them", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const laneEvents = new Map<ThreadId, Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>>();
+      const laneEvents = new Map<ThreadId, Queue.Queue<ProviderAdapter.ProviderAdapterEvent>>();
       const base = {
         driver,
         instanceId,
-        getCapabilities: () => Effect.succeed(AcpProviderCapabilitiesV2),
-        openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+        getCapabilities: () => Effect.succeed(AcpProviderCapabilities),
+        openSession: (input: ProviderAdapter.ProviderAdapterOpenSessionInput) =>
           Effect.gen(function* () {
-            const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+            const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
             laneEvents.set(input.threadId, events);
             const runtime = {
               events: Stream.fromQueue(events),
-              ensureThread: (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) =>
+              ensureThread: (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) =>
                 Effect.succeed({
                   id: ProviderThreadId.make(`provider-thread-${threadInput.threadId}`),
                   appThreadId: threadInput.threadId,
@@ -309,10 +309,10 @@ it.effect("attributes startup phases to the lane that reported them", () =>
                   createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
                   updatedAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
                 } as unknown as OrchestrationV2ProviderThread),
-            } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+            } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
             return runtime;
           }),
-      } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+      } as unknown as ProviderAdapter.ProviderAdapter["Service"];
 
       const adapter = yield* makeKiroSharedProviderSessionAdapter({
         base,
@@ -448,11 +448,11 @@ it.effect("attributes startup phases to the lane that reported them", () =>
 
 it.effect(
   "treats a restart-requested interrupt for a thread with no lane as already stopped",
-  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error, Scope.Scope> =>
+  (): Effect.Effect<void, ProviderAdapter.ProviderAdapterError, Scope.Scope> =>
     Effect.gen(function* () {
       const { base: innerBase } = makeBase(false);
       const interrupted: Array<ThreadId | null> = [];
-      const base: ProviderAdapter.ProviderAdapterV2["Service"] = {
+      const base: ProviderAdapter.ProviderAdapter["Service"] = {
         ...innerBase,
         openSession: (input) =>
           innerBase.openSession(input).pipe(

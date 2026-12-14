@@ -4330,6 +4330,150 @@
       }
     ]
   ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Napisano ",
+          [
+            "count"
+          ],
+          " raport opinii T3"
+        ],
+        "few": [
+          "Napisano ",
+          [
+            "count"
+          ],
+          " raporty opinii T3"
+        ],
+        "many": [
+          "Napisano ",
+          [
+            "count"
+          ],
+          " raportów opinii T3"
+        ],
+        "other": [
+          "Napisano ",
+          [
+            "count"
+          ],
+          " raportu opinii T3"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Próbowano napisać ",
+          [
+            "count"
+          ],
+          " raport opinii T3"
+        ],
+        "few": [
+          "Próbowano napisać ",
+          [
+            "count"
+          ],
+          " raporty opinii T3"
+        ],
+        "many": [
+          "Próbowano napisać ",
+          [
+            "count"
+          ],
+          " raportów opinii T3"
+        ],
+        "other": [
+          "Próbowano napisać ",
+          [
+            "count"
+          ],
+          " raportu opinii T3"
+        ]
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Przeszukano narzędzia T3 ",
+          [
+            "count"
+          ],
+          " raz"
+        ],
+        "few": [
+          "Przeszukano narzędzia T3 ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "many": [
+          "Przeszukano narzędzia T3 ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "other": [
+          "Przeszukano narzędzia T3 ",
+          [
+            "count"
+          ],
+          " razy"
+        ]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Próbowano przeszukać narzędzia T3 ",
+          [
+            "count"
+          ],
+          " raz"
+        ],
+        "few": [
+          "Próbowano przeszukać narzędzia T3 ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "many": [
+          "Próbowano przeszukać narzędzia T3 ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "other": [
+          "Próbowano przeszukać narzędzia T3 ",
+          [
+            "count"
+          ],
+          " razy"
+        ]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -14245,6 +14389,34 @@
       }
     ]
   ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Napisano opinię T3",
+        "declined": "Odrzucono pisanie opinii T3",
+        "failed": "Nie udało się napisać opinii T3",
+        "inProgress": "Pisanie opinii T3",
+        "other": "Pisanie opinii T3",
+        "stopped": "Zatrzymano pisanie opinii T3"
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Przeszukano narzędzia T3",
+        "declined": "Odrzucono przeszukiwanie narzędzi T3",
+        "failed": "Nie udało się przeszukać narzędzi T3",
+        "inProgress": "Przeszukiwanie narzędzi T3",
+        "other": "Przeszukiwanie narzędzi T3",
+        "stopped": "Zatrzymano przeszukiwanie narzędzi T3"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Myślenie",
   "e9425ec49c42b470": "Myśl",
   "547f96861c267f10": "Odczytano plik",
@@ -20734,15 +20906,6 @@
     ]
   ],
   "b17960a16cc445b4": "Zapis nie powiódł się. Spróbuj ponownie połączyć się i zapisać.",
-  "917a4fde1c0f4874": "Zaktualizuj starsze serwery, aby zapisać to ustawienie.",
-  "80d6f348b2263cd0": "Ustawienie zapisane na części środowisk",
-  "e75521c17d51ef09": [
-    "Zapisano na ",
-    [
-      "environments"
-    ],
-    "."
-  ],
   "5ddd22b70b76ed3e": "Otwórz w panelu bocznym",
   "8d739f39efade9eb": [
     "Nie udało się skopiować. Wpisz zamiast tego ",
@@ -42937,6 +43100,7 @@
   ],
   "d0e044944aaf0bfb": "Ten model jest niedostępny w jednym z wybranych środowisk. Wybierz to środowisko, aby osobno wybrać jego model.",
   "b5550427288c7e1b": "To połączenie nie ma uprawnień do zmiany tych ustawień.",
+  "80d6f348b2263cd0": "Ustawienie zapisane na części środowisk",
   "1c87438d92076772": [
     "Nie udało się zapisać na ",
     [
@@ -42946,6 +43110,13 @@
     [
       "message"
     ]
+  ],
+  "e75521c17d51ef09": [
+    "Zapisano na ",
+    [
+      "environments"
+    ],
+    "."
   ],
   "ec5403735cffbcd4": "Nie udało się rozpocząć nagrywania skrótu.",
   "d5b3aa8dfac0544b": "Dodaj do skrótu literę, cyfrę lub klawisz funkcyjny.",

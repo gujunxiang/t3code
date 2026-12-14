@@ -2943,6 +2943,92 @@
       }
     ]
   ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " rapport de retour T3 rédigé"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " rapports de retour T3 rédigés"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de rédaction de ",
+          [
+            "count"
+          ],
+          " rapport de retour T3"
+        ],
+        "other": [
+          "Tentative de rédaction de ",
+          [
+            "count"
+          ],
+          " rapports de retour T3"
+        ]
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Outils T3 recherchés ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Outils T3 recherchés ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de recherche d’outils T3 ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Tentative de recherche d’outils T3 ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -10317,6 +10403,34 @@
       }
     ]
   ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Retour T3 rédigé",
+        "declined": "Refus de rédiger un retour T3",
+        "failed": "Impossible de rédiger un retour T3",
+        "inProgress": "Rédaction d’un retour T3",
+        "other": "Rédaction d’un retour T3",
+        "stopped": "Arrêt de la rédaction d’un retour T3"
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Outils T3 recherchés",
+        "declined": "Refus de rechercher des outils T3",
+        "failed": "Impossible de rechercher des outils T3",
+        "inProgress": "Recherche d’outils T3",
+        "other": "Recherche d’outils T3",
+        "stopped": "Arrêt de la recherche d’outils T3"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Réflexion",
   "e9425ec49c42b470": "Réflexion",
   "547f96861c267f10": "Fichier lu",
@@ -16044,15 +16158,6 @@
     ]
   ],
   "b17960a16cc445b4": "L’enregistrement a échoué. Essayez de vous reconnecter puis d’enregistrer à nouveau.",
-  "917a4fde1c0f4874": "Mettez à jour les anciens serveurs pour enregistrer ce paramètre.",
-  "80d6f348b2263cd0": "Paramètre enregistré sur certains environnements",
-  "e75521c17d51ef09": [
-    "Enregistré sur ",
-    [
-      "environments"
-    ],
-    "."
-  ],
   "5ddd22b70b76ed3e": "Ouvrir dans le panneau latéral",
   "8d739f39efade9eb": [
     "Copie impossible. Saisissez plutôt ",
@@ -36074,6 +36179,7 @@
   ],
   "d0e044944aaf0bfb": "Ce modèle n’est pas disponible dans un environnement sélectionné. Sélectionnez cet environnement pour choisir son modèle séparément.",
   "b5550427288c7e1b": "Cette connexion n’est pas autorisée à modifier ces paramètres.",
+  "80d6f348b2263cd0": "Paramètre enregistré sur certains environnements",
   "1c87438d92076772": [
     "Impossible d’enregistrer sur ",
     [
@@ -36083,6 +36189,13 @@
     [
       "message"
     ]
+  ],
+  "e75521c17d51ef09": [
+    "Enregistré sur ",
+    [
+      "environments"
+    ],
+    "."
   ],
   "ec5403735cffbcd4": "Impossible de démarrer l’enregistrement du raccourci.",
   "d5b3aa8dfac0544b": "Ajoutez une lettre, un chiffre ou une touche de fonction à votre raccourci.",

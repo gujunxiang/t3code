@@ -28,7 +28,7 @@ import * as NodePath from "node:path";
 import {
   makeKiroSharedProviderSessionReplayHarness,
   type KiroSharedProviderSessionReplayTranscript,
-} from "./Adapters/KiroAdapterV2.testkit.ts";
+} from "./Adapters/KiroAdapter.testkit.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";

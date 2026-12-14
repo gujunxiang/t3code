@@ -14,7 +14,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 
 import * as AcpConnection from "./AcpConnection.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
-import type { AcpAdapterV2RuntimeInput } from "./adapter.ts";
+import type { AcpAdapterRuntimeInput } from "./adapter.ts";
 
 export const SHARED_ACP_CONNECTION_WARM_TIMEOUT: Duration.Input = "60 seconds";
 
@@ -38,7 +38,7 @@ export const withoutThreadScopedEnvironment = (environment: NodeJS.ProcessEnv): 
 
 export interface SharedAcpConnectionOptions {
   readonly spawn: (
-    input: AcpAdapterV2RuntimeInput,
+    input: AcpAdapterRuntimeInput,
     environment: NodeJS.ProcessEnv,
   ) => Effect.Effect<AcpSessionRuntime.AcpSpawnInput, EffectAcpErrors.AcpError, Scope.Scope>;
   readonly environment: NodeJS.ProcessEnv;
@@ -121,7 +121,7 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
     }
   });
 
-  const getConnection = (input: AcpAdapterV2RuntimeInput) =>
+  const getConnection = (input: AcpAdapterRuntimeInput) =>
     buildPermit.withPermit(
       Effect.gen(function* () {
         yield* cancelIdleTimer;
@@ -192,7 +192,7 @@ export const makeSharedAcpConnectionAccess = Effect.fn("SharedAcpConnection.make
     );
 
   const makeRuntime = (
-    input: AcpAdapterV2RuntimeInput,
+    input: AcpAdapterRuntimeInput,
   ): Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,

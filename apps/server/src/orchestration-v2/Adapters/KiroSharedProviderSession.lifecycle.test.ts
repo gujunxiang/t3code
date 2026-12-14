@@ -14,7 +14,7 @@ import {
   ThreadId as ThreadIdSchema,
 } from "@t3tools/contracts";
 import { KiroSettings } from "@t3tools/provider-kiro/settings";
-import { makeKiroAdapterV2, type KiroAdapterV2Options } from "@t3tools/provider-kiro/testing";
+import { makeKiroAdapter, type KiroAdapterOptions } from "@t3tools/provider-kiro/testing";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -159,7 +159,7 @@ interface LifecycleTranscript {
 }
 
 type LifecycleHarness = {
-  readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
+  readonly adapter: ProviderAdapter.ProviderAdapter["Service"];
   readonly instanceId: ProviderInstanceId;
   readonly replayDir: string;
   readonly statusPath: string;
@@ -195,7 +195,7 @@ const makeHarness = (
 
     const instanceId = ProviderInstanceId.make(`kiro-${transcript.scenario}`);
     let spawnCount = 0;
-    const adapterOptions: KiroAdapterV2Options = {
+    const adapterOptions: KiroAdapterOptions = {
       instanceId,
       settings: ENABLED_KIRO_SETTINGS,
       environment: {},
@@ -220,7 +220,7 @@ const makeHarness = (
         };
       },
     };
-    const adapter = yield* makeKiroAdapterV2(adapterOptions);
+    const adapter = yield* makeKiroAdapter(adapterOptions);
     return {
       adapter,
       instanceId,
@@ -315,25 +315,25 @@ const turnFor = (input: {
   });
 
 type TurnTerminal = Extract<
-  ProviderAdapter.ProviderAdapterV2Event,
+  ProviderAdapter.ProviderAdapterEvent,
   { readonly type: "turn.terminal" }
 >;
 interface ObservedSession {
-  readonly observed: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>>;
+  readonly observed: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>>;
   readonly terminals: Queue.Queue<TurnTerminal>;
-  readonly streamFailure: Deferred.Deferred<ProviderAdapter.ProviderAdapterV2Error>;
+  readonly streamFailure: Deferred.Deferred<ProviderAdapter.ProviderAdapterError>;
 }
 
 const observeSession = (session: {
   readonly events: Stream.Stream<
-    ProviderAdapter.ProviderAdapterV2Event,
-    ProviderAdapter.ProviderAdapterV2Error
+    ProviderAdapter.ProviderAdapterEvent,
+    ProviderAdapter.ProviderAdapterError
   >;
 }): Effect.Effect<ObservedSession, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const observed = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>>([]);
+    const observed = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>>([]);
     const terminals = yield* Queue.unbounded<TurnTerminal>();
-    const streamFailure = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Error>();
+    const streamFailure = yield* Deferred.make<ProviderAdapter.ProviderAdapterError>();
     yield* session.events.pipe(
       Stream.runForEach((event) =>
         Ref.update(observed, (current) => [...current, event]).pipe(

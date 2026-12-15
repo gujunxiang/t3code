@@ -25,7 +25,7 @@ class T3ApkUpdaterModule : Module() {
       ApkUpdateInstaller.openInstallPermissionSettings(activity)
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("installApk").Coroutine<String> {
+    AsyncFunction("installApk").Coroutine {
         fileUri: String,
         expectedVersionCode: Int,
         expectedSha256: String

@@ -31,8 +31,11 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
-import { type KiroAdapterDriverEnv, makeKiroAdapterDriver } from "./adapter.ts";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import type { KiroAdapterDriverEnv } from "./adapter.ts";
 import { buildKiroAcpSpawnInput } from "./acpSupport.ts";
+import { KiroProviderCapabilities } from "./constants.ts";
 import { kiroCloudSessionWebUrl, listKiroSessions } from "./sessionManagement.ts";
 import {
   buildInitialKiroProviderSnapshot,
@@ -152,28 +155,24 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
     );
 
     // "Kiro default" selects the default the snapshot read from Kiro's model list.
-    const orchestrationAdapter = yield* makeKiroAdapterDriver(
-      snapshot.getSnapshot.pipe(Effect.map((current) => kiroDefaultModelId(current.models))),
-    )
-      .create({
-        instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config: effectiveConfig,
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build Kiro orchestration adapter.",
-              cause,
-            }),
-        ),
-      );
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(KiroProviderCapabilities),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeKiroAdapterDriver }) =>
+        makeKiroAdapterDriver(
+          snapshot.getSnapshot.pipe(Effect.map((current) => kiroDefaultModelId(current.models))),
+        ).create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+        }),
+    });
 
     return {
       instanceId,

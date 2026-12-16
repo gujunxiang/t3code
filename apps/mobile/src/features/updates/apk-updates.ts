@@ -1,9 +1,8 @@
 import * as Application from "expo-application";
 import Constants from "expo-constants";
-import { msg } from "gt-react-native";
+import { getMessages, msg } from "gt-react-native";
 import { AppState, Platform } from "react-native";
 
-import { m } from "../../i18n/messages";
 import {
   apkUpdateCheckFailure,
   apkUpdateDownloadFileName,
@@ -261,7 +260,8 @@ async function downloadApkUpdateFile(
   }
 }
 
-function checkErrorMessage(error: unknown): string {
+async function checkErrorMessage(error: unknown): Promise<string> {
+  const m = await getMessages();
   if (isApkUpdateCheckFailure(error)) {
     switch (error.reason) {
       case "manifest-missing":
@@ -279,7 +279,8 @@ function checkErrorMessage(error: unknown): string {
   return m(msg("Could not check for updates."));
 }
 
-function downloadErrorMessage(error: unknown): string {
+async function downloadErrorMessage(error: unknown): Promise<string> {
+  const m = await getMessages();
   if (error instanceof Error && error.name === "AbortError") {
     return m(msg("Download canceled."));
   }
@@ -291,7 +292,8 @@ function nativeErrorCode(error: unknown): string | null {
   return typeof error.code === "string" ? error.code : null;
 }
 
-function installErrorMessage(error: unknown): string {
+async function installErrorMessage(error: unknown): Promise<string> {
+  const m = await getMessages();
   switch (nativeErrorCode(error)) {
     case "ERR_APK_VERSION":
       return m(msg("The downloaded update is not newer than the installed app."));
@@ -332,7 +334,7 @@ async function performDownload(manifest: ApkUpdateManifest): Promise<void> {
     setApkUpdateState({ status: "ready", manifest, fileUri });
   } catch (error) {
     await clearApkUpdateCache();
-    setApkUpdateState({ status: "error", message: downloadErrorMessage(error), manifest });
+    setApkUpdateState({ status: "error", message: await downloadErrorMessage(error), manifest });
   } finally {
     if (activeDownload === controller) activeDownload = null;
   }
@@ -374,7 +376,7 @@ export async function runApkUpdateCheck(options: RunApkUpdateCheckOptions = {}):
       await performDownload(result.manifest);
     }
   } catch (error) {
-    setApkUpdateState({ status: "error", message: checkErrorMessage(error) });
+    setApkUpdateState({ status: "error", message: await checkErrorMessage(error) });
   } finally {
     apkUpdateOperation = null;
   }
@@ -410,7 +412,7 @@ export async function installReadyApkUpdate(): Promise<void> {
       setApkUpdateState({ status: "ready", manifest, fileUri });
     }
   } catch (error) {
-    const message = installErrorMessage(error);
+    const message = await installErrorMessage(error);
     if (shouldRecheckApkUpdateAfterInstallError(nativeErrorCode(error))) {
       await clearApkUpdateCache();
       setApkUpdateState({ status: "error", message });

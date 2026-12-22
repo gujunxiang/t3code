@@ -194,15 +194,15 @@ export function makeAcpReplayRuntime(input: {
   readonly fileSystem: FileSystem.FileSystem;
   readonly customModels?: AcpSessionRuntime.AcpSessionRuntimeOptions["customModels"];
   readonly cancelMeta?: AcpSessionRuntime.AcpSessionRuntimeOptions["cancelMeta"];
-  readonly cancelBehavior?: AcpSessionRuntime.AcpSessionRuntimeOptions["cancelBehavior"];
   readonly initializeMeta?: AcpSessionRuntime.AcpSessionRuntimeOptions["initializeMeta"];
+  readonly cancelBehavior?: AcpSessionRuntime.AcpSessionRuntimeOptions["cancelBehavior"];
   readonly replayGate?: ProviderReplayGate;
 }): (
   runtimeInput: AcpAdapterRuntimeInput,
 ) => Effect.Effect<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
   EffectAcpErrors.AcpError,
-  SecureRandom.SecureRandom | Scope.Scope
+  Scope.Scope
 > {
   // Transcripts exceed the kernel's 128 KiB per-environment-variable limit.
   const transcriptPath = `${input.statusPath}.transcript.json`;
@@ -236,8 +236,8 @@ export function makeAcpReplayRuntime(input: {
           authMethodId: "replay",
           ...(input.customModels === undefined ? {} : { customModels: input.customModels }),
           ...(input.cancelMeta === undefined ? {} : { cancelMeta: input.cancelMeta }),
-          ...(input.cancelBehavior === undefined ? {} : { cancelBehavior: input.cancelBehavior }),
           ...(input.initializeMeta === undefined ? {} : { initializeMeta: input.initializeMeta }),
+          ...(input.cancelBehavior === undefined ? {} : { cancelBehavior: input.cancelBehavior }),
           ...(input.replayGate === undefined
             ? {}
             : { transformStdout: holdGatedReplayLines(input.transcript, input.replayGate) }),
@@ -245,6 +245,7 @@ export function makeAcpReplayRuntime(input: {
           Layer.provide(
             Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, input.childProcessSpawner),
           ),
+          Layer.provide(SecureRandom.layerWebCrypto),
         ),
       );
       return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(

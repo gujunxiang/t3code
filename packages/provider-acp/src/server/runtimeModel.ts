@@ -247,12 +247,12 @@ export type AcpParsedSessionEvent =
   | {
       readonly _tag: "AvailableCommandsUpdated";
       readonly availableCommands: ReadonlyArray<EffectAcpSchema.AvailableCommand>;
-      readonly rawPayload: unknown;
+      readonly rawPayload?: unknown;
     }
   | {
       readonly _tag: "ConfigOptionsUpdated";
       readonly configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>;
-      readonly rawPayload: unknown;
+      readonly rawPayload?: unknown;
     }
   | {
       readonly _tag: "AssistantItemStarted";
@@ -265,7 +265,6 @@ export type AcpParsedSessionEvent =
   | {
       readonly _tag: "PlanUpdated";
       readonly payload: AcpPlanUpdate;
-      readonly rawPayload: unknown;
     }
   | {
       readonly _tag: "ToolCallUpdated";
@@ -287,24 +286,20 @@ export type AcpParsedSessionEvent =
   | {
       readonly _tag: "UsageUpdated";
       readonly usage: ThreadTokenUsageSnapshot;
-      readonly rawPayload: unknown;
     }
   | {
       readonly _tag: "SessionInfoUpdated";
       readonly metadata: OrchestrationV2ProviderThreadNativeMetadata;
-      readonly rawPayload: unknown;
     }
   | {
       readonly _tag: "NoticeReceived";
       readonly severity: string;
       readonly title: string;
       readonly description?: string;
-      readonly rawPayload: unknown;
     }
   | {
       readonly _tag: "UnknownUpdate";
       readonly updateType: string;
-      readonly rawPayload: unknown;
     };
 
 const boundedContentMetadata = (value: string | null | undefined, maximumLength: number): string =>
@@ -1082,6 +1077,10 @@ const T3_MCP_TITLE_CALL =
 
 const T3_MCP_COMMAND_CALL = /^\s*(?<program>mcp__[A-Za-z0-9_.-]+)(?<args>(?:\s[\s\S]*)?)$/;
 
+// The deferred proxy as a shell command: `<tool_call program> <tool> --arguments '<json>'`.
+const T3_MCP_COMMAND_PROXY_ARGS =
+  /^\s+(?<name>[A-Za-z0-9_.-]+)(?:\s+--arguments(?:=|\s+)(?<arguments>[\s\S]*))?$/;
+
 const T3_MCP_TITLE_SUFFIX_CALL =
   /^(?<tool>[A-Za-z0-9][A-Za-z0-9_.-]*?)(?: \(t3[-_ ]?code MCP Server\)(?::|$)|[-_.]t3[-_ ]?code$)/i;
 
@@ -1223,6 +1222,14 @@ export function extractMcpToolCallIdentity(
   const commandCall = T3_MCP_COMMAND_CALL.exec(toolCall.command ?? "")?.groups;
   if (commandCall?.program !== undefined && !/^\s*(?:--help|-h)\s*$/.test(commandCall.args ?? "")) {
     const commandTool = T3_MCP_TITLE_CALL.exec(commandCall.program)?.groups?.tool;
+    if (commandTool === T3_MCP_TOOL_CALL_PROXY) {
+      const proxied = T3_MCP_COMMAND_PROXY_ARGS.exec(commandCall.args ?? "")?.groups;
+      const input = acpMcpFallbackInput(proxied?.arguments);
+      return unwrapT3ToolCallProxy(
+        { server: "t3-code", tool: T3_MCP_TOOL_CALL_PROXY },
+        { name: proxied?.name, ...(input === undefined ? {} : { arguments: input }) },
+      );
+    }
     if (commandTool !== undefined && T3_MCP_TOOL_NAMES.has(commandTool)) {
       return { server: "t3-code", tool: commandTool };
     }
@@ -1839,7 +1846,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
           kind: "items",
           plan,
         },
-        rawPayload: params,
       });
       break;
     }
@@ -1863,7 +1869,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
         events.push({
           _tag: "PlanUpdated",
           payload: { nativePlanId, kind: "items", plan },
-          rawPayload: params,
         });
       } else if (
         upd.plan.type === "markdown" &&
@@ -1873,7 +1878,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
         events.push({
           _tag: "PlanUpdated",
           payload: { nativePlanId, kind: "markdown", markdown: upd.plan.content },
-          rawPayload: params,
         });
       } else if (
         upd.plan.type === "file" &&
@@ -1883,13 +1887,11 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
         events.push({
           _tag: "PlanUpdated",
           payload: { nativePlanId, kind: "file", uri: upd.plan.uri },
-          rawPayload: params,
         });
       } else {
         events.push({
           _tag: "PlanUpdated",
           payload: { nativePlanId, kind: "unknown", contentType: upd.plan.type },
-          rawPayload: params,
         });
       }
       break;
@@ -1900,7 +1902,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
         events.push({
           _tag: "PlanUpdated",
           payload: { nativePlanId, kind: "removed" },
-          rawPayload: params,
         });
       }
       break;
@@ -2018,7 +2019,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
           ...(upd.size > 0 ? { maxTokens: upd.size } : {}),
           ...(upd.cost && currency ? { cost: { amount: upd.cost.amount, currency } } : {}),
         },
-        rawPayload: params,
       });
       break;
     }
@@ -2031,7 +2031,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
           ...(upd.title === null ? { title: null } : title ? { title } : {}),
           ...(upd.updatedAt === null ? { updatedAt: null } : updatedAt ? { updatedAt } : {}),
         },
-        rawPayload: params,
       });
       break;
     }
@@ -2044,7 +2043,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
         severity: boundedContentMetadata(upd.severity, 64) || "info",
         title,
         ...(description ? { description } : {}),
-        rawPayload: params,
       });
       break;
     }
@@ -2052,7 +2050,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
       events.push({
         _tag: "UnknownUpdate",
         updateType: boundedContentMetadata(upd.originalSessionUpdate, 128) || "unknown",
-        rawPayload: params,
       });
       break;
     }

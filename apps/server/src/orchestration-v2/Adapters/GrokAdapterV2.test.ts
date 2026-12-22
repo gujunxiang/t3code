@@ -32,6 +32,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ProjectStore from "../ProjectStore.ts";
 import { buildInitialGrokProviderSnapshot } from "@t3tools/provider-grok/testing";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -42,6 +43,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as RuntimePolicy from "../RuntimePolicy.ts";
 import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import * as AgentSourceControlEnvironment from "../../sourceControl/AgentSourceControlEnvironment.ts";
 import { acpPermissionDisposition } from "@t3tools/provider-acp/server/clientPolicy";
 import { acpCompletedTurnShouldTerminalizeTool } from "@t3tools/provider-acp/server/adapter";
 import {
@@ -138,11 +140,11 @@ describe("GrokAdapter capabilities", () => {
           code: -32603,
           errorMessage: "Internal error",
         }),
-      ).class,
+      )?.class,
       "provider_error",
     );
     assert.equal(
-      flavor.promptFailure?.(new Error("Rate limit mentioned in an ordinary error")).class,
+      flavor.promptFailure?.(new Error("Rate limit mentioned in an ordinary error"))?.class,
       "provider_error",
     );
   });
@@ -381,30 +383,25 @@ describe("Grok launch permission mode", () => {
         Effect.provide(
           RuntimePolicy.layerFromProjectStore.pipe(
             Layer.provide(ServerSettings.layerTest()),
+            Layer.provide(AgentSourceControlEnvironment.layerNone),
             Layer.provide(
               Layer.succeed(
                 WorkspaceFolders.WorkspaceFolders,
                 WorkspaceFolders.WorkspaceFolders.of({
                   forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
                   submodules: () => Effect.succeed([]),
-                  list: () => Effect.die("unused"),
-                  scan: () => Effect.die("unused"),
+                  list: () => Effect.succeed({ folders: [] }),
+                  scan: () =>
+                    Effect.succeed({
+                      workspaceRoot: process.cwd(),
+                      isGitRepository: false,
+                      codeWorkspaceFile: null,
+                      folders: [],
+                    }),
                 }),
               ),
             ),
-            Layer.provide(
-              Layer.succeed(
-                ProjectStore.ProjectStoreV2,
-                ProjectStore.ProjectStoreV2.of({
-                  apply: () => Effect.die("unused"),
-                  get: () => Effect.die("the thread has a worktree"),
-                  list: () => Effect.die("unused"),
-                  findActiveByWorkspaceRoot: () => Effect.die("unused"),
-                  getShell: () => Effect.die("unused"),
-                  listShells: () => Effect.die("unused"),
-                }),
-              ),
-            ),
+            Layer.provide(ProjectStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
             Layer.provide(
               Layer.succeed(
                 ProviderInstanceRegistry.ProviderInstanceRegistry,

@@ -41,8 +41,9 @@ function header(title: string, cloudSessionWebUrl?: string) {
         activeThreadTitle={title}
         isServerThread
         activeProject={null}
-        parentThreadLink={null}
-        onOpenThread={() => {}}
+        originTitle={null}
+        originDescription={null}
+        onOpenOrigin={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}
         cloudSessionWebUrl={cloudSessionWebUrl}

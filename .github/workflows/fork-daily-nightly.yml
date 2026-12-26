@@ -3,7 +3,7 @@
 # - 构建：默认直接构建 workflow_dispatch 指定的 ref（默认 main）；只有显式勾选
 #   sync_upstream 时才先把上游 pingdotgg/t3code 的 main 合并进本 fork 的 main 并 push。
 # - 版本：apps/desktop/package.json 的版本 patch +1，再加 -nightly.<UTC 日期>.<run_number>，
-#   与上游 nightly 规则一致（见 scripts/resolve-nightly-release.ts）。
+#   与上游 nightly 规则一致（见 .github/scripts/release-version.cjs）。
 # - 产物：复用 .github/workflows/release-desktop.yml 打包 macOS arm64 / Linux x64 / Linux arm64 / Windows x64；
 #   复用 .github/workflows/mobile-android-apk-fork.yml 打包 Android APK。
 # - 发布：新建 v<version> Tag 与 GitHub Release，附带安装包、Android APK 与 CLI 压缩包。
@@ -153,14 +153,26 @@ jobs:
       - name: Resolve nightly version
         id: meta
         shell: bash
+        env:
+          SHA: ${{ needs.sync.outputs.ref }}
         run: |
           set -euo pipefail
-          node scripts/resolve-nightly-release.ts \
-            --date "$(date -u +%Y%m%d)" \
-            --run-number "${GITHUB_RUN_NUMBER}" \
-            --sha "${{ needs.sync.outputs.ref }}" \
-            --github-output
-          echo "Resolved version: $(grep '^version=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)"
+          node -e '
+            const fs = require("node:fs");
+            const { prereleaseVersion } = require("./.github/scripts/release-version.cjs");
+            const { version, tag, name } = prereleaseVersion({
+              channel: "nightly",
+              desktopVersion: require("./apps/desktop/package.json").version,
+              date: new Date(),
+              runNumber: Number(process.env.GITHUB_RUN_NUMBER),
+              sha: process.env.SHA,
+            });
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `version=${version}\ntag=${tag}\nname=${name}\n`,
+            );
+            console.log(`Resolved version: ${version}`);
+          '
 
       - name: Resolve public config
         id: config

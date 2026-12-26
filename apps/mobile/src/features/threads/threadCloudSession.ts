@@ -1,7 +1,7 @@
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 export interface ThreadCloudSession {
   readonly executionTarget: "cloud-sandbox";

@@ -1,12 +1,11 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import { type CustomModelSetting, type ModelCapabilities } from "@t3tools/contracts/model";
 import {
-  type CustomModelSetting,
-  type ModelCapabilities,
   type ServerProvider,
   type ServerProviderAuth,
   type ServerProviderModel,
   type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import type { GrokSettings } from "../settings.ts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import { causeErrorTag } from "@t3tools/shared/observability";

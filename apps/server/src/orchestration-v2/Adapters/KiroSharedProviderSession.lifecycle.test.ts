@@ -4,15 +4,15 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   MessageId,
   NodeId,
-  type OrchestrationV2ProviderThread,
   ProjectId,
-  ProviderInstanceId,
   ProviderSessionId,
   RunAttemptId,
   RunId,
   type ThreadId,
   ThreadId as ThreadIdSchema,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { KiroSettings } from "@t3tools/provider-kiro/settings";
 import { makeKiroAdapter, type KiroAdapterOptions } from "@t3tools/provider-kiro/testing";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";

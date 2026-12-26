@@ -1,11 +1,11 @@
 import { mSource, msg, plural, part } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   BrowserImportFailureReason,
   BrowserImportSource,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserImport";
 
 export interface BrowserImportDestination {
   readonly environmentId: EnvironmentId;

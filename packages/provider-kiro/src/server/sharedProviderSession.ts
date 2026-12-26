@@ -1,14 +1,16 @@
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  type ModelSelection,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2RuntimeRequest,
-  type ProviderDriverKind,
+} from "@t3tools/contracts/orchestrationV2";
+import { type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
   ProviderSessionId,
   type ProviderThreadId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import * as AcpConnection from "@t3tools/provider-acp/server/AcpConnection";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as EffectAcpSchema from "effect-acp/compat";
@@ -419,7 +421,7 @@ export const makeKiroSharedProviderSessionAdapter = Effect.fn(
               ? {}
               : {
                   initialNativeThreadId: seed.initialNativeThreadId,
-                  requireInitialNativeThreadLoad: true,
+                  requireExistingSession: true,
                 }),
             ...(seed.initialProviderItemIdentityVersion === undefined
               ? {}

@@ -3,9 +3,8 @@ import {
   AcpRegistryOperationError,
   type AcpRegistryListSessionsResult,
   type AcpRegistrySession,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/acpRegistry";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -73,7 +72,6 @@ const makeManagementRuntime = Effect.fn("KiroSessionManagement.makeRuntime")(fun
   readonly cwd: string;
 }) {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const random = yield* SecureRandom.SecureRandom;
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
       spawn: input.spawn,
@@ -81,12 +79,7 @@ const makeManagementRuntime = Effect.fn("KiroSessionManagement.makeRuntime")(fun
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: "t3-code-session-manager", version: "0.0.0" },
     }).pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
-          Layer.succeed(SecureRandom.SecureRandom, random),
-        ),
-      ),
+      Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner)),
     ),
   );
   return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(Effect.provide(context));

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Spawns the replay agent as a real subprocess.
+// oxlint-disable effecttsgo/node-builtin-import -- Spawns the replay agent as a real subprocess.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

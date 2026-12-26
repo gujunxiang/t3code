@@ -11,7 +11,7 @@ import type {
   DesktopUpdateActionResult,
   DesktopUpdateCheckResult,
   DesktopUpdateState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 // A minimal Kiro ACP peer that answers `initialize` and `session/list` the way
 // kiro-cli 3.8.2 does; remote (cloud sandbox) sessions need `_meta.kiro` dispatch fields.
 import * as NodeReadline from "node:readline";

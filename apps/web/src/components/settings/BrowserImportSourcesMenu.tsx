@@ -1,4 +1,4 @@
-import type { BrowserImportSource } from "@t3tools/contracts";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
 import { SearchIcon } from "lucide-react";
 import { T, useMessages } from "gt-react";
 

@@ -1,27 +1,27 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the seam watches a real listener process write its status.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  CommandId,
-  MessageId,
-  type ModelSelection,
   type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadProjection,
-  ProjectId,
-  ProviderInstanceId,
   type ProviderReplayEntry,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
   SourceControlProviderError,
   SourceControlProviderKind,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

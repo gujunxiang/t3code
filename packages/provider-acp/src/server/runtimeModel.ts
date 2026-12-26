@@ -16,11 +16,11 @@ import {
   mergeAcpChangedPaths,
   type AcpChangedPaths,
 } from "./clientPolicy.ts";
+import type { OrchestrationV2ProviderThreadNativeMetadata } from "@t3tools/contracts/orchestrationV2";
 import type {
-  OrchestrationV2ProviderThreadNativeMetadata,
   ThreadTokenUsageSnapshot,
   ToolLifecycleItemType,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerRuntime";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -240,10 +240,6 @@ export interface AcpPermissionRequest {
 }
 
 export type AcpParsedSessionEvent =
-  | {
-      readonly _tag: "ModeChanged";
-      readonly modeId: string;
-    }
   | {
       readonly _tag: "AvailableCommandsUpdated";
       readonly availableCommands: ReadonlyArray<EffectAcpSchema.AvailableCommand>;
@@ -1806,7 +1802,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
       const modes = parseSessionModeState({ configOptions: upd.configOptions });
       if (modes !== undefined) {
         modeId = modes.currentModeId;
-        events.push({ _tag: "ModeChanged", modeId });
       }
       events.push({
         _tag: "ConfigOptionsUpdated",
@@ -1826,12 +1821,6 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
     case "current_mode_update": {
       // An empty ID is a mode an agent can advertise; a whitespace-only ID is not.
       modeId = upd.currentModeId === "" ? "" : upd.currentModeId.trim() || undefined;
-      if (modeId) {
-        events.push({
-          _tag: "ModeChanged",
-          modeId,
-        });
-      }
       break;
     }
     case "plan": {

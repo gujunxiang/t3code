@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Session-scoped MCP server ids need a synchronous UUID.
 import * as NodeCrypto from "node:crypto";
 
 import * as Context from "effect/Context";
@@ -818,22 +818,20 @@ const make = Effect.fn("AcpConnection.make")(function* (
       return yield* client.raw.notify(method, payload);
     }),
     registerSession: Effect.fn("AcpConnection.registerSession")(function* (sessionId, handlers) {
-      yield* Effect.gen(function* () {
-        const firstOfSeveral = yield* Ref.modify(seenSessionIds, (seen) => {
-          const alreadySeen = seen.has(sessionId);
-          return [
-            seen.size > 0 && !alreadySeen,
-            alreadySeen ? seen : new Set(seen).add(sessionId),
-          ] as const;
-        });
-        if (firstOfSeveral) {
-          yield* Ref.set(sharedSessionsSeen, true);
-        }
-        yield* Ref.update(sessions, (sessions) => {
-          const next = new Map(sessions);
-          next.set(sessionId, handlers);
-          return next;
-        });
+      const firstOfSeveral = yield* Ref.modify(seenSessionIds, (seen) => {
+        const alreadySeen = seen.has(sessionId);
+        return [
+          seen.size > 0 && !alreadySeen,
+          alreadySeen ? seen : new Set(seen).add(sessionId),
+        ] as const;
+      });
+      if (firstOfSeveral) {
+        yield* Ref.set(sharedSessionsSeen, true);
+      }
+      yield* Ref.update(sessions, (sessions) => {
+        const next = new Map(sessions);
+        next.set(sessionId, handlers);
+        return next;
       });
       const pending = yield* Ref.modify(bufferedSessionUpdates, (current) => {
         const updates = current.get(sessionId);

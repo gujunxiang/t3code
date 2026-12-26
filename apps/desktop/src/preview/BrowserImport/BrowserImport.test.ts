@@ -5,8 +5,8 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   BrowserImportSource,
   DesktopPreviewImportCookiesInputSchema,
-  ManagedPolicyDocument,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserImport";
+import { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { Session } from "electron";
 import * as Effect from "effect/Effect";

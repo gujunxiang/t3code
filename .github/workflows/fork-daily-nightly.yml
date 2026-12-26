@@ -232,7 +232,7 @@ jobs:
       resource_key: darwin-arm64
       cli_archive: true
       launch_check: false
-      save_pnpm_store: true
+      bundle_job: Build JS bundle
     secrets: inherit
 
   android_apk:
@@ -266,7 +266,7 @@ jobs:
       rust_target: x86_64-unknown-linux-gnu
       resource_key: linux-x64
       cli_archive: true
-      save_pnpm_store: false
+      bundle_job: Build JS bundle
     secrets: inherit
 
   desktop_linux_arm64:
@@ -289,7 +289,7 @@ jobs:
       rust_target: aarch64-unknown-linux-gnu
       resource_key: linux-arm64
       cli_archive: true
-      save_pnpm_store: false
+      bundle_job: Build JS bundle
     secrets: inherit
 
   desktop_win_x64:
@@ -312,8 +312,8 @@ jobs:
       rust_target: x86_64-pc-windows-msvc
       resource_key: win-x64
       cli_archive: true
+      bundle_job: Build JS bundle
       verify_runner: windows-2025
-      save_pnpm_store: false
     secrets: inherit
 
   publish:

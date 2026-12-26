@@ -1,4 +1,4 @@
-import { ProviderThreadId } from "@t3tools/contracts";
+import { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { activeThreadCloudSession } from "./threadCloudSession";

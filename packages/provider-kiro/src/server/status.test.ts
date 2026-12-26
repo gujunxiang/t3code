@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ProviderOptionDescriptor, ServerProviderModel } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 
 import { kiroModelsFromList } from "./status.ts";
 

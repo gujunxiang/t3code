@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import type * as EffectAcpSchema from "effect-acp/compat";
 

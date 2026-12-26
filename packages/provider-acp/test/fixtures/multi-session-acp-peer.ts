@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-json-in-effect -- Peer fixture spawns a detached listener process and prints raw JSON payloads in diagnostics.
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Exit from "effect/Exit";
@@ -85,7 +86,6 @@ const startSessionListener = (sessionId: string) =>
             readonly t3Thread: string | null;
           };
           child.stdout!.destroy();
-          child.stdout!.unref();
           child.unref();
           if (payload.alias !== sessionId || payload.t3Thread !== null) {
             reject(new Error(`Unexpected listener environment: ${JSON.stringify(payload)}`));
@@ -160,14 +160,14 @@ const program = Effect.gen(function* () {
         process.exit(Number(exitOnPrompt));
       }
       const promptText = request.prompt.flatMap((block) =>
-        block.type === "text" ? [block.text] : [],
+        block.type === "text" && typeof block.text === "string" ? [block.text] : [],
       );
       if (promptText.some((text) => text.includes("crash"))) {
         process.exit(17);
       }
       if (promptText.some((text) => text.includes("security"))) {
         const session = sessions.get(request.sessionId);
-        if (session === undefined) return { stopReason: "cancelled" };
+        if (session === undefined) return {};
         const checks: string[] = [
           `workspace:${session.cwd}`,
           `roots:${session.additionalDirectories.join(",")}`,
@@ -176,10 +176,13 @@ const program = Effect.gen(function* () {
         const permission = yield* agent.client.requestPermission({
           sessionId: request.sessionId,
           title: `Security ${request.sessionId}`,
-          toolCall: {
-            toolCallId: `security-${request.sessionId}`,
-            title: "Security check",
-            kind: "edit",
+          subject: {
+            type: "tool_call",
+            toolCall: {
+              toolCallId: `security-${request.sessionId}`,
+              title: "Security check",
+              kind: "edit",
+            },
           },
           options: [
             { optionId: "accept", name: "Allow", kind: "allow_once" },
@@ -254,7 +257,10 @@ const program = Effect.gen(function* () {
           agent.client.requestPermission({
             sessionId: "sess-missing",
             title: "Unknown session",
-            toolCall: { toolCallId: "unknown-session", title: "Unknown session" },
+            subject: {
+              type: "tool_call",
+              toolCall: { toolCallId: "unknown-session", title: "Unknown session" },
+            },
             options: [{ optionId: "accept", name: "Allow", kind: "allow_once" }],
           }),
         );
@@ -346,7 +352,7 @@ const program = Effect.gen(function* () {
           sessionId: request.sessionId,
           update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
         });
-        return { stopReason: "end_turn" };
+        return {};
       }
       if (promptText.some((text) => text.includes("hold"))) {
         const released = yield* Deferred.make<void>();
@@ -360,7 +366,7 @@ const program = Effect.gen(function* () {
         });
         yield* Deferred.await(released);
         heldPrompts.delete(request.sessionId);
-        return { stopReason: "cancelled" };
+        return {};
       }
       if (promptText.some((text) => text.includes("close-listener"))) {
         const target = promptText
@@ -380,7 +386,7 @@ const program = Effect.gen(function* () {
           sessionId: request.sessionId,
           update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
         });
-        return { stopReason: "end_turn" };
+        return {};
       }
       if (promptText.some((text) => text.includes("listener"))) {
         const port = yield* startSessionListener(request.sessionId);
@@ -398,7 +404,7 @@ const program = Effect.gen(function* () {
           sessionId: request.sessionId,
           update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
         });
-        return { stopReason: "end_turn" };
+        return {};
       }
       if (promptText.some((text) => text.includes("session-count"))) {
         yield* agent.client.sessionUpdate({
@@ -412,7 +418,7 @@ const program = Effect.gen(function* () {
           sessionId: request.sessionId,
           update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
         });
-        return { stopReason: "end_turn" };
+        return {};
       }
       if (elicitOnPrompt) {
         yield* agent.raw.request("elicitation/create", {
@@ -432,7 +438,10 @@ const program = Effect.gen(function* () {
       const permission = yield* agent.client.requestPermission({
         sessionId: request.sessionId,
         title: `Approve ${request.sessionId}`,
-        toolCall: { toolCallId: `tool-${request.sessionId}`, title: "Test tool" },
+        subject: {
+          type: "tool_call",
+          toolCall: { toolCallId: `tool-${request.sessionId}`, title: "Test tool" },
+        },
         options: [
           { optionId: `allow-${request.sessionId}`, name: "Allow", kind: "allow_once" },
           { optionId: `reject-${request.sessionId}`, name: "Reject", kind: "reject_once" },
@@ -444,13 +453,13 @@ const program = Effect.gen(function* () {
           sessionId: request.sessionId,
           update: { sessionUpdate: "state_update", state: "idle", stopReason: "cancelled" },
         });
-        return { stopReason: "cancelled" };
+        return {};
       }
       yield* agent.client.sessionUpdate({
         sessionId: request.sessionId,
         update: { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" },
       });
-      return { stopReason: "end_turn" };
+      return {};
     }),
   );
 

@@ -12,7 +12,8 @@ import {
   getOrCreateComposerDraftPayloads,
 } from "@t3tools/client-runtime/composer-editor/draft-history-cache";
 
-import { EnvironmentId, MessageId, type ServerProviderSkill, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import type { Editor } from "@tiptap/core";
@@ -474,15 +475,20 @@ it.each([
   },
 );
 
-it.each([{ richText: true, composing: false, text: "*", expected: "*word*" }])(
+it.each([
+  { richText: true, composing: false, selectAll: false, text: "*", expected: "*word*" },
+  { richText: true, composing: false, selectAll: true, text: "(", expected: "(word)" },
+])(
   "replaces or surrounds selected text: %j",
-  async ({ richText, composing, text, expected }) => {
+  async ({ richText, composing, selectAll, text, expected }) => {
     await using screen = await mountEditor("word", richText);
     const { editor } = screen;
     await act(async () => {
-      editor.commands.setTextSelection({ from: 1, to: 5 });
+      if (selectAll) editor.commands.selectAll();
+      else editor.commands.setTextSelection({ from: 1, to: 5 });
       if (composing) editor.view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
-      typeText(editor, 1, 5, text);
+      const { from, to } = editor.state.selection;
+      typeText(editor, from, to, text);
     });
     await vi.waitFor(() => expect(serializeEditorDoc(editor.state.doc).value).toBe(expected));
   },

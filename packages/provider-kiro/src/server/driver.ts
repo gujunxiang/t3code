@@ -1,9 +1,9 @@
 import {
   AcpRegistryOperationError,
   type AcpRegistryOperationErrorReason,
-  ProviderDriverKind,
-  TextGenerationError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/acpRegistry";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { KiroSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -104,7 +104,6 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
     config,
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const crypto = yield* SecureRandom.SecureRandom;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const processEnv = yield* mergeProviderInstanceEnvironment(
@@ -139,7 +138,6 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
       checkProvider: checkKiroProviderStatus(effectiveConfig, processEnv).pipe(
         Effect.map(stampIdentity),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        Effect.provideService(SecureRandom.SecureRandom, crypto),
       ),
     }).pipe(
       Effect.mapError(
@@ -211,10 +209,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
             spawn: buildKiroAcpSpawnInput(effectiveConfig, cwd, processEnv),
             cwd,
             ...(cursor === undefined ? {} : { cursor }),
-          }).pipe(
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-            Effect.provideService(SecureRandom.SecureRandom, crypto),
-          ),
+          }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
         cloudSessionWebUrl: kiroCloudSessionWebUrl,
         logout: () =>
           unsupportedSessionOperation(

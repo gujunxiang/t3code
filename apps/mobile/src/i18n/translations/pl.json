@@ -593,7 +593,7 @@
   "3e2baa73d40b4fe6": "Nie udało się otworzyć tego adresu",
   "c51251c6922d0597": "Wpisz adres URL http lub https.",
   "0803f6189c7dec81": "Karty",
-  "4afa63da40a79c24": "Systemowy",
+  "4afa63da40a79c24": "System",
   "18a4c64a0e82dd64": "Jasny",
   "9a8b3449e0fcf103": "Ciemny",
   "a603eec21fd47433": "Dopasuj do ekranu",
@@ -4104,7 +4104,7 @@
       "product"
     ]
   ],
-  "80015361e96c9fa9": "Systemowy",
+  "80015361e96c9fa9": "System",
   "16f6b88e3730bacf": "Jasny",
   "72fcf8a60ce58eb4": "Ciemny",
   "bec46ffe0214885b": "Grove",
@@ -6462,7 +6462,7 @@
       "targetName"
     ]
   ],
-  "350edad33c86b52c": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tej maszyny, gdzie można odwołać ten dostęp.",
+  "509177a1be553a5e": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Klienci w Udostępnianiu i dostępie tej maszyny, gdzie można odwołać ten dostęp.",
   "837cdfe6ad84966f": "Sprawdź ten adres",
   "10264c12d025db14": "Ta aplikacja nie może potwierdzić, że to jedna z Twoich maszyn. Kod parowania, który wkleisz, zostanie tam wysłany.",
   "3aea27773d2ebc38": "Inny adres…",
@@ -6482,14 +6482,6 @@
     ". Agent może korzystać z tego połączenia bez zmian; zmień jego dostęp w Ustawienia → Środowiska."
   ],
   "d2a1bf41151c3ed6": "Wklej kod",
-  "3fe4e2693d596ef8": "Utwórz połączenie na maszynie: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz połączenie, a następnie wklej tutaj jego kod.",
-  "5ae70b7170d030dc": [
-    "Utwórz link na ",
-    [
-      "targetName"
-    ],
-    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link, a następnie wklej tutaj jego kod."
-  ],
   "90b84919bd5cb1a2": "Agent tutaj nie uzyska tam nigdy więcej, niż wynika z jego własnego trybu tutaj. Wątki, które tam uruchomi, nie mogą zmieniać wątków, projektów ani ustawień samego środowiska.",
   "39b198b273068df8": "Łączenie…",
   "27c5912abdd81aef": "Użyj tego połączenia",
@@ -9731,6 +9723,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " – już scalono"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " – już zamknięto"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -11887,6 +11899,90 @@
             "count"
           ],
           " pull requestów"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requesta"
+        ],
+        "few": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requestów"
+        ],
+        "many": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requestów"
+        ],
+        "other": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requestów"
+        ]
+      }
+    ]
+  ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull request, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ],
+        "few": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull requesty, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ],
+        "many": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull requestów, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ],
+        "other": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull requestów, nie obserwowano ",
+          [
+            "unwatched"
+          ]
         ]
       }
     ]
@@ -23803,7 +23899,7 @@
   "e56ad0fd25259308": "Serwer",
   "ad68fc61081a248e": "VM w chmurze",
   "4d1054ac404cc03d": "Linux/WSL",
-  "3dfb6a8ee0838fb4": "Aplikacja desktopowa",
+  "3dfb6a8ee0838fb4": "Desktop",
   "b787aa9ced655c64": "Laptop",
   "1dee05196915a0c0": "Mini PC",
   "e72aa4c8d6e56a06": "Stacja robocza",
@@ -25140,7 +25236,7 @@
       }
     ]
   ],
-  "b550d04490078bda": "Agenci tutaj będą mogli wtedy uruchamiać, wysyłać wiadomości i czekać na wątki na każdej maszynie, którą wybierzesz. Każdy pojawia się w Autoryzowanych klientach w Udostępnianiu i dostępie tej maszyny, gdzie można go cofnąć.",
+  "5a7a9cc6bf56f8b1": "Agenci tutaj będą mogli wtedy uruchamiać, wysyłać wiadomości i czekać na wątki na każdej maszynie, którą wybierzesz. Każdy pojawia się w Klientach w Udostępnianiu i dostępie tej maszyny, gdzie można go cofnąć.",
   "c2553b323479499a": "Ta aplikacja nie zna innych maszyn. Najpierw dodaj je w Środowiskach.",
   "03860d65c4052ab5": "Sprawdzanie, jakie maszyny są już połączone…",
   "78258a630e2c20fe": [
@@ -27540,7 +27636,7 @@
   ],
   "12f0890f800baa7a": "Strona niedostępna",
   "481373fbd4042755": "Tylko sesja zarządzająca dostępem tutaj może na to odpowiedzieć.",
-  "a5df4321e1820773": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tej maszyny, gdzie można odwołać ten dostęp.",
+  "eb3fb9030c47ad09": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Klienci w Udostępnianiu i dostępie tej maszyny, gdzie można odwołać ten dostęp.",
   "9cab5bd6475291cf": "Sprawdź ten adres",
   "03ce9bea5f88ddbd": "Ta aplikacja nie może potwierdzić, że to jedna z Twoich maszyn. Kod parowania, który wkleisz, zostanie tam wysłany.",
   "890d9af4a3637219": [
@@ -27559,14 +27655,14 @@
     },
     ". Agent może korzystać z tego połączenia bez zmian; zmień jego dostęp w Ustawienia → Środowiska."
   ],
-  "e8235ebb43ad7228": "Utwórz połączenie na maszynie: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz połączenie, a następnie wklej tutaj jego kod.",
-  "328711cef53afae8": [
+  "0f50fb9f56cfb67d": "Utwórz połączenie na maszynie: Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz połączenie, a następnie wklej tutaj jego kod.",
+  "2dda864ac26b7a41": [
     "Utwórz połączenie na ",
     {
       "i": 1,
       "v": "v"
     },
-    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz połączenie, a następnie wklej tutaj jego kod."
+    ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz połączenie, a następnie wklej tutaj jego kod."
   ],
   "f4df93b2da86737f": "Agent tutaj nie uzyska tam nigdy więcej, niż wynika z jego własnego trybu tutaj. Wątki, które tam uruchomi, nie mogą zmieniać wątków, projektów ani ustawień samego środowiska.",
   "b82fac2740308147": [
@@ -31442,6 +31538,14 @@
     ],
     " nie może tworzyć kodów parowania."
   ],
+  "28d99c643989f994": "Utwórz połączenie na maszynie: Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz połączenie, a następnie wklej tutaj jego kod.",
+  "4627b6cd779e19d8": [
+    "Utwórz link na ",
+    [
+      "targetName"
+    ],
+    ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link, a następnie wklej tutaj jego kod."
+  ],
   "1ea17acfdb86b419": "Użyj zamiast tego kodu parowania",
   "0f383e3376d7de0b": [
     "Sprawdzanie dostępu na ",
@@ -32768,7 +32872,7 @@
     ]
   ],
   "e3e4e4e98806b070": "Wprowadź wartość.",
-  "7785b9c923092c58": "Środowisko uruchomieniowe",
+  "7785b9c923092c58": "Runtime",
   "4268ded75268d824": "Coś poszło nie tak",
   "0ebfdc9051cd91f8": "Użyj istniejącego CLI",
   "940ae462e03dfa36": [

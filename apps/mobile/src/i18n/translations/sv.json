@@ -5806,7 +5806,7 @@
       "targetName"
     ]
   ],
-  "350edad33c86b52c": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Auktoriserade klienter i datorns Delning och åtkomst, där den kan återkallas.",
+  "509177a1be553a5e": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Klienter i datorns Delning och åtkomst, där den kan återkallas.",
   "837cdfe6ad84966f": "Kontrollera den här adressen",
   "10264c12d025db14": "Appen kan inte bekräfta att det är en av dina datorer. Parkopplingskoden du klistrar in skickas dit.",
   "3aea27773d2ebc38": "En annan adress…",
@@ -5826,14 +5826,6 @@
     ". Agenten kan använda den länken som den är; ändra dess åtkomst i Inställningar → Miljöer."
   ],
   "d2a1bf41151c3ed6": "Klistra in koden",
-  "3fe4e2693d596ef8": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här.",
-  "5ae70b7170d030dc": [
-    "Skapa en länk på ",
-    [
-      "targetName"
-    ],
-    ": Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här."
-  ],
   "90b84919bd5cb1a2": "En agent här får aldrig mer där än sitt eget läge här heller. Trådar den startar där kan inte ändra den miljöns egna trådar, projekt eller inställningar.",
   "39b198b273068df8": "Länkar…",
   "27c5912abdd81aef": "Använd den här länken",
@@ -8803,6 +8795,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " redan mergad"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " redan stängd"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -10119,6 +10131,58 @@
             "count"
           ],
           " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Bevakade inte ",
+          [
+            "count"
+          ],
+          " pull request"
+        ],
+        "other": [
+          "Bevakade inte ",
+          [
+            "count"
+          ],
+          " pull requests"
+        ]
+      }
+    ]
+  ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Bevakar ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " bevakas inte"
+        ],
+        "other": [
+          "Bevakar ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " bevakas inte"
         ]
       }
     ]
@@ -20265,7 +20329,7 @@
       }
     ]
   ],
-  "b550d04490078bda": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
+  "5a7a9cc6bf56f8b1": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Klienter i den datorns Delning och åtkomst, där den kan återkallas.",
   "c2553b323479499a": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
   "03860d65c4052ab5": "Kontrollerar vilka datorer som redan är länkade…",
   "78258a630e2c20fe": [
@@ -22414,7 +22478,7 @@
   ],
   "12f0890f800baa7a": "Sidan är inte tillgänglig",
   "481373fbd4042755": "Bara en session som hanterar åtkomst här kan svara på det här.",
-  "a5df4321e1820773": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Auktoriserade klienter i datorns Delning och åtkomst, där den kan återkallas.",
+  "eb3fb9030c47ad09": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Klienter i datorns Delning och åtkomst, där den kan återkallas.",
   "9cab5bd6475291cf": "Kontrollera den här adressen",
   "03ce9bea5f88ddbd": "Appen kan inte bekräfta att det är en av dina datorer. Parkopplingskoden du klistrar in skickas dit.",
   "890d9af4a3637219": [
@@ -22433,14 +22497,14 @@
     },
     ". Agenten kan använda den länken som den är; ändra dess åtkomst under Inställningar → Miljöer."
   ],
-  "e8235ebb43ad7228": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här.",
-  "328711cef53afae8": [
+  "0f50fb9f56cfb67d": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Klienter → Skapa länk, och klistra sedan in koden här.",
+  "2dda864ac26b7a41": [
     "Skapa en länk på ",
     {
       "i": 1,
       "v": "v"
     },
-    ": Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk och klistra sedan in dess kod här."
+    ": Inställningar → Delning och åtkomst → Klienter → Skapa länk och klistra sedan in dess kod här."
   ],
   "f4df93b2da86737f": "En agent här får aldrig mer där än sitt eget läge här heller. Trådar den startar där kan inte ändra den miljöns egna trådar, projekt eller inställningar.",
   "b82fac2740308147": [
@@ -25850,6 +25914,14 @@
       "targetName"
     ],
     " kan inte skapa parkopplingskoder."
+  ],
+  "28d99c643989f994": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Klienter → Skapa länk, och klistra sedan in koden här.",
+  "4627b6cd779e19d8": [
+    "Skapa en länk på ",
+    [
+      "targetName"
+    ],
+    ": Inställningar → Delning och åtkomst → Klienter → Skapa länk, och klistra sedan in koden här."
   ],
   "1ea17acfdb86b419": "Använd en parkopplingskod i stället",
   "0f383e3376d7de0b": [

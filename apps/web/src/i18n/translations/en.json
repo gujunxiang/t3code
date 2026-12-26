@@ -1094,6 +1094,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " already merged"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " already closed"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -2392,6 +2412,36 @@
       }
     ]
   ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Watching ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " not watched"
+        ],
+        "other": [
+          "Watching ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " not watched"
+        ]
+      }
+    ]
+  ],
   "48a25443db00cfd3": [
     [
       "count",
@@ -2406,6 +2456,28 @@
         ],
         "other": [
           "Tried to watch ",
+          [
+            "count"
+          ],
+          " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Did not watch ",
+          [
+            "count"
+          ],
+          " pull request"
+        ],
+        "other": [
+          "Did not watch ",
           [
             "count"
           ],
@@ -18052,15 +18124,6 @@
     " that another machine can reach. Enter its https or Tailscale address."
   ],
   "7ebb23e6bf9b19e8": "Pairing code",
-  "e8235ebb43ad7228": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Create link, then paste its code here.",
-  "328711cef53afae8": [
-    "Create a link on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ": Settings → Sharing & access → Authorized clients → Create link, then paste its code here."
-  ],
   "b45e9badadee2740": [
     "This environment is already linked to ",
     {
@@ -30110,6 +30173,7 @@
       "condition"
     ]
   ],
+  "1cd8d919f66783f2": "Negate condition",
   "62a378947588af40": "Not",
   "2a9aff63222e38ba": "Negate group",
   "245bb766fc1a769f": "and",
@@ -30368,7 +30432,7 @@
     ]
   ],
   "8e3378b526d615f4": "Link several…",
-  "b550d04490078bda": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
+  "5a7a9cc6bf56f8b1": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Clients in that machine's Sharing & access, where it can be revoked.",
   "e1c2c3bd84d7bcd7": "This app is not connected to any of the machines you picked.",
   "c2553b323479499a": "This app knows no other machines. Add them under Environments first.",
   "18b1d4d42b945b34": "Machines",
@@ -30482,7 +30546,7 @@
   ],
   "135dc50eb50cd920": "Could not forget the link",
   "130e51beb6cf5aad": "Link an environment",
-  "122c3e355699e69d": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that environment's Sharing & access, where it can be revoked.",
+  "f9f76d8292350d09": "Agents here can then launch, message and wait on threads there. It appears under Clients in that environment's Sharing & access, where it can be revoked.",
   "dc9a0b68d101e904": "Already linked. Linking again renews it with the access you pick.",
   "9920fdb274a59504": "Prefer",
   "ca272a649715dd4d": "Normal",
@@ -41333,6 +41397,15 @@
       "v": "v"
     },
     " cannot create pairing codes."
+  ],
+  "0f50fb9f56cfb67d": "Create a link on a machine: Settings → Sharing & access → Clients → Create link, then paste its code here.",
+  "2dda864ac26b7a41": [
+    "Create a link on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": Settings → Sharing & access → Clients → Create link, then paste its code here."
   ],
   "906ff163a619191c": "Use a pairing code instead",
   "fd57ce952a2aa416": "optional",

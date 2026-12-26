@@ -4,14 +4,10 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 
-import type {
-  DesktopUpdateActionResult,
-  DesktopUpdateCheckResult,
-  DesktopUpdateState,
-} from "@t3tools/contracts/ipc";
+import type { DesktopUpdateActionResult, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 
@@ -67,42 +63,23 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 } satisfies ElectronApp.ElectronApp["Service"]);
 
 interface MenuServices {
-  readonly checkResult?: DesktopUpdateCheckResult;
-  readonly downloadResult?: DesktopUpdateActionResult;
-  readonly installResult?: DesktopUpdateActionResult;
-  readonly installed?: Queue.Queue<void>;
-  readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
-  readonly shownMessageBoxes?: Queue.Queue<Electron.MessageBoxOptions>;
-  readonly messageBoxResponse?: number;
+  readonly updates?: Partial<DesktopUpdates.DesktopUpdates["Service"]>;
+  readonly showMessageBox?: (options: Electron.MessageBoxOptions) => Effect.Effect<number>;
 }
 
-const layerElectronDialog = ({
-  shownMessageBox,
-  shownMessageBoxes,
-  messageBoxResponse,
-}: MenuServices) =>
+const layerElectronDialog = ({ showMessageBox }: MenuServices) =>
   Layer.succeed(ElectronDialog.ElectronDialog, {
     pickFolder: () => Effect.succeedNone,
     pickFiles: () => Effect.succeed([]),
     showMessageBox: (options) =>
-      Effect.gen(function* () {
-        if (shownMessageBox) yield* Deferred.succeed(shownMessageBox, options);
-        if (shownMessageBoxes) yield* Queue.offer(shownMessageBoxes, options);
-        return {
-          response: messageBoxResponse ?? options.cancelId ?? 0,
-          checkboxChecked: false,
-        };
-      }),
+      (showMessageBox?.(options) ?? Effect.succeed(options.cancelId ?? 0)).pipe(
+        Effect.map((response) => ({ response, checkboxChecked: false })),
+      ),
     showMessageBoxSync: (options) => Effect.succeed(options.cancelId ?? 0),
     showErrorBox: () => Effect.void,
   } satisfies ElectronDialog.ElectronDialog["Service"]);
 
-const layerDesktopUpdates = ({
-  checkResult,
-  downloadResult,
-  installResult,
-  installed,
-}: MenuServices) =>
+const layerDesktopUpdates = ({ updates }: MenuServices) =>
   Layer.succeed(DesktopUpdates.DesktopUpdates, {
     getState: Effect.die("unexpected getState"),
     isActionActive: Effect.succeed(false),
@@ -112,15 +89,11 @@ const layerDesktopUpdates = ({
     disabledReason: Effect.succeedNone,
     configure: Effect.void,
     setChannel: () => Effect.die("unexpected setChannel"),
-    check: () => (checkResult ? Effect.succeed(checkResult) : Effect.die("unexpected check")),
-    download: downloadResult ? Effect.succeed(downloadResult) : Effect.die("unexpected download"),
-    install: installResult
-      ? Effect.gen(function* () {
-          if (installed) yield* Queue.offer(installed, undefined);
-          return installResult;
-        })
-      : Effect.die("unexpected install"),
+    check: () => Effect.die("unexpected check"),
+    download: Effect.die("unexpected download"),
+    install: Effect.die("unexpected install"),
     installPrepared: () => Effect.die("unexpected installPrepared"),
+    ...updates,
   } satisfies DesktopUpdates.DesktopUpdates["Service"]);
 
 const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
@@ -207,6 +180,16 @@ const configureMenu = (
     ),
   );
 
+const updateState = (state: Partial<DesktopUpdateState>): DesktopUpdateState => ({
+  ...createInitialDesktopUpdateState(
+    "0.1.5",
+    { hostArch: "arm64", appArch: "arm64", runningUnderArm64Translation: false },
+    "latest",
+  ),
+  enabled: true,
+  ...state,
+});
+
 const findMenuItem = (
   template: readonly Electron.MenuItemConstructorOptions[],
   label: string,
@@ -221,11 +204,7 @@ const findMenuItem = (
   return undefined;
 };
 
-const clickCheckForUpdatesFromMenu = (
-  state: Partial<DesktopUpdateState>,
-  services: MenuServices = {},
-  platform: NodeJS.Platform = "darwin",
-) =>
+const checkForUpdatesMenuItem = (services: MenuServices, platform: NodeJS.Platform = "darwin") =>
   Effect.gen(function* () {
     const applicationMenuTemplate =
       yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
@@ -233,48 +212,18 @@ const clickCheckForUpdatesFromMenu = (
       yield* Deferred.make<string>(),
       applicationMenuTemplate,
       { platform },
-      {
-        checkResult: {
-          checked: true,
-          state: {
-            ...createInitialDesktopUpdateState(
-              "0.1.5",
-              { hostArch: "arm64", appArch: "arm64", runningUnderArm64Translation: false },
-              "latest",
-            ),
-            enabled: true,
-            ...state,
-          },
-        },
-        ...services,
-      },
+      services,
     );
 
     const checkForUpdates = findMenuItem(
       yield* Deferred.await(applicationMenuTemplate),
       "Check for Updates...",
     );
-    if (typeof checkForUpdates?.click !== "function") {
+    const click = checkForUpdates?.click;
+    if (typeof click !== "function") {
       throw new Error("Expected Check for Updates... menu item to have a click handler.");
     }
-
-    // Every stub completes synchronously, so the menu action has finished when click returns.
-    checkForUpdates.click(
-      {} as Electron.MenuItem,
-      {} as Electron.BrowserWindow,
-      {} as KeyboardEvent,
-    );
-  });
-
-const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
-  Effect.gen(function* () {
-    const shownMessageBox = yield* Deferred.make<Electron.MessageBoxOptions>();
-    yield* clickCheckForUpdatesFromMenu(state, { shownMessageBox });
-    const dialog = yield* Deferred.poll(shownMessageBox);
-    if (Option.isNone(dialog)) {
-      throw new Error("Check for Updates... finished without showing any dialog.");
-    }
-    return yield* dialog.value;
+    return () => click({} as Electron.MenuItem, {} as Electron.BrowserWindow, {} as KeyboardEvent);
   });
 
 const pressPasteAsText = (
@@ -472,13 +421,37 @@ describe("DesktopApplicationMenu", () => {
     }),
   );
 
-  it.effect("tells the user which update the menu check found", () =>
+  it.effect("answers repeated clicks once a running check ends, and again during a download", () =>
     Effect.gen(function* () {
-      const dialog = yield* checkForUpdatesFromMacMenu({
-        status: "available",
-        availableVersion: "0.1.7",
+      const shown = yield* Queue.unbounded<Electron.MessageBoxOptions>();
+      const downloadStarted = yield* Deferred.make<void>();
+      let state = updateState({ status: "checking" });
+      const click = yield* checkForUpdatesMenuItem({
+        showMessageBox: (options) => Queue.offer(shown, options).pipe(Effect.as(0)),
+        updates: {
+          getState: Effect.sync(() => state),
+          check: () => Effect.sync(() => ({ checked: false, state })),
+          download: Effect.suspend(() => {
+            state = updateState({ status: "downloading", availableVersion: "0.1.7" });
+            return Deferred.succeed(downloadStarted, undefined).pipe(Effect.andThen(Effect.never));
+          }),
+        },
       });
-      assert.include(`${dialog.title ?? ""} ${dialog.message} ${dialog.detail ?? ""}`, "0.1.7");
+
+      click();
+      click();
+      yield* TestClock.adjust("5 seconds");
+      assert.equal(yield* Queue.size(shown), 0);
+      state = updateState({ status: "available", availableVersion: "0.1.7" });
+      yield* TestClock.adjust("1 second");
+      assert.equal(yield* Queue.size(shown), 1);
+      const offer = yield* Queue.take(shown);
+      assert.include(`${offer.title ?? ""} ${offer.message} ${offer.detail ?? ""}`, "0.1.7");
+
+      yield* Deferred.await(downloadStarted);
+      click();
+      assert.equal((yield* Queue.take(shown)).title, "Update downloading");
+      assert.equal(yield* Queue.size(shown), 0);
     }),
   );
 
@@ -498,23 +471,29 @@ describe("DesktopApplicationMenu", () => {
         downloadedVersion: "0.1.7",
         downloadPercent: 100,
       };
+      const availableState = updateState({
+        status: "available",
+        availableVersion: "0.1.7",
+      });
       const result: DesktopUpdateActionResult = {
         accepted: true,
         completed: true,
         state: downloadedState,
       };
 
-      yield* clickCheckForUpdatesFromMenu(
-        { status: "available", availableVersion: "0.1.7" },
+      const click = yield* checkForUpdatesMenuItem(
         {
-          downloadResult: result,
-          installResult: result,
-          installed,
-          shownMessageBoxes,
-          messageBoxResponse: 0,
+          showMessageBox: (options) => Queue.offer(shownMessageBoxes, options).pipe(Effect.as(0)),
+          updates: {
+            getState: Effect.succeed(availableState),
+            check: () => Effect.succeed({ checked: true, state: availableState }),
+            download: Effect.succeed(result),
+            install: Queue.offer(installed, undefined).pipe(Effect.as(result)),
+          },
         },
         "win32",
       );
+      click();
 
       const available = yield* Queue.take(shownMessageBoxes);
       assert.equal(available.title, "Update available");

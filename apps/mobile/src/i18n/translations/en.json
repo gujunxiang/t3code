@@ -5798,7 +5798,7 @@
       "targetName"
     ]
   ],
-  "350edad33c86b52c": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
+  "509177a1be553a5e": "Agents here can then launch, message and wait on threads there. It appears under Clients in that machine's Sharing & access, where it can be revoked.",
   "837cdfe6ad84966f": "Check this address",
   "10264c12d025db14": "This app cannot confirm it is one of your machines. The pairing code you paste is sent there.",
   "3aea27773d2ebc38": "Another address…",
@@ -5818,14 +5818,6 @@
     ". The agent can use that link as it is; change its access in Settings → Environments."
   ],
   "d2a1bf41151c3ed6": "Paste the code",
-  "3fe4e2693d596ef8": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Create link, then paste its code here.",
-  "5ae70b7170d030dc": [
-    "Create a link on ",
-    [
-      "targetName"
-    ],
-    ": Settings → Sharing & access → Authorized clients → Create link, then paste its code here."
-  ],
   "90b84919bd5cb1a2": "An agent here never gets more there than its own mode here either. Threads it starts there cannot change that environment's own threads, projects or settings.",
   "39b198b273068df8": "Linking…",
   "27c5912abdd81aef": "Use this link",
@@ -8789,6 +8781,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " already merged"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " already closed"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -10105,6 +10117,58 @@
             "count"
           ],
           " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Did not watch ",
+          [
+            "count"
+          ],
+          " pull request"
+        ],
+        "other": [
+          "Did not watch ",
+          [
+            "count"
+          ],
+          " pull requests"
+        ]
+      }
+    ]
+  ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Watching ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " not watched"
+        ],
+        "other": [
+          "Watching ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " not watched"
         ]
       }
     ]
@@ -20253,7 +20317,7 @@
       }
     ]
   ],
-  "b550d04490078bda": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
+  "5a7a9cc6bf56f8b1": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Clients in that machine's Sharing & access, where it can be revoked.",
   "c2553b323479499a": "This app knows no other machines. Add them under Environments first.",
   "03860d65c4052ab5": "Checking which machines are already linked…",
   "78258a630e2c20fe": [
@@ -22443,7 +22507,7 @@
   ],
   "12f0890f800baa7a": "Page unavailable",
   "481373fbd4042755": "Only a session that manages access here can answer this.",
-  "a5df4321e1820773": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
+  "eb3fb9030c47ad09": "Agents here can then launch, message and wait on threads there. It appears under Clients in that machine's Sharing & access, where it can be revoked.",
   "9cab5bd6475291cf": "Check this address",
   "03ce9bea5f88ddbd": "This app cannot confirm it is one of your machines. The pairing code you paste is sent there.",
   "890d9af4a3637219": [
@@ -22462,14 +22526,14 @@
     },
     ". The agent can use that link as it is; change its access in Settings → Environments."
   ],
-  "e8235ebb43ad7228": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Create link, then paste its code here.",
-  "328711cef53afae8": [
+  "0f50fb9f56cfb67d": "Create a link on a machine: Settings → Sharing & access → Clients → Create link, then paste its code here.",
+  "2dda864ac26b7a41": [
     "Create a link on ",
     {
       "i": 1,
       "v": "v"
     },
-    ": Settings → Sharing & access → Authorized clients → Create link, then paste its code here."
+    ": Settings → Sharing & access → Clients → Create link, then paste its code here."
   ],
   "f4df93b2da86737f": "An agent here never gets more there than its own mode here either. Threads it starts there cannot change that environment's own threads, projects or settings.",
   "b82fac2740308147": [
@@ -25848,6 +25912,14 @@
       "targetName"
     ],
     " cannot create pairing codes."
+  ],
+  "28d99c643989f994": "Create a link on a machine: Settings → Sharing & access → Clients → Create link, then paste its code here.",
+  "4627b6cd779e19d8": [
+    "Create a link on ",
+    [
+      "targetName"
+    ],
+    ": Settings → Sharing & access → Clients → Create link, then paste its code here."
   ],
   "1ea17acfdb86b419": "Use a pairing code instead",
   "0f383e3376d7de0b": [

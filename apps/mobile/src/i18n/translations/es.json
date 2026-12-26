@@ -7,7 +7,7 @@
   "ff043b6f11a3c75e": "Este archivo es demasiado grande para la vista previa.",
   "1cddd78588e82fc5": "Chats",
   "b6bcd5a674924f68": "Pull requests",
-  "fa6d4078ba835d1f": "Incidencias",
+  "fa6d4078ba835d1f": "Issues",
   "3230b4dad06dff84": "Uso",
   "1d27750e85c2b8dc": "Cuenta",
   "5afc832c2b411877": "Wrapped 2026",
@@ -127,7 +127,7 @@
   "c73d016420bae71c": "Filtrar por asignado",
   "b7593803ebac3aeb": "Filtrar por autor",
   "d203713c8ff65b1e": "PR",
-  "307416b42698c471": "Incidencias",
+  "307416b42698c471": "Issues",
   "9549028c19657d3b": "Flujo de trabajo",
   "875130258f1dc96e": [
     "No se pudo subir '",
@@ -5806,7 +5806,7 @@
       "targetName"
     ]
   ],
-  "350edad33c86b52c": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
+  "509177a1be553a5e": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes, en Compartir y acceso de esa máquina, donde se puede revocar.",
   "837cdfe6ad84966f": "Comprobar esta dirección",
   "10264c12d025db14": "Esta app no puede confirmar que sea una de tus máquinas. El código de emparejamiento que pegues se envía allí.",
   "3aea27773d2ebc38": "Otra dirección…",
@@ -5826,14 +5826,6 @@
     ". El agente puede usar ese vínculo tal como está; cambia su acceso en Ajustes → Entornos."
   ],
   "d2a1bf41151c3ed6": "Pega el código",
-  "3fe4e2693d596ef8": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código.",
-  "5ae70b7170d030dc": [
-    "Crea un enlace en ",
-    [
-      "targetName"
-    ],
-    ": Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega su código aquí."
-  ],
   "90b84919bd5cb1a2": "Un agente de aquí tampoco tiene allí nunca más acceso que su propio modo aquí. Los hilos que inicia allí no pueden cambiar los hilos, proyectos ni ajustes propios de ese entorno.",
   "39b198b273068df8": "Vinculando…",
   "27c5912abdd81aef": "Usar este vínculo",
@@ -8823,6 +8815,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " ya se había fusionado"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " ya se había cerrado"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -10139,6 +10151,58 @@
             "count"
           ],
           " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "No se siguió ",
+          [
+            "count"
+          ],
+          " pull request"
+        ],
+        "other": [
+          "No se siguieron ",
+          [
+            "count"
+          ],
+          " pull requests"
+        ]
+      }
+    ]
+  ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Siguiendo ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " sin seguir"
+        ],
+        "other": [
+          "Siguiendo ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " sin seguir"
         ]
       }
     ]
@@ -20296,7 +20360,7 @@
       }
     ]
   ],
-  "b550d04490078bda": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
+  "5a7a9cc6bf56f8b1": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes, en Compartir y acceso de esa máquina, donde se puede revocar.",
   "c2553b323479499a": "Esta app no conoce otras máquinas. Añádelas primero en Entornos.",
   "03860d65c4052ab5": "Comprobando qué máquinas ya están vinculadas…",
   "78258a630e2c20fe": [
@@ -22483,7 +22547,7 @@
   ],
   "12f0890f800baa7a": "Página no disponible",
   "481373fbd4042755": "Solo una sesión que gestione el acceso aquí puede responder a esto.",
-  "a5df4321e1820773": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
+  "eb3fb9030c47ad09": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes, en Compartir y acceso de esa máquina, donde se puede revocar.",
   "9cab5bd6475291cf": "Comprobar esta dirección",
   "03ce9bea5f88ddbd": "Esta app no puede confirmar que sea una de tus máquinas. El código de emparejamiento que pegues se envía allí.",
   "890d9af4a3637219": [
@@ -22502,14 +22566,14 @@
     },
     ". El agente puede usar ese vínculo tal cual; cambia su acceso en Ajustes → Entornos."
   ],
-  "e8235ebb43ad7228": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código.",
-  "328711cef53afae8": [
+  "0f50fb9f56cfb67d": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega aquí su código.",
+  "2dda864ac26b7a41": [
     "Crea un enlace en ",
     {
       "i": 1,
       "v": "v"
     },
-    ": Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código."
+    ": Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega aquí su código."
   ],
   "f4df93b2da86737f": "Un agente de aquí tampoco tiene allí nunca más acceso que su propio modo aquí. Los hilos que inicia allí no pueden cambiar los hilos, proyectos ni ajustes propios de ese entorno.",
   "b82fac2740308147": [
@@ -25918,6 +25982,14 @@
       "targetName"
     ],
     " no puede crear códigos de emparejamiento."
+  ],
+  "28d99c643989f994": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega aquí su código.",
+  "4627b6cd779e19d8": [
+    "Crea un enlace en ",
+    [
+      "targetName"
+    ],
+    ": Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega su código aquí."
   ],
   "1ea17acfdb86b419": "Usar un código de emparejamiento en su lugar",
   "0f383e3376d7de0b": [

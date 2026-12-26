@@ -690,7 +690,7 @@
     ],
     " pour lire une valeur dans les variables de l’environnement au lieu de l’enregistrer ici."
   ],
-  "ecc6d3027eee509d": "Normale",
+  "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [
     [
       "label"
@@ -1094,6 +1094,26 @@
     [
       "detail"
     ]
+  ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " déjà fusionnée"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " déjà fermée"
   ],
   "449bdf8b5897d197": [
     [
@@ -2353,6 +2373,36 @@
       }
     ]
   ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Surveillance de ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " non surveillée(s)"
+        ],
+        "other": [
+          "Surveillance de ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " non surveillée(s)"
+        ]
+      }
+    ]
+  ],
   "48a25443db00cfd3": [
     [
       "count",
@@ -2371,6 +2421,26 @@
             "count"
           ],
           " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " pull request non surveillée"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " pull requests non surveillées"
         ]
       }
     ]
@@ -12626,7 +12696,7 @@
       "count"
     ]
   ],
-  "08ee131f304c3cfa": "Commiter",
+  "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Dernier tour",
   "44ef16f15cee8fc2": "Dossier du projet",
   "e1672565cc9545a3": "Chargement du diff de l’appel d’outil...",
@@ -12796,7 +12866,7 @@
   "fb8a1e48976d91c6": "Tous les dépôts",
   "b05ec52a0eda3bc3": "vs",
   "9c21691ac8882b97": "Branche",
-  "b829a31946e29c7d": "Distant",
+  "b829a31946e29c7d": "Remote",
   "9cc4c84be333328c": "Aucune ref correspondante.",
   "98ff214e63fcf542": "Automatique",
   "e5463739226a8465": "Distant uniquement",
@@ -13056,7 +13126,7 @@
   "7ac14f06dcc632f3": "Choisissez où l’héberger, puis indiquez-nous un dépôt vers lequel pousser.",
   "f1a92226021b1db2": "Privé",
   "e0b62c22a23eb272": "Seulement les personnes invitées",
-  "02c77a172072fe25": "Publique",
+  "02c77a172072fe25": "Public",
   "a0dc27c18dc306af": "Tout le monde sur le web",
   "3c61027aa279aa3a": "Dépôt publié",
   "ff0d4c73e81f7e0e": "Dépôt créé",
@@ -13176,7 +13246,7 @@
   "2c9f15303f6643dd": "Fournisseur",
   "662ee5f0f9e31760": "Visibilité",
   "18c4c0ec6803e392": "Avancé",
-  "3c6d1caef66f3135": "Distant",
+  "3c6d1caef66f3135": "Remote",
   "3309a41a16389eaa": "Protocole",
   "52f7c129588fb5af": [
     "Publication du dépôt sur ",
@@ -15313,7 +15383,7 @@
   "ac6056a72d92d747": "La commande est obligatoire.",
   "5a1e279044183e5f": "Échec de l’enregistrement de l’action.",
   "62f028f671eb6131": "Choisir une icône",
-  "beb87ea1e0d728a0": "Tester",
+  "beb87ea1e0d728a0": "Test",
   "c1ba0779be6482c2": "Appuyez sur un raccourci",
   "c0018424e1f46ddb": [
     "Supprimer l’action « ",
@@ -17911,15 +17981,6 @@
     " aucune adresse joignable par une autre machine. Saisissez son adresse https ou Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Code d’appairage",
-  "e8235ebb43ad7228": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
-  "328711cef53afae8": [
-    "Créez un lien sur ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
-  ],
   "b45e9badadee2740": [
     "Cet environnement est déjà associé à ",
     {
@@ -18454,7 +18515,7 @@
   "0cd7bc65f49511c7": "Plan enregistré dans l’espace de travail",
   "63dd1b5421a581ed": "Impossible d’enregistrer le plan",
   "a5f71ece2dcb7510": "Une erreur s’est produite lors de l’enregistrement.",
-  "aa777039f667dfd0": "Forfait",
+  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Actions du plan",
   "b873028b281c2720": "Copié !",
   "493f112918702671": "Copier dans le presse-papiers",
@@ -24150,7 +24211,7 @@
   "25aabb11cf5057a7": "Tests",
   "5adf6b20efd9050f": "Mocks",
   "a797a614624e676b": "Générés",
-  "287c3a4af473530e": "Documentation",
+  "287c3a4af473530e": "Docs",
   "9ede48a932e48a47": "Total",
   "a4c17fd463f82866": "Impossible d’associer la pull request.",
   "074b2e6983bd5858": "Collez l’URL d’une pull request ou saisissez 123 / #123.",
@@ -26423,7 +26484,7 @@
     ],
     ", son code peut donc différer. Les commits locaux ou le travail non commité maintiennent une extraction là où elle est."
   ],
-  "c16daa997ef15f38": "Fusionner",
+  "c16daa997ef15f38": "Merge",
   "6cc017d9a8cb9ab3": "Squash and merge",
   "04d5b11def8ab0fe": "Rebase and merge",
   "861dd46ff249853c": "Fusion fast-forward",
@@ -27175,7 +27236,7 @@
     ],
     ")"
   ],
-  "bc0c8d53701032db": "Code source",
+  "bc0c8d53701032db": "Source",
   "be65e234ab3f7cfd": "Saisissez la commande qui démarre l’agent.",
   "186c9831a7c1429d": [
     "Saisissez l’ID de l’agent tel qu’il figure dans l’ACP Registry, par exemple ",
@@ -28744,7 +28805,7 @@
   "3eb589386105b027": "Processus actifs",
   "0f76b72a688bd2b0": "Actualiser les diagnostics des processus",
   "f12e33ac6932d443": "Processus enfants",
-  "ba2773577c0b84a6": "Processeur",
+  "ba2773577c0b84a6": "CPU",
   "943e8f73326031c1": "CPU total des processus enfants actifs du processus serveur actuel. Le shell de bureau et les autres processus parents ne sont pas inclus.",
   "9a7160012020a576": "Mémoire",
   "63bef48529d7bdb4": "Mémoire résidente totale des processus enfants actifs du processus serveur actuel. Le shell de bureau et les autres processus parents ne sont pas inclus.",
@@ -28806,7 +28867,7 @@
   "80a98fbe1ba4772d": "Moyenne",
   "a1a3b45ced645479": "Max",
   "1ee723c0197d6afc": "Chargement des noms de spans...",
-  "ee028b4f46a2c336": "Processeur",
+  "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Mémoire",
   "eb630eef24d5c30a": "PID",
   "6d1395f41c06e0c9": "Type",
@@ -29919,6 +29980,7 @@
       "condition"
     ]
   ],
+  "1cd8d919f66783f2": "Inverser la condition",
   "62a378947588af40": "Non",
   "2a9aff63222e38ba": "Inverser le groupe",
   "245bb766fc1a769f": "et",
@@ -30174,7 +30236,7 @@
     ]
   ],
   "8e3378b526d615f4": "Associer plusieurs…",
-  "b550d04490078bda": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
+  "5a7a9cc6bf56f8b1": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients dans Partage et accès de la machine concernée, où elle peut être révoquée.",
   "e1c2c3bd84d7bcd7": "Cette app n’est connectée à aucune des machines choisies.",
   "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
   "18b1d4d42b945b34": "Machines",
@@ -30287,10 +30349,10 @@
   ],
   "135dc50eb50cd920": "Impossible d’oublier l’association",
   "130e51beb6cf5aad": "Associer un environnement",
-  "122c3e355699e69d": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
+  "f9f76d8292350d09": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients dans Partage et accès de cet environnement, où elle peut être révoquée.",
   "dc9a0b68d101e904": "Déjà associé. Associer à nouveau renouvelle l’association avec l’accès que vous choisissez.",
   "9920fdb274a59504": "Privilégier",
-  "ca272a649715dd4d": "Normale",
+  "ca272a649715dd4d": "Normal",
   "796905c02c52d80b": "Moins souvent",
   "830cff6cd71685a3": "Manuel uniquement",
   "96fd7b15a8863857": [
@@ -35815,9 +35877,9 @@
   "21c4783f565470ea": "Mode rapide",
   "6c454ad3dfb0f8f3": "Réflexion",
   "3b240ec4e6df5717": "Désactivé",
-  "a520461deea14bce": "Minimale",
-  "9c53bd6985434b6b": "Compiler",
-  "6ed51e90d2c55baf": "Forfait",
+  "a520461deea14bce": "Minimal",
+  "9c53bd6985434b6b": "Build",
+  "6ed51e90d2c55baf": "Plan",
   "9e38d44d094d1f21": [
     "L’option ",
     [
@@ -41049,6 +41111,15 @@
       "v": "v"
     },
     " ne peut pas créer de codes d’appairage."
+  ],
+  "0f50fb9f56cfb67d": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici.",
+  "2dda864ac26b7a41": [
+    "Créez un lien sur ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici."
   ],
   "906ff163a619191c": "Utiliser plutôt un code d’appairage",
   "fd57ce952a2aa416": "facultatif",

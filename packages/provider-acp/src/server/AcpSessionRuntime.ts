@@ -1566,7 +1566,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           };
     const spawnEnvironment =
       linuxCgroupLease === undefined
-        ? options.spawn.env
+        ? options.spawn.env || scopedLaunch?.env
+          ? { ...options.spawn.env, ...scopedLaunch?.env }
+          : undefined
         : {
             ...options.spawn.env,
             ELECTRON_RUN_AS_NODE: "1",

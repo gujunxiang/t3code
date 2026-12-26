@@ -5797,7 +5797,7 @@
       "targetName"
     ]
   ],
-  "350edad33c86b52c": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cette machine, où elle peut être révoquée.",
+  "509177a1be553a5e": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients dans Partage et accès de cette machine, où elle peut être révoquée.",
   "837cdfe6ad84966f": "Vérifier cette adresse",
   "10264c12d025db14": "Cette app ne peut pas confirmer qu’il s’agit de l’une de vos machines. Le code d’appairage que vous collez y est envoyé.",
   "3aea27773d2ebc38": "Autre adresse…",
@@ -5817,14 +5817,6 @@
     ". L’agent peut utiliser ce lien tel quel ; modifiez son accès dans Paramètres → Environnements."
   ],
   "d2a1bf41151c3ed6": "Collez le code",
-  "3fe4e2693d596ef8": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
-  "5ae70b7170d030dc": [
-    "Créez un lien sur ",
-    [
-      "targetName"
-    ],
-    " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
-  ],
   "90b84919bd5cb1a2": "Un agent d’ici n’obtient jamais non plus là-bas plus que son propre mode ici. Les fils qu’il y démarre ne peuvent pas modifier les fils, projets ou paramètres propres à cet environnement.",
   "39b198b273068df8": "Association…",
   "27c5912abdd81aef": "Utiliser ce lien",
@@ -8808,6 +8800,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " déjà fusionnée"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " déjà fermée"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -10084,6 +10096,56 @@
             "count"
           ],
           " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " pull request non surveillée"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " pull requests non surveillées"
+        ]
+      }
+    ]
+  ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Surveillance de ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " non surveillée(s)"
+        ],
+        "other": [
+          "Surveillance de ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " non surveillée(s)"
         ]
       }
     ]
@@ -18958,7 +19020,7 @@
   "398d542a78877bd4": "Commenter la citation",
   "cf063d4a1ffd5c6e": "Avec ce commentaire, le message est trop long pour être envoyé. Raccourcissez-le pour enregistrer et fermer.",
   "359a378d204fef31": "Dev",
-  "5d4dcc8a1fbee6bf": "Aperçu",
+  "5d4dcc8a1fbee6bf": "Preview",
   "72204cfcf2944f48": "Surface de contrôle mobile pour vos environnements de développement actifs",
   "4dff75c6cde64b6e": "T3 Code, Conversations",
   "fef8fba3d31d6e90": [
@@ -20167,7 +20229,7 @@
       }
     ]
   ],
-  "b550d04490078bda": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
+  "5a7a9cc6bf56f8b1": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients dans Partage et accès de la machine concernée, où elle peut être révoquée.",
   "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
   "03860d65c4052ab5": "Vérification des machines déjà associées…",
   "78258a630e2c20fe": [
@@ -20612,7 +20674,7 @@
   "25aabb11cf5057a7": "Tests",
   "5adf6b20efd9050f": "Mocks",
   "a797a614624e676b": "Générés",
-  "287c3a4af473530e": "Documentation",
+  "287c3a4af473530e": "Docs",
   "9813ea2974604fdf": [
     [
       "count",
@@ -22353,7 +22415,7 @@
   ],
   "12f0890f800baa7a": "Page indisponible",
   "481373fbd4042755": "Seule une session qui gère les accès ici peut répondre.",
-  "a5df4321e1820773": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cette machine, où elle peut être révoquée.",
+  "eb3fb9030c47ad09": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients dans Partage et accès de cette machine, où elle peut être révoquée.",
   "9cab5bd6475291cf": "Vérifier cette adresse",
   "03ce9bea5f88ddbd": "Cette app ne peut pas confirmer qu’il s’agit de l’une de vos machines. Le code d’appairage que vous collez y est envoyé.",
   "890d9af4a3637219": [
@@ -22372,14 +22434,14 @@
     },
     ". L’agent peut utiliser cette association telle quelle ; modifiez son accès dans Paramètres → Environnements."
   ],
-  "e8235ebb43ad7228": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
-  "328711cef53afae8": [
+  "0f50fb9f56cfb67d": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici.",
+  "2dda864ac26b7a41": [
     "Créez un lien sur ",
     {
       "i": 1,
       "v": "v"
     },
-    " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
+    " : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici."
   ],
   "f4df93b2da86737f": "Un agent d’ici n’obtient jamais non plus là-bas plus que son propre mode ici. Les fils qu’il y démarre ne peuvent pas modifier les fils, projets ou paramètres propres à cet environnement.",
   "b82fac2740308147": [
@@ -25779,6 +25841,14 @@
       "targetName"
     ],
     " ne peut pas créer de codes d’appairage."
+  ],
+  "28d99c643989f994": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici.",
+  "4627b6cd779e19d8": [
+    "Créez un lien sur ",
+    [
+      "targetName"
+    ],
+    " : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici."
   ],
   "1ea17acfdb86b419": "Utiliser plutôt un code d’appairage",
   "0f383e3376d7de0b": [

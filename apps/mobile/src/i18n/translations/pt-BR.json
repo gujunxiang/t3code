@@ -5809,7 +5809,7 @@
       "targetName"
     ]
   ],
-  "350edad33c86b52c": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes autorizados em Compartilhamento e acesso daquela máquina, onde pode ser revogado.",
+  "509177a1be553a5e": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes em Compartilhamento e acesso daquela máquina, onde pode ser revogado.",
   "837cdfe6ad84966f": "Verifique este endereço",
   "10264c12d025db14": "Este app não pode confirmar que esta é uma das suas máquinas. O código de pareamento que você colar será enviado para lá.",
   "3aea27773d2ebc38": "Outro endereço…",
@@ -5829,14 +5829,6 @@
     ". O agente pode usar esse vínculo como está; altere o acesso em Configurações → Ambientes."
   ],
   "d2a1bf41151c3ed6": "Cole o código",
-  "3fe4e2693d596ef8": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link e cole o código aqui.",
-  "5ae70b7170d030dc": [
-    "Crie um link em ",
-    [
-      "targetName"
-    ],
-    ": Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link, depois cole o código aqui."
-  ],
   "90b84919bd5cb1a2": "Um agente daqui também nunca recebe lá mais do que o próprio modo dele aqui. As threads que ele inicia lá não podem alterar as threads, projetos ou configurações daquele ambiente.",
   "39b198b273068df8": "Vinculando…",
   "27c5912abdd81aef": "Usar este vínculo",
@@ -8823,6 +8815,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " já foi mesclado"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " já foi fechado"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -10139,6 +10151,58 @@
             "count"
           ],
           " pull requests"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Não acompanhou ",
+          [
+            "count"
+          ],
+          " pull request"
+        ],
+        "other": [
+          "Não acompanhou ",
+          [
+            "count"
+          ],
+          " pull requests"
+        ]
+      }
+    ]
+  ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Acompanhando ",
+          [
+            "watching"
+          ],
+          " pull request, ",
+          [
+            "unwatched"
+          ],
+          " sem acompanhar"
+        ],
+        "other": [
+          "Acompanhando ",
+          [
+            "watching"
+          ],
+          " pull requests, ",
+          [
+            "unwatched"
+          ],
+          " sem acompanhar"
         ]
       }
     ]
@@ -19070,7 +19134,7 @@
   "398d542a78877bd4": "Comentar citação",
   "cf063d4a1ffd5c6e": "Este comentário deixa a mensagem longa demais para enviar. Encurte-o para salvar e fechar.",
   "359a378d204fef31": "Dev",
-  "5d4dcc8a1fbee6bf": "Pré-visualização",
+  "5d4dcc8a1fbee6bf": "Preview",
   "72204cfcf2944f48": "Controle móvel dos seus ambientes de programação ativos",
   "4dff75c6cde64b6e": "T3 Code, Threads",
   "fef8fba3d31d6e90": [
@@ -20281,7 +20345,7 @@
       }
     ]
   ],
-  "b550d04490078bda": "Os agentes daqui poderão então iniciar threads em cada máquina escolhida, enviar mensagens e aguardá-las. Cada vínculo aparece em Clientes autorizados em Compartilhamento e acesso da respectiva máquina, onde pode ser revogado.",
+  "5a7a9cc6bf56f8b1": "Os agentes daqui poderão então iniciar threads em cada máquina escolhida, enviar mensagens e aguardá-las. Cada vínculo aparece em Clientes em Compartilhamento e acesso da respectiva máquina, onde pode ser revogado.",
   "c2553b323479499a": "Este app não conhece outras máquinas. Adicione-as primeiro em Ambientes.",
   "03860d65c4052ab5": "Verificando quais máquinas já estão vinculadas…",
   "78258a630e2c20fe": [
@@ -20727,7 +20791,7 @@
   "25aabb11cf5057a7": "Testes",
   "5adf6b20efd9050f": "Mocks",
   "a797a614624e676b": "Gerados",
-  "287c3a4af473530e": "Documentação",
+  "287c3a4af473530e": "Docs",
   "9813ea2974604fdf": [
     [
       "count",
@@ -22470,7 +22534,7 @@
   ],
   "12f0890f800baa7a": "Página indisponível",
   "481373fbd4042755": "Só uma sessão que gerencia o acesso aqui pode responder a isto.",
-  "a5df4321e1820773": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes autorizados em Compartilhamento e acesso daquela máquina, onde pode ser revogado.",
+  "eb3fb9030c47ad09": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes em Compartilhamento e acesso daquela máquina, onde pode ser revogado.",
   "9cab5bd6475291cf": "Verifique este endereço",
   "03ce9bea5f88ddbd": "Este app não pode confirmar que esta é uma das suas máquinas. O código de pareamento que você colar será enviado para lá.",
   "890d9af4a3637219": [
@@ -22489,14 +22553,14 @@
     },
     ". O agente pode usar esse vínculo como está; altere o acesso em Configurações → Ambientes."
   ],
-  "e8235ebb43ad7228": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link e cole o código aqui.",
-  "328711cef53afae8": [
+  "0f50fb9f56cfb67d": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes → Criar link e cole o código aqui.",
+  "2dda864ac26b7a41": [
     "Crie um link em ",
     {
       "i": 1,
       "v": "v"
     },
-    ": Configurações → Compartilhamento → Clientes autorizados → Criar link e cole o código aqui."
+    ": Configurações → Compartilhamento → Clientes → Criar link e cole o código aqui."
   ],
   "f4df93b2da86737f": "Um agente daqui também nunca recebe lá mais do que o próprio modo dele aqui. As threads que ele inicia lá não podem alterar as threads, projetos ou configurações daquele ambiente.",
   "b82fac2740308147": [
@@ -25895,6 +25959,14 @@
       "targetName"
     ],
     " não pode criar códigos de pareamento."
+  ],
+  "28d99c643989f994": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes → Criar link e cole o código aqui.",
+  "4627b6cd779e19d8": [
+    "Crie um link em ",
+    [
+      "targetName"
+    ],
+    ": Configurações → Compartilhamento e acesso → Clientes → Criar link, depois cole o código aqui."
   ],
   "1ea17acfdb86b419": "Usar um código de pareamento em vez disso",
   "0f383e3376d7de0b": [

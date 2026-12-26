@@ -1221,6 +1221,26 @@
       "detail"
     ]
   ],
+  "89070b90c828c15d": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " – już scalono"
+  ],
+  "2241e48a05295b69": [
+    [
+      "changeRequest"
+    ],
+    " #",
+    [
+      "number"
+    ],
+    " – już zamknięto"
+  ],
   "449bdf8b5897d197": [
     [
       "count",
@@ -3345,6 +3365,54 @@
       }
     ]
   ],
+  "c0d96bfefa386713": [
+    [
+      "watching",
+      "plural",
+      {
+        "one": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull request, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ],
+        "few": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull requesty, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ],
+        "many": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull requestów, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ],
+        "other": [
+          "Obserwowano ",
+          [
+            "watching"
+          ],
+          " pull requestów, nie obserwowano ",
+          [
+            "unwatched"
+          ]
+        ]
+      }
+    ]
+  ],
   "48a25443db00cfd3": [
     [
       "count",
@@ -3373,6 +3441,42 @@
         ],
         "other": [
           "Próbowano obserwować ",
+          [
+            "count"
+          ],
+          " pull requestów"
+        ]
+      }
+    ]
+  ],
+  "47941cb21442b684": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requesta"
+        ],
+        "few": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requestów"
+        ],
+        "many": [
+          "Nie obserwowano ",
+          [
+            "count"
+          ],
+          " pull requestów"
+        ],
+        "other": [
+          "Nie obserwowano ",
           [
             "count"
           ],
@@ -9879,7 +9983,7 @@
     " nie potwierdził wiadomości w ciągu 60 sekund."
   ],
   "43f8b64a91308514": "Adres URL gita",
-  "6e7f53f8debf9323": "Adres URL",
+  "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Wpisz pełną nazwę właściciel/repozytorium.",
   "b4fec19564e34b1e": "Status dostawcy niedostępny. Otwórz ustawienia kontroli wersji i przeskanuj ponownie.",
   "0511908e0194c518": [
@@ -11054,7 +11158,7 @@
   "0c09a0edd1762e4d": "Brak danych",
   "c9e7bc311a041f09": "Projekt",
   "d842d00ea0b81447": "Gałąź",
-  "b92ed6e2a1ff7185": "Katalog roboczy",
+  "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Workspace",
   "63288c286cbe98fd": [
     [
@@ -15917,7 +16021,7 @@
   "6da640c1bb806b85": "Tylko najwyższy poziom",
   "c9b52596d9e065c0": "Pomiń",
   "3156e97be5954f86": "Bieżący worktree",
-  "cd3933c4d1740135": "Katalog roboczy",
+  "cd3933c4d1740135": "Worktree",
   "beb2286a4d9c291d": "Lokalny checkout",
   "b1c1e5a7e24221a9": [
     "Poprzedni worktree (",
@@ -16586,7 +16690,7 @@
   "f844c41fac2d339c": "Bieżący",
   "69154433587763c0": "Brak pasujących akcji.",
   "90c3a382ecefa0ce": "Brak pasujących poleceń, projektów ani wątków.",
-  "0462710704f77d56": "Systemowy",
+  "0462710704f77d56": "System",
   "4aba6b8ab9dc0484": "Jasny",
   "cfa1cbe98de1978a": "Ciemny",
   "7c067f50ce59afde": "Nie udało się zapisać wyboru motywu",
@@ -22167,7 +22271,7 @@
   "e77138751ebb3336": "Umiejętność projektu",
   "fafab0bfb3ad9d97": "Osobiste",
   "d97769037cd3f5c1": "Umiejętność osobista",
-  "73c7d011dc4a1460": "Systemowy",
+  "73c7d011dc4a1460": "System",
   "aa1023c0da042671": "Umiejętność systemowa",
   "6f176bfd1cc995af": "Dostawca",
   "a0723eefb9a880c7": "Umiejętność dostawcy",
@@ -22910,15 +23014,6 @@
     " osiągalnego z innego komputera. Podaj jej adres https lub Tailscale."
   ],
   "7ebb23e6bf9b19e8": "Kod parowania",
-  "e8235ebb43ad7228": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
-  "328711cef53afae8": [
-    "Utwórz link parowania na ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod."
-  ],
   "b45e9badadee2740": [
     "To środowisko jest już powiązane z ",
     {
@@ -23486,7 +23581,7 @@
   "0cd7bc65f49511c7": "Zapisano plan w obszarze roboczym",
   "63dd1b5421a581ed": "Nie udało się zapisać planu",
   "a5f71ece2dcb7510": "Wystąpił błąd podczas zapisywania.",
-  "aa777039f667dfd0": "Planowanie",
+  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Akcje planu",
   "b873028b281c2720": "Skopiowano!",
   "493f112918702671": "Skopiuj do schowka",
@@ -25673,7 +25768,7 @@
   "112aa42155af0019": "Pytaj przed poleceniami i zmianami plików.",
   "1d90e83ff6260ec8": "Automatyczne akceptowanie zmian",
   "3f046b9e4db36b46": "Automatycznie zatwierdzaj zmiany, pytaj przed innymi akcjami.",
-  "575aecafdb7dbe30": "Automatycznie",
+  "575aecafdb7dbe30": "Auto",
   "9fcf43f2644e7fe9": "Przy obsługiwanych dostawcach rutynowe akcje są zatwierdzane; przy pozostałych nadal zapyta.",
   "782f53e41d8cb118": "Pełny dostęp",
   "6420d1b544e25bc0": "Zezwalaj na polecenia i edycje bez pytań.",
@@ -32872,6 +32967,18 @@
       "count",
       "plural",
       {
+        "few": [
+          [
+            "count"
+          ],
+          " oczekują na działanie"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " oczekuje na działanie"
+        ],
         "one": [
           [
             "count"
@@ -36191,7 +36298,7 @@
   "3a6db4ed8fb7bb53": "Szukaj czcionek…",
   "ea08337bcadd35b4": "Nie znaleziono czcionek.",
   "552e844450a93349": "Brak danych profilu przeglądarki do wyczyszczenia.",
-  "80015361e96c9fa9": "Systemowy",
+  "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Jasny",
   "af215abfc06b0968": "Ciemny",
   "b9738f9cabe3e03e": "Wypełnij panel",
@@ -36550,6 +36657,7 @@
       "condition"
     ]
   ],
+  "1cd8d919f66783f2": "Zaneguj warunek",
   "62a378947588af40": "Nie",
   "2a9aff63222e38ba": "Zaneguj grupę",
   "245bb766fc1a769f": "i",
@@ -36852,7 +36960,7 @@
     ]
   ],
   "8e3378b526d615f4": "Powiąż kilka…",
-  "b550d04490078bda": "Agenci tutaj będą wtedy mogli uruchamiać wątki na każdym wybranym komputerze, wysyłać wiadomości i czekać na nie. Każdy pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego komputera, gdzie można to unieważnić.",
+  "5a7a9cc6bf56f8b1": "Agenci tutaj będą wtedy mogli uruchamiać wątki na każdym wybranym komputerze, wysyłać wiadomości i czekać na nie. Każdy pojawi się w sekcji Klienci w Udostępnianiu i dostępie tamtego komputera, gdzie można to unieważnić.",
   "e1c2c3bd84d7bcd7": "Ta aplikacja nie jest połączona z żadnym z wybranych komputerów.",
   "c2553b323479499a": "Ta aplikacja nie zna innych komputerów. Najpierw dodaj je w sekcji Środowiska.",
   "18b1d4d42b945b34": "Komputery",
@@ -36966,7 +37074,7 @@
   ],
   "135dc50eb50cd920": "Nie udało się zapomnieć powiązania",
   "130e51beb6cf5aad": "Powiąż środowisko",
-  "122c3e355699e69d": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego środowiska, gdzie można to unieważnić.",
+  "f9f76d8292350d09": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Klienci w Udostępnianiu i dostępie tamtego środowiska, gdzie można to unieważnić.",
   "dc9a0b68d101e904": "Już powiązane. Ponowne powiązanie odnawia go z wybranym dostępem.",
   "9920fdb274a59504": "Preferuj",
   "ca272a649715dd4d": "Normalnie",
@@ -37064,7 +37172,7 @@
   "305dbd9eab931373": "Usuń nagłówek",
   "a8f1086a51ee475d": "Usuń zmienną",
   "6c0859dc1af3b156": "Każdy agent dostaje go od T3 Code. Własna konfiguracja agenta pozostaje bez zmian.",
-  "dc634d8a4725cea7": "Adres URL",
+  "dc634d8a4725cea7": "URL",
   "6447d18e36447191": "Nagłówki",
   "9cdd790f59a62a8e": "Zmienne środowiskowe",
   "c9ecf66bcd100d79": "Dodaj nagłówek",
@@ -42538,7 +42646,7 @@
   "4c78d6804746db58": "Zapisany klucz nie jest wysyłany na nowy adres URL. Wpisz go ponownie.",
   "e5b72721f81ce828": "Nie udało się odczytać limitów",
   "0c99a61a1bb526cd": "To źródło użycia już nie istnieje.",
-  "d4d5c3f7ad6081dc": "Automatycznie",
+  "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Dotknij, aby przełączyć; przytrzymaj, aby mówić",
   "cd68c58680f1bf16": "Przytrzymaj",
   "72b0c7e586a1c485": "Nagrywanie podczas przytrzymania",
@@ -42683,7 +42791,7 @@
   "35ed9ff75aeec07f": "Auto używa GPU środowiska, gdy je ma.",
   "8ba0ddb6979fa0a7": "Nie udało się zmienić sprzętu transkrypcji",
   "b39569de40146057": "Sprzęt transkrypcji",
-  "bad8d825cfbc6c4c": "Automatycznie",
+  "bad8d825cfbc6c4c": "Auto",
   "5c46bffea2df776d": "Wybrane GPU",
   "41672160686ac197": "Zwolnij model",
   "df473787d3255703": "Zwalnia pamięć modelu na środowisku po okresie bezczynności.",
@@ -42823,7 +42931,7 @@
   "38b344bfa7d50343": "Alias",
   "c893707203cb6aee": "Najpierw połącz środowisko.",
   "adbdddea9a7ee3ec": "Zwolnij teraz",
-  "a4f43ec3d6dbdef6": "Automatycznie",
+  "a4f43ec3d6dbdef6": "Auto",
   "dc4980666a27677e": "Wszystkie języki",
   "111dbc8f88feacff": "Brak pasujących języków.",
   "003aa9115365f752": "Sortuj według",
@@ -45500,7 +45608,7 @@
       "initials"
     ]
   ],
-  "21fbd82ecb2862c7": "Planowanie",
+  "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Przez",
   "b542cf2e60ab1a0a": "Zostało",
   "d842db45f35ec58e": "Resetuje się",
@@ -45904,7 +46012,7 @@
   "8a51da6d48b38844": "Zapis cache",
   "0d0ebe731397aaf5": "Wyjście",
   "df402692553d8fd4": "Pozostałe wyjście",
-  "d1d1a52cef61e4ec": "Standardowe",
+  "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Szybki",
   "b451c62a2d45932a": "Ultra szybki",
   "bb2db27d3ed868e3": "Mapuj na inny model.",
@@ -46047,7 +46155,7 @@
   "929542200fbf35bf": "Filtruj",
   "6ab17ee6d574224b": "Filtruj uruchomienia",
   "d3f471b112c784d1": "Filtruj pytania",
-  "7a14fd27fb7d2023": "Przepływ pracy",
+  "7a14fd27fb7d2023": "Workflow",
   "1f234f546c8cb9d5": "Wszystkie workflowy",
   "1678039af0cea7ea": "Rodzaj pytania",
   "543a3951db444a35": "Wszystkie rodzaje",
@@ -49054,6 +49162,15 @@
       "v": "v"
     },
     " nie może tworzyć kodów parowania."
+  ],
+  "0f50fb9f56cfb67d": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
+  "2dda864ac26b7a41": [
+    "Utwórz link parowania na ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod."
   ],
   "906ff163a619191c": "Użyj zamiast tego kodu parowania",
   "fd57ce952a2aa416": "opcjonalnie",

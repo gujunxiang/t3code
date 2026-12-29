@@ -7,9 +7,13 @@ import {
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { buildRemoteOpenUrl } from "@t3tools/contracts/editor";
 import * as Option from "effect/Option";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";
+import {
+  openRemoteEditorTarget,
+  remoteFallbackEditors,
+  resolveRemoteOpenState,
+} from "./remoteOpen";
 
 const environmentId = EnvironmentId.make("environment-1");
 
@@ -175,5 +179,134 @@ describe("buildRemoteOpenUrl", () => {
         `${editor}, isFile=${isFile}`,
       ).toBe(expected);
     }
+  });
+});
+
+describe("openRemoteEditorTarget", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("launches remote Winc through the desktop bridge", async () => {
+    const openRemoteEditor = vi.fn(async () => true);
+    vi.stubGlobal("window", { desktopBridge: { openRemoteEditor } });
+
+    await expect(
+      openRemoteEditorTarget({
+        editor: "winc",
+        host: { kind: "ssh-alias", host: "oci-vibe", username: "ubuntu" },
+        absolutePath: "/work/project",
+      }),
+    ).resolves.toBe(true);
+    expect(openRemoteEditor).toHaveBeenCalledWith({
+      editor: "winc",
+      host: "oci-vibe",
+      username: "ubuntu",
+      absolutePath: "/work/project",
+    });
+  });
+
+  it("marks a remote Winc file with line 1 when no position is given", async () => {
+    const openRemoteEditor = vi.fn(async () => true);
+    vi.stubGlobal("window", { desktopBridge: { openRemoteEditor } });
+
+    await openRemoteEditorTarget({
+      editor: "winc",
+      host: { kind: "tailscale", host: "sol.tail1234.ts.net", username: "server-user" },
+      absolutePath: "/work/file.ts",
+      isFile: true,
+    });
+
+    expect(openRemoteEditor).toHaveBeenCalledWith({
+      editor: "winc",
+      host: "sol.tail1234.ts.net",
+      username: "server-user",
+      absolutePath: "/work/file.ts",
+      position: { line: 1 },
+    });
+  });
+
+  it("uses the desktop SSH alias for an advertised mDNS host", async () => {
+    const openRemoteEditor = vi.fn(async () => true);
+    const discoverSshHosts = vi.fn(async () => [
+      {
+        alias: "oci-vibe",
+        hostname: "100.64.0.10",
+        username: null,
+        port: null,
+        source: "ssh-config" as const,
+      },
+    ]);
+    vi.stubGlobal("window", {
+      desktopBridge: { openRemoteEditor, discoverSshHosts },
+    });
+
+    await openRemoteEditorTarget({
+      editor: "winc",
+      host: { kind: "mdns", host: "oci-vibe.local", username: "ubuntu" },
+      absolutePath: "/work/project",
+    });
+
+    expect(discoverSshHosts).toHaveBeenCalledOnce();
+    expect(openRemoteEditor).toHaveBeenCalledWith({
+      editor: "winc",
+      host: "oci-vibe",
+      username: "ubuntu",
+      absolutePath: "/work/project",
+    });
+  });
+
+  it("falls back to the advertised host when SSH discovery fails", async () => {
+    const openRemoteEditor = vi.fn(async () => true);
+    const discoverSshHosts = vi.fn(async () => {
+      throw new Error("SSH config is unreadable");
+    });
+    vi.stubGlobal("window", {
+      desktopBridge: { openRemoteEditor, discoverSshHosts },
+    });
+
+    await expect(
+      openRemoteEditorTarget({
+        editor: "winc",
+        host: { kind: "mdns", host: "oci-vibe.local", username: "ubuntu" },
+        absolutePath: "/work/project",
+      }),
+    ).resolves.toBe(true);
+
+    expect(openRemoteEditor).toHaveBeenCalledWith({
+      editor: "winc",
+      host: "oci-vibe.local",
+      username: "ubuntu",
+      absolutePath: "/work/project",
+    });
+  });
+
+  it("keeps URL editors on the existing deep-link path", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+
+    await expect(
+      openRemoteEditorTarget({
+        editor: "vscode",
+        host: { kind: "ssh-alias", host: "sol" },
+        absolutePath: "/work/project",
+        isFile: false,
+      }),
+    ).resolves.toBe(true);
+    expect(assign).toHaveBeenCalledWith(
+      "vscode://vscode-remote/ssh-remote+sol/work/project?windowId=_blank",
+    );
+  });
+
+  it("returns false when desktop Winc launch is unavailable", async () => {
+    vi.stubGlobal("window", {});
+
+    await expect(
+      openRemoteEditorTarget({
+        editor: "winc",
+        host: { kind: "ssh-alias", host: "sol" },
+        absolutePath: "/work/project",
+      }),
+    ).resolves.toBe(false);
   });
 });

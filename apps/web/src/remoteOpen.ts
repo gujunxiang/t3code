@@ -4,9 +4,14 @@ import {
   type ConnectionTarget,
 } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopDiscoveredSshHost } from "@t3tools/contracts/ipc";
 import {
+  buildRemoteOpenUrl,
   REMOTE_CAPABLE_EDITOR_IDS,
+  remoteLaunchKindForEditor,
+  type EditorPosition,
   type EditorId,
+  type RemoteEditorLaunchInput,
   type RemoteOpenTarget,
 } from "@t3tools/contracts/editor";
 import * as Option from "effect/Option";
@@ -187,7 +192,7 @@ export function useRemoteCapableEditors(): ReadonlyArray<EditorId> {
 }
 
 /** Resolves false when the desktop refuses the URL, including unsupported editor schemes. */
-export async function openRemoteEditorUrl(url: string): Promise<boolean> {
+async function openRemoteEditorUrl(url: string): Promise<boolean> {
   const bridge = window.desktopBridge;
   if (bridge !== undefined) {
     try {
@@ -198,6 +203,93 @@ export async function openRemoteEditorUrl(url: string): Promise<boolean> {
   }
   window.location.assign(url);
   return true;
+}
+
+interface RemoteEditorOpenRequest {
+  readonly editor: EditorId;
+  readonly host: RemoteOpenHost;
+  readonly absolutePath: string;
+  readonly isFile?: boolean;
+  readonly position?: EditorPosition;
+}
+
+function normalizeComparableHostname(host: string): string {
+  return host
+    .trim()
+    .replace(/^\[|\]$/gu, "")
+    .toLowerCase();
+}
+
+function resolveConfiguredSshAlias(
+  host: RemoteOpenHost,
+  discovered: ReadonlyArray<DesktopDiscoveredSshHost>,
+): string | undefined {
+  const target = normalizeComparableHostname(host.host);
+  const configured = discovered.filter((candidate) => candidate.source === "ssh-config");
+  const exact = configured.find((candidate) => {
+    const alias = normalizeComparableHostname(candidate.alias);
+    return alias === target || normalizeComparableHostname(candidate.hostname) === target;
+  });
+  if (exact !== undefined) return exact.alias;
+  if (target.endsWith(".local")) {
+    const label = target.slice(0, -".local".length);
+    const byAlias = configured.find(
+      (candidate) => normalizeComparableHostname(candidate.alias) === label,
+    );
+    if (byAlias !== undefined) return byAlias.alias;
+  }
+  return undefined;
+}
+
+async function resolveRemoteOpenHost(host: RemoteOpenHost): Promise<RemoteOpenHost> {
+  if (host.kind === "ssh-alias") return host;
+  const bridge = window.desktopBridge;
+  if (bridge?.discoverSshHosts === undefined) return host;
+  try {
+    // Relay routes have no SSH profile; map the server's advertised mDNS name to the local SSH alias.
+    const alias = resolveConfiguredSshAlias(host, await bridge.discoverSshHosts());
+    return alias === undefined ? host : { ...host, kind: "ssh-alias", host: alias };
+  } catch {
+    return host;
+  }
+}
+
+async function openDesktopRemoteEditor(input: RemoteEditorLaunchInput): Promise<boolean> {
+  const bridge = window.desktopBridge;
+  if (bridge?.openRemoteEditor === undefined) return false;
+  try {
+    return await bridge.openRemoteEditor(input);
+  } catch {
+    return false;
+  }
+}
+
+export async function openRemoteEditorTarget(request: RemoteEditorOpenRequest): Promise<boolean> {
+  const resolvedHost = await resolveRemoteOpenHost(request.host);
+  const host = resolvedHost.host;
+  const username = resolvedHost.username;
+  if (remoteLaunchKindForEditor(request.editor) === "desktop") {
+    // Winc's SSH CLI treats a target without a position as a folder, so file opens need `:1`.
+    const position =
+      request.isFile === true && request.position?.line === undefined
+        ? { ...request.position, line: 1 }
+        : request.position;
+    return openDesktopRemoteEditor({
+      editor: request.editor,
+      host,
+      ...(username === undefined ? {} : { username }),
+      absolutePath: request.absolutePath,
+      ...(position === undefined ? {} : { position }),
+    });
+  }
+  const url = buildRemoteOpenUrl({
+    editor: request.editor,
+    host,
+    ...(username === undefined ? {} : { username }),
+    absolutePath: request.absolutePath,
+    ...(request.isFile === undefined ? {} : { isFile: request.isFile }),
+  });
+  return url === undefined ? false : openRemoteEditorUrl(url);
 }
 
 const REMOTE_OPEN_HINT_KEY = "t3code:remote-open-hint-seen";

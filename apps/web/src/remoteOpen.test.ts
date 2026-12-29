@@ -226,6 +226,61 @@ describe("openRemoteEditorTarget", () => {
     });
   });
 
+  it("uses the desktop SSH alias for an advertised mDNS host", async () => {
+    const openRemoteEditor = vi.fn(async () => true);
+    const discoverSshHosts = vi.fn(async () => [
+      {
+        alias: "oci-vibe",
+        hostname: "100.64.0.10",
+        username: null,
+        port: null,
+        source: "ssh-config" as const,
+      },
+    ]);
+    vi.stubGlobal("window", {
+      desktopBridge: { openRemoteEditor, discoverSshHosts },
+    });
+
+    await openRemoteEditorTarget({
+      editor: "winc",
+      host: { kind: "mdns", host: "oci-vibe.local", username: "ubuntu" },
+      absolutePath: "/work/project",
+    });
+
+    expect(discoverSshHosts).toHaveBeenCalledOnce();
+    expect(openRemoteEditor).toHaveBeenCalledWith({
+      editor: "winc",
+      host: "oci-vibe",
+      username: "ubuntu",
+      absolutePath: "/work/project",
+    });
+  });
+
+  it("falls back to the advertised host when SSH discovery fails", async () => {
+    const openRemoteEditor = vi.fn(async () => true);
+    const discoverSshHosts = vi.fn(async () => {
+      throw new Error("SSH config is unreadable");
+    });
+    vi.stubGlobal("window", {
+      desktopBridge: { openRemoteEditor, discoverSshHosts },
+    });
+
+    await expect(
+      openRemoteEditorTarget({
+        editor: "winc",
+        host: { kind: "mdns", host: "oci-vibe.local", username: "ubuntu" },
+        absolutePath: "/work/project",
+      }),
+    ).resolves.toBe(true);
+
+    expect(openRemoteEditor).toHaveBeenCalledWith({
+      editor: "winc",
+      host: "oci-vibe.local",
+      username: "ubuntu",
+      absolutePath: "/work/project",
+    });
+  });
+
   it("keeps URL editors on the existing deep-link path", async () => {
     const assign = vi.fn();
     vi.stubGlobal("window", { location: { assign } });

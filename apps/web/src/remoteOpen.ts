@@ -4,6 +4,7 @@ import {
   type ConnectionTarget,
 } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopDiscoveredSshHost } from "@t3tools/contracts/ipc";
 import {
   buildRemoteOpenUrl,
   REMOTE_CAPABLE_EDITOR_IDS,
@@ -212,6 +213,47 @@ interface RemoteEditorOpenRequest {
   readonly position?: EditorPosition;
 }
 
+function normalizeComparableHostname(host: string): string {
+  return host
+    .trim()
+    .replace(/^\[|\]$/gu, "")
+    .toLowerCase();
+}
+
+function resolveConfiguredSshAlias(
+  host: RemoteOpenHost,
+  discovered: ReadonlyArray<DesktopDiscoveredSshHost>,
+): string | undefined {
+  const target = normalizeComparableHostname(host.host);
+  const configured = discovered.filter((candidate) => candidate.source === "ssh-config");
+  const exact = configured.find((candidate) => {
+    const alias = normalizeComparableHostname(candidate.alias);
+    return alias === target || normalizeComparableHostname(candidate.hostname) === target;
+  });
+  if (exact !== undefined) return exact.alias;
+  if (target.endsWith(".local")) {
+    const label = target.slice(0, -".local".length);
+    const byAlias = configured.find(
+      (candidate) => normalizeComparableHostname(candidate.alias) === label,
+    );
+    if (byAlias !== undefined) return byAlias.alias;
+  }
+  return undefined;
+}
+
+async function resolveRemoteOpenHost(host: RemoteOpenHost): Promise<RemoteOpenHost> {
+  if (host.kind === "ssh-alias") return host;
+  const bridge = window.desktopBridge;
+  if (bridge?.discoverSshHosts === undefined) return host;
+  try {
+    // Relay routes have no SSH profile; map the server's advertised mDNS name to the local SSH alias.
+    const alias = resolveConfiguredSshAlias(host, await bridge.discoverSshHosts());
+    return alias === undefined ? host : { ...host, kind: "ssh-alias", host: alias };
+  } catch {
+    return host;
+  }
+}
+
 async function openDesktopRemoteEditor(input: RemoteEditorLaunchInput): Promise<boolean> {
   const bridge = window.desktopBridge;
   if (bridge?.openRemoteEditor === undefined) return false;
@@ -223,8 +265,9 @@ async function openDesktopRemoteEditor(input: RemoteEditorLaunchInput): Promise<
 }
 
 export async function openRemoteEditorTarget(request: RemoteEditorOpenRequest): Promise<boolean> {
-  const host = request.host.host;
-  const username = request.host.username;
+  const resolvedHost = await resolveRemoteOpenHost(request.host);
+  const host = resolvedHost.host;
+  const username = resolvedHost.username;
   if (remoteLaunchKindForEditor(request.editor) === "desktop") {
     // Winc's SSH CLI treats a target without a position as a folder, so file opens need `:1`.
     const position =

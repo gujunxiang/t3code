@@ -3,10 +3,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { KiroSettings } from "@t3tools/provider-kiro/settings";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -47,12 +49,18 @@ const decodeRequest = Schema.decodeUnknownSync(
     Schema.Struct({ id: Schema.Union([Schema.String, Schema.Number]), method: Schema.String }),
   ),
 );
+type AcpResponse =
+  | { readonly result: unknown }
+  | { readonly error: { readonly code: number; readonly message: string } };
 
 /**
  * A `kiro-cli acp` that answers `initialize` and `_kiro/config/template` and
  * fails anything else, so a probe that opened a session would fail.
  */
-const acpProcess = (template: unknown) =>
+const acpProcess = (
+  template: unknown,
+  options: { readonly onInitialize?: () => Effect.Effect<void> } = {},
+) =>
   Effect.gen(function* () {
     const output = yield* Queue.unbounded<Uint8Array>();
     const exited = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
@@ -60,17 +68,25 @@ const acpProcess = (template: unknown) =>
       Effect.andThen(Queue.shutdown(output)),
       Effect.asVoid,
     );
-    const reply = (line: string) => {
+    const reply = (line: string): Effect.Effect<boolean> => {
       const request = decodeRequest(line);
-      const response =
+      const response: Effect.Effect<AcpResponse> =
         request.method === "initialize"
-          ? { result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }
+          ? (options.onInitialize?.() ?? Effect.void).pipe(
+              Effect.as<AcpResponse>({
+                result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] },
+              }),
+            )
           : request.method === "_kiro/config/template"
-            ? { result: template }
-            : { error: { code: -32601, message: `${request.method} is not scripted` } };
-      return Queue.offer(
-        output,
-        encoder.encode(`${JSON.stringify({ jsonrpc: "2.0", id: request.id, ...response })}\n`),
+            ? Effect.succeed({ result: template })
+            : Effect.succeed({
+                error: { code: -32601, message: `${request.method} is not scripted` },
+              });
+      return Effect.flatMap(response, (response) =>
+        Queue.offer(
+          output,
+          encoder.encode(`${JSON.stringify({ jsonrpc: "2.0", id: request.id, ...response })}\n`),
+        ),
       );
     };
     return ChildProcessSpawner.makeHandle({
@@ -98,13 +114,17 @@ const acpProcess = (template: unknown) =>
   });
 
 /** Answers `kiro-cli` invocations by their arguments and records which ran. */
-function kiroCli(outputs: Record<string, CliOutput>, template?: unknown) {
+function kiroCli(
+  outputs: Record<string, CliOutput>,
+  template?: unknown,
+  onInitialize?: () => Effect.Effect<void>,
+) {
   const invoked: Array<string> = [];
   const spawner = ChildProcessSpawner.make((command) => {
     const args = ChildProcess.isStandardCommand(command) ? command.args.join(" ") : "";
     invoked.push(args);
     return args === KIRO_ACP_ARGS && template !== undefined
-      ? acpProcess(template)
+      ? acpProcess(template, onInitialize === undefined ? {} : { onInitialize })
       : Effect.succeed(processHandle(outputs[args] ?? { stdout: "", code: 127 }));
   });
   return { invoked, spawner };
@@ -112,10 +132,14 @@ function kiroCli(outputs: Record<string, CliOutput>, template?: unknown) {
 
 const check = (
   outputs: Record<string, CliOutput>,
-  options: { readonly template?: unknown; readonly settings?: KiroSettings } = {},
+  options: {
+    readonly template?: unknown;
+    readonly onInitialize?: () => Effect.Effect<void>;
+    readonly settings?: KiroSettings;
+  } = {},
 ) =>
   Effect.gen(function* () {
-    const cli = kiroCli(outputs, options.template);
+    const cli = kiroCli(outputs, options.template, options.onInitialize);
     const snapshot = yield* checkKiroProviderStatus(options.settings ?? settings, {}).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, cli.spawner),
     );
@@ -255,6 +279,65 @@ describe("KiroProvider", () => {
           ["low", "high"],
         );
         assert.equal(alphaEffort.options.find((option) => option.isDefault)?.id, "high");
+      }
+    }),
+  );
+
+  it.effect("waits past the auth timeout for Kiro's slow ACP initialization", () =>
+    Effect.gen(function* () {
+      const initializeStarted = yield* Deferred.make<void>();
+      const fiber = yield* check(
+        {
+          "--version": { stdout: "kiro-cli 2.27.0\n", code: 0 },
+          "whoami --format json": { stdout: '{"accountType":"SocialGitHub"}\n', code: 0 },
+          "chat --list-models --format json": { stdout: KIRO_MODEL_LIST, code: 0 },
+        },
+        {
+          template: {
+            configOptions: [
+              {
+                type: "select",
+                id: "model",
+                name: "Model",
+                category: "model",
+                options: [
+                  {
+                    value: "synthetic-alpha",
+                    name: "Synthetic Alpha",
+                    _meta: {
+                      kiro: {
+                        effortLevels: ["low", "high"],
+                        defaultEffortLevel: "high",
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          onInitialize: () =>
+            Deferred.succeed(initializeStarted, undefined).pipe(
+              Effect.andThen(Effect.sleep("12 seconds")),
+            ),
+        },
+      ).pipe(Effect.forkChild);
+
+      yield* Deferred.await(initializeStarted);
+      yield* TestClock.adjust("12 seconds");
+      const { snapshot } = yield* Fiber.join(fiber);
+      const effort = snapshot.models
+        .find((model) => model.slug === "synthetic-alpha")
+        ?.capabilities?.optionDescriptors?.find(
+          (descriptor) => descriptor.id === "reasoningEffort",
+        );
+
+      assert.isDefined(effort);
+      assert.equal(effort.type, "select");
+      if (effort.type === "select") {
+        assert.deepEqual(
+          effort.options.map((option) => option.id),
+          ["low", "high"],
+        );
       }
     }),
   );

@@ -52,6 +52,8 @@ const KIRO_BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
 ];
 const KIRO_API_KEY_ENV = "KIRO_API_KEY";
 const VERSION_PROBE_TIMEOUT_MS = 10_000;
+// KAS starts its runtime during initialize, then refreshes the model catalog asynchronously.
+const KIRO_CONFIGURATION_PROBE_TIMEOUT_MS = 45_000;
 
 /**
  * The agent picker is not a model trait, but the composer reads options per
@@ -434,9 +436,9 @@ function kiroAgentDescriptor(template: unknown): ProviderOptionDescriptor | unde
   };
 }
 
-const KIRO_CONFIG_TEMPLATE_POLL_INTERVAL = "250 millis";
-const KIRO_CONFIG_TEMPLATE_POLL_ATTEMPTS = 12;
-const KIRO_CONFIG_TEMPLATE_POLL_TIMEOUT = "4 seconds";
+const KIRO_CONFIG_TEMPLATE_POLL_INTERVAL = "500 millis";
+const KIRO_CONFIG_TEMPLATE_POLL_ATTEMPTS = 20;
+const KIRO_CONFIG_TEMPLATE_POLL_TIMEOUT = "12 seconds";
 const KIRO_CONFIG_TEMPLATE_POLL_SCHEDULE = Schedule.spaced(KIRO_CONFIG_TEMPLATE_POLL_INTERVAL).pipe(
   Schedule.upTo({ times: KIRO_CONFIG_TEMPLATE_POLL_ATTEMPTS }),
 );
@@ -579,7 +581,11 @@ export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(func
             ),
             probeKiroConfiguration(settings, probeEnvironment).pipe(
               Effect.timeoutOption(
-                resolveProviderProbeTimeoutMs("kiro", AUTH_PROBE_TIMEOUT_MS, environment),
+                resolveProviderProbeTimeoutMs(
+                  "kiro",
+                  KIRO_CONFIGURATION_PROBE_TIMEOUT_MS,
+                  environment,
+                ),
               ),
               Effect.map(Option.getOrUndefined),
               Effect.orElseSucceed(() => undefined),

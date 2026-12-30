@@ -1,8 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
+import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 
-import { kiroModelsFromList } from "./status.ts";
+import {
+  kiroModelEffortsFromTemplate,
+  kiroModelsFromList,
+  pollKiroModelEfforts,
+} from "./status.ts";
 
 const modelWithoutSchema = (modelId: string) => ({
   model_id: modelId,
@@ -12,11 +19,18 @@ const modelWithoutSchema = (modelId: string) => ({
   rate_unit: "Credit",
 });
 
-const listModels = (models: ReadonlyArray<Record<string, unknown>>, defaultModel = "auto") =>
-  kiroModelsFromList({
-    code: 0,
-    stdout: JSON.stringify({ default_model: defaultModel, models }),
-  });
+const listModels = (
+  models: ReadonlyArray<Record<string, unknown>>,
+  defaultModel = "auto",
+  modelEfforts?: ReturnType<typeof kiroModelEffortsFromTemplate>,
+) =>
+  kiroModelsFromList(
+    {
+      code: 0,
+      stdout: JSON.stringify({ default_model: defaultModel, models }),
+    },
+    modelEfforts,
+  );
 
 const effortDescriptor = (
   models: ReadonlyArray<ServerProviderModel>,
@@ -38,8 +52,8 @@ describe("Kiro provider model list", () => {
   it("reads effort levels from the request schema when the list carries it", () => {
     const models = listModels([
       {
-        model_id: "claude-sonnet-4.5",
-        model_name: "Claude Sonnet 4.5",
+        model_id: "synthetic-schema-model",
+        model_name: "Synthetic Schema Model",
         additional_fields: {
           schema: {
             properties: {
@@ -59,47 +73,189 @@ describe("Kiro provider model list", () => {
     ]);
 
     assert.isDefined(models);
-    const descriptor = effortDescriptor(models, "claude-sonnet-4.5");
+    const descriptor = effortDescriptor(models, "synthetic-schema-model");
     assert.isDefined(descriptor);
     assert.deepEqual(effortLevels(descriptor), ["medium", "high"]);
     assert.equal(defaultEffort(descriptor), "high");
   });
 
-  it("keeps the effort picker when Kiro's list omits the request schema", () => {
-    // kiro-cli 3.10 only lists ids, names, context, and rates; the effort levels it
-    // advertises on session/new are not in this output anymore.
-    const models = listModels([
-      modelWithoutSchema("auto"),
-      modelWithoutSchema("claude-sonnet-5.5"),
-      modelWithoutSchema("claude-sonnet-4.6"),
-      modelWithoutSchema("claude-haiku-4.5"),
-      modelWithoutSchema("gpt-5.6-luna"),
-      modelWithoutSchema("kimi-k3"),
-    ]);
+  it("applies effort levels advertised by Kiro's config template to matching models", () => {
+    const template = {
+      configOptions: [
+        {
+          id: "model",
+          type: "select",
+          category: "model",
+          currentValue: "auto",
+          options: [
+            { value: "auto", name: "Auto" },
+            {
+              value: "synthetic-alpha",
+              name: "Synthetic Alpha",
+              _meta: {
+                kiro: {
+                  hasEffort: true,
+                  effortLevels: ["disabled", "fast", "deep", "default"],
+                  defaultEffortLevel: "deep",
+                },
+              },
+            },
+            {
+              value: "synthetic-beta",
+              name: "Synthetic Beta",
+              _meta: {
+                kiro: {
+                  hasEffort: true,
+                  effortLevels: ["low", "high"],
+                },
+              },
+            },
+            {
+              value: "synthetic-no-effort",
+              name: "Synthetic No Effort",
+              _meta: { kiro: { hasEffort: false, effortLevels: ["low"] } },
+            },
+          ],
+        },
+      ],
+    };
+    const models = listModels(
+      [
+        modelWithoutSchema("auto"),
+        modelWithoutSchema("synthetic-alpha"),
+        modelWithoutSchema("synthetic-beta"),
+        modelWithoutSchema("synthetic-no-effort"),
+        modelWithoutSchema("synthetic-unadvertised"),
+      ],
+      "auto",
+      kiroModelEffortsFromTemplate(template),
+    );
 
     assert.isDefined(models);
     assert.isUndefined(effortDescriptor(models, "default"));
+    assert.isUndefined(effortDescriptor(models, "synthetic-no-effort"));
+    assert.isUndefined(effortDescriptor(models, "synthetic-unadvertised"));
 
-    const sonnet = effortDescriptor(models, "claude-sonnet-5.5");
-    assert.isDefined(sonnet);
-    assert.deepEqual(effortLevels(sonnet), ["low", "medium", "high", "xhigh", "max"]);
-    assert.equal(defaultEffort(sonnet), "high");
+    const alpha = effortDescriptor(models, "synthetic-alpha");
+    assert.isDefined(alpha);
+    assert.deepEqual(effortLevels(alpha), ["disabled", "fast", "deep"]);
+    assert.equal(defaultEffort(alpha), "deep");
 
-    const sonnet46 = effortDescriptor(models, "claude-sonnet-4.6");
-    assert.isDefined(sonnet46);
-    assert.deepEqual(effortLevels(sonnet46), ["low", "medium", "high", "max"]);
-    assert.equal(defaultEffort(sonnet46), "high");
-
-    const gpt = effortDescriptor(models, "gpt-5.6-luna");
-    assert.isDefined(gpt);
-    assert.deepEqual(effortLevels(gpt), ["none", "low", "medium", "high", "xhigh", "max"]);
-    assert.equal(defaultEffort(gpt), "high");
-
-    const kimi = effortDescriptor(models, "kimi-k3");
-    assert.isDefined(kimi);
-    assert.deepEqual(effortLevels(kimi), ["low", "high", "max"]);
-    assert.equal(defaultEffort(kimi), "max");
-
-    assert.isUndefined(effortDescriptor(models, "claude-haiku-4.5"));
+    const beta = effortDescriptor(models, "synthetic-beta");
+    assert.isDefined(beta);
+    assert.deepEqual(effortLevels(beta), ["low", "high"]);
+    assert.equal(defaultEffort(beta), "low");
   });
+
+  it("prefers a model's request schema over the template catalog", () => {
+    const template = {
+      configOptions: [
+        {
+          id: "model",
+          type: "select",
+          options: [
+            {
+              value: "synthetic-model",
+              name: "Synthetic Model",
+              _meta: {
+                kiro: {
+                  effortLevels: ["low", "medium", "high"],
+                  defaultEffortLevel: "medium",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const models = listModels(
+      [
+        {
+          model_id: "synthetic-model",
+          model_name: "Synthetic Model",
+          additional_fields: {
+            schema: {
+              properties: {
+                reasoning: {
+                  properties: {
+                    effort: {
+                      type: "string",
+                      enum: ["none", "high"],
+                      default: "high",
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+      "auto",
+      kiroModelEffortsFromTemplate(template),
+    );
+
+    assert.isDefined(models);
+    const descriptor = effortDescriptor(models, "synthetic-model");
+    assert.isDefined(descriptor);
+    assert.deepEqual(effortLevels(descriptor), ["none", "high"]);
+    assert.equal(defaultEffort(descriptor), "high");
+  });
+
+  it.effect("retries until Kiro's asynchronous model catalog includes efforts", () =>
+    Effect.gen(function* () {
+      const calls = yield* Ref.make(0);
+      const template = {
+        configOptions: [
+          {
+            id: "model",
+            type: "select",
+            options: [
+              {
+                value: "synthetic-late-model",
+                name: "Synthetic Late Model",
+                _meta: {
+                  kiro: {
+                    effortLevels: ["low", "medium", "high", "xhigh", "max"],
+                    defaultEffortLevel: "medium",
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      };
+      const efforts = yield* pollKiroModelEfforts(
+        { configOptions: [{ id: "mode", type: "select", options: [] }] },
+        Effect.gen(function* () {
+          const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
+          return call === 1 ? yield* Effect.fail("catalog not ready") : template;
+        }),
+        Schedule.recurs(2),
+      );
+
+      assert.deepEqual(efforts.get("synthetic-late-model")?.levels, [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+      ]);
+      assert.equal(efforts.get("synthetic-late-model")?.defaultLevel, "medium");
+      assert.equal(yield* Ref.get(calls), 2);
+    }),
+  );
+
+  it.effect("returns an empty catalog when Kiro never advertises efforts", () =>
+    Effect.gen(function* () {
+      const calls = yield* Ref.make(0);
+      const efforts = yield* pollKiroModelEfforts(
+        { configOptions: [] },
+        Ref.update(calls, (count) => count + 1).pipe(Effect.as({ configOptions: [] })),
+        Schedule.recurs(2),
+      );
+
+      assert.equal(efforts.size, 0);
+      assert.equal(yield* Ref.get(calls), 3);
+    }),
+  );
 });

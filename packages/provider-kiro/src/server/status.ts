@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -180,35 +181,10 @@ interface KiroListedModel {
   readonly additionalModelRequestFieldsSchema?: unknown;
 }
 
-const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-const CLAUDE_4_6_EFFORT_LEVELS = ["low", "medium", "high", "max"];
-const GPT_5_6_EFFORT_LEVELS = ["none", ...CLAUDE_EFFORT_LEVELS];
-const KIMI_K3_EFFORT_LEVELS = ["low", "high", "max"];
-
-/**
- * kiro-cli 3.10 stopped including the request-field schema in `--list-models`,
- * so mirror the effort catalog `session/new` advertises (`_meta.kiro`). The
- * adapter still sends only a level the live session lists.
- */
-const KIRO_MODEL_EFFORT: Readonly<
-  Record<string, { readonly levels: ReadonlyArray<string>; readonly defaultLevel: string }>
-> = {
-  "claude-opus-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "medium" },
-  "claude-sonnet-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-haiku-5.5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "medium" },
-  "claude-opus-5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-sonnet-5": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-opus-4.8": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-sonnet-4.6": { levels: CLAUDE_4_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "gpt-5.6-terra": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "gpt-5.6-luna": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "kimi-k3": { levels: KIMI_K3_EFFORT_LEVELS, defaultLevel: "max" },
-  // Older catalogs keep their levels; a schema from Kiro still takes precedence.
-  "claude-fable-5.1": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "high" },
-  "claude-opus-4.7": { levels: CLAUDE_EFFORT_LEVELS, defaultLevel: "xhigh" },
-  "claude-opus-4.6": { levels: CLAUDE_4_6_EFFORT_LEVELS, defaultLevel: "high" },
-  "gpt-5.6-sol": { levels: GPT_5_6_EFFORT_LEVELS, defaultLevel: "high" },
-};
+export interface KiroEffortLevels {
+  readonly levels: ReadonlyArray<string>;
+  readonly defaultLevel: string | undefined;
+}
 
 /**
  * Kiro's model list carries each model's request-field schema. Effort levels are
@@ -241,16 +217,13 @@ function findKiroEffortSchema(schema: unknown): Record<string, unknown> | undefi
   return visit(schema, 0);
 }
 
-function kiroEffort(
-  model: KiroListedModel,
-):
-  | { readonly levels: ReadonlyArray<string>; readonly defaultLevel: string | undefined }
-  | undefined {
-  const schema = findKiroEffortSchema(kiroModelRequestSchema(model));
-  if (schema === undefined) return undefined;
+function normalizeKiroEffortLevels(
+  rawLevels: ReadonlyArray<unknown>,
+  rawDefault: unknown,
+): KiroEffortLevels | undefined {
   const levels = [
     ...new Set(
-      (schema.enum as ReadonlyArray<unknown>).filter(
+      rawLevels.filter(
         (level): level is string =>
           typeof level === "string" && level.trim().length > 0 && level !== "default",
       ),
@@ -260,10 +233,14 @@ function kiroEffort(
   return {
     levels,
     defaultLevel:
-      typeof schema.default === "string" && levels.includes(schema.default)
-        ? schema.default
-        : undefined,
+      typeof rawDefault === "string" && levels.includes(rawDefault) ? rawDefault : undefined,
   };
+}
+
+function kiroEffort(model: KiroListedModel): KiroEffortLevels | undefined {
+  const schema = findKiroEffortSchema(kiroModelRequestSchema(model));
+  if (schema === undefined) return undefined;
+  return normalizeKiroEffortLevels(schema.enum as ReadonlyArray<unknown>, schema.default);
 }
 
 function kiroEffortLabel(level: string): string {
@@ -276,8 +253,11 @@ function kiroEffortLabel(level: string): string {
     .join(" ");
 }
 
-function kiroModelCapabilities(model: KiroListedModel): ModelCapabilities {
-  const effort = kiroEffort(model) ?? KIRO_MODEL_EFFORT[model.model_id];
+function kiroModelCapabilities(
+  model: KiroListedModel,
+  modelEfforts: ReadonlyMap<string, KiroEffortLevels>,
+): ModelCapabilities {
+  const effort = kiroEffort(model) ?? modelEfforts.get(model.model_id);
   if (effort === undefined) return EMPTY_CAPABILITIES;
   return createModelCapabilities({
     optionDescriptors: [
@@ -312,11 +292,12 @@ const decodeKiroModelList = Schema.decodeUnknownOption(KiroModelList);
 /**
  * Reads `kiro-cli chat --list-models --format json`, the account's models. The
  * default entry keeps its name but takes the "default" slug, with Kiro's id as its
- * alias. Sessions advertise models only after they start; anything unparsable
- * keeps the built-in list.
+ * alias. Newer CLIs omit effort schemas from this output, so capabilities also
+ * come from the catalog Kiro advertises in `_kiro/config/template`.
  */
 export function kiroModelsFromList(
   output: { readonly code: number; readonly stdout: string } | undefined,
+  modelEfforts: ReadonlyMap<string, KiroEffortLevels> = new Map(),
 ): ReadonlyArray<ServerProviderModel> | undefined {
   if (output === undefined || output.code !== 0) return undefined;
   const list = Option.getOrUndefined(decodeKiroModelList(output.stdout.trim()));
@@ -341,7 +322,7 @@ export function kiroModelsFromList(
           slug: model.model_id,
           name: model.model_name ?? model.model_id,
           isCustom: false,
-          capabilities: kiroModelCapabilities(model),
+          capabilities: kiroModelCapabilities(model, modelEfforts),
         },
   );
   // New threads select "default", so it is listed even when Kiro's list leaves its default out.
@@ -364,6 +345,7 @@ const KiroConfigTemplate = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       type: Schema.String,
+      category: Schema.optional(Schema.String),
       currentValue: Schema.optional(Schema.Unknown),
       options: Schema.optional(
         Schema.Array(
@@ -371,6 +353,7 @@ const KiroConfigTemplate = Schema.Struct({
             value: Schema.String,
             name: Schema.String,
             description: Schema.optional(Schema.NullOr(Schema.String)),
+            _meta: Schema.optional(Schema.Unknown),
           }),
         ),
       ),
@@ -378,6 +361,39 @@ const KiroConfigTemplate = Schema.Struct({
   ),
 });
 const decodeKiroConfigTemplate = Schema.decodeUnknownOption(KiroConfigTemplate);
+
+function kiroCatalogEffort(meta: unknown): KiroEffortLevels | undefined {
+  const kiro = isRecord(meta) && isRecord(meta.kiro) ? meta.kiro : undefined;
+  if (kiro === undefined || kiro.hasEffort === false || !Array.isArray(kiro.effortLevels)) {
+    return undefined;
+  }
+  const effort = normalizeKiroEffortLevels(kiro.effortLevels, kiro.defaultEffortLevel);
+  return effort === undefined
+    ? undefined
+    : { ...effort, defaultLevel: effort.defaultLevel ?? effort.levels[0] };
+}
+
+/**
+ * Kiro refreshes its model catalog after `initialize`; `_kiro/config/template`
+ * exposes each model's effort levels under `_meta.kiro` once that finishes.
+ */
+export function kiroModelEffortsFromTemplate(
+  template: unknown,
+): ReadonlyMap<string, KiroEffortLevels> {
+  const decoded = Option.getOrUndefined(decodeKiroConfigTemplate(template));
+  const model = decoded?.configOptions.find(
+    (option) => option.type === "select" && (option.id === "model" || option.category === "model"),
+  );
+  const efforts = new Map<string, KiroEffortLevels>();
+  for (const choice of model?.options ?? []) {
+    const modelId = choice.value.trim();
+    const effort = kiroCatalogEffort(choice._meta);
+    if (modelId.length > 0 && effort !== undefined) {
+      efforts.set(modelId, effort);
+    }
+  }
+  return efforts;
+}
 
 /**
  * The thread's agent picker, from Kiro's `_kiro/config/template` result, without
@@ -418,12 +434,39 @@ function kiroAgentDescriptor(template: unknown): ProviderOptionDescriptor | unde
   };
 }
 
+const KIRO_CONFIG_TEMPLATE_POLL_INTERVAL = "250 millis";
+const KIRO_CONFIG_TEMPLATE_POLL_ATTEMPTS = 12;
+const KIRO_CONFIG_TEMPLATE_POLL_TIMEOUT = "4 seconds";
+const KIRO_CONFIG_TEMPLATE_POLL_SCHEDULE = Schedule.spaced(KIRO_CONFIG_TEMPLATE_POLL_INTERVAL).pipe(
+  Schedule.upTo({ times: KIRO_CONFIG_TEMPLATE_POLL_ATTEMPTS }),
+);
+
+export const pollKiroModelEfforts = <Failure>(
+  initialTemplate: unknown,
+  requestTemplate: Effect.Effect<unknown, Failure>,
+  schedule: Schedule.Schedule<unknown> = KIRO_CONFIG_TEMPLATE_POLL_SCHEDULE,
+): Effect.Effect<ReadonlyMap<string, KiroEffortLevels>, never> => {
+  const initialEfforts = kiroModelEffortsFromTemplate(initialTemplate);
+  if (initialEfforts.size > 0) return Effect.succeed(initialEfforts);
+  return requestTemplate.pipe(
+    Effect.map(kiroModelEffortsFromTemplate),
+    Effect.orElseSucceed(() => initialEfforts),
+    Effect.repeat({
+      until: (efforts) => efforts.size > 0,
+      schedule,
+    }),
+    Effect.timeoutOption(KIRO_CONFIG_TEMPLATE_POLL_TIMEOUT),
+    Effect.map(Option.getOrElse(() => initialEfforts)),
+  );
+};
+
 /**
- * Asks Kiro for its agents with `initialize` and `_kiro/config/template` and
- * nothing more: no `session/new`, so no MCP server starts and no session is
- * stored. The process runs in the server's working directory.
+ * Reads agents and model effort metadata with `initialize` and
+ * `_kiro/config/template`: no `session/new`, so no MCP server starts and no
+ * session is stored. KAS populates the model catalog asynchronously after
+ * `initialize`, so the template is reread until that catalog appears.
  */
-const probeKiroAgents = Effect.fn("KiroProvider.probeKiroAgents")(function* (
+const probeKiroConfiguration = Effect.fn("KiroProvider.probeKiroConfiguration")(function* (
   settings: KiroSettings,
   environment: NodeJS.ProcessEnv,
 ) {
@@ -432,11 +475,18 @@ const probeKiroAgents = Effect.fn("KiroProvider.probeKiroAgents")(function* (
     settings,
     environment,
     cwd: yield* HostProcess.WorkingDirectory,
+    clientCapabilities: { _meta: { kiro: { sharedModelPicker: true } } },
     clientInfo: { name: "t3-code-provider-probe", version: "0.0.0" },
   });
   const initialized = yield* runtime.initialize();
+  const template = yield* runtime.request("_kiro/config/template", {});
+  const modelEfforts = yield* pollKiroModelEfforts(
+    template,
+    runtime.request("_kiro/config/template", {}),
+  );
   return {
-    agents: kiroAgentDescriptor(yield* runtime.request("_kiro/config/template", {})),
+    agents: kiroAgentDescriptor(template),
+    modelEfforts,
     nativeSessions: kiroNativeSessions(initialized),
   };
 }, Effect.scoped);
@@ -512,7 +562,7 @@ export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(func
   // Signed out, `--list-models` starts a browser login instead, and the agent
   // probe fails to start, so both run only once `whoami` has confirmed the
   // account. Without an agent list the composer shows no agent picker.
-  const [listed, agentProbe] =
+  const [listOutput, agentProbe] =
     auth.status === "authenticated"
       ? yield* Effect.all(
           [
@@ -524,10 +574,10 @@ export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(func
               Effect.timeoutOption(
                 resolveProviderProbeTimeoutMs("kiro", AUTH_PROBE_TIMEOUT_MS, environment),
               ),
-              Effect.map((output) => kiroModelsFromList(Option.getOrUndefined(output))),
+              Effect.map(Option.getOrUndefined),
               Effect.orElseSucceed(() => undefined),
             ),
-            probeKiroAgents(settings, probeEnvironment).pipe(
+            probeKiroConfiguration(settings, probeEnvironment).pipe(
               Effect.timeoutOption(
                 resolveProviderProbeTimeoutMs("kiro", AUTH_PROBE_TIMEOUT_MS, environment),
               ),
@@ -538,6 +588,7 @@ export const checkKiroProviderStatus = Effect.fn("checkKiroProviderStatus")(func
           { concurrency: "unbounded" },
         )
       : [undefined, undefined];
+  const listed = kiroModelsFromList(listOutput, agentProbe?.modelEfforts);
   return snapshot(
     settings,
     checkedAt,

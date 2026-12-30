@@ -155,8 +155,8 @@ describe("KiroProvider", () => {
   const KIRO_MODEL_LIST = JSON.stringify({
     models: [
       { model_name: "auto", model_id: "auto", description: "Models chosen by task" },
-      { model_name: "claude-sonnet-4.5", model_id: "claude-sonnet-4.5" },
-      { model_name: "claude-haiku-4.5", model_id: "claude-haiku-4.5" },
+      { model_name: "Synthetic Alpha", model_id: "synthetic-alpha" },
+      { model_name: "Synthetic Beta", model_id: "synthetic-beta" },
     ],
     default_model: "auto",
   });
@@ -172,14 +172,14 @@ describe("KiroProvider", () => {
         snapshot.models.map((model) => [model.slug, model.name, model.isDefault === true]),
         [
           ["default", "auto", true],
-          ["claude-sonnet-4.5", "claude-sonnet-4.5", false],
-          ["claude-haiku-4.5", "claude-haiku-4.5", false],
+          ["synthetic-alpha", "Synthetic Alpha", false],
+          ["synthetic-beta", "Synthetic Beta", false],
         ],
       );
     }),
   );
 
-  it.effect("gives every model, custom ones too, the agent picker Kiro's template lists", () =>
+  it.effect("applies the agent and reasoning options Kiro advertises in its template", () =>
     Effect.gen(function* () {
       const { snapshot } = yield* check(
         {
@@ -190,6 +190,27 @@ describe("KiroProvider", () => {
         {
           template: {
             configOptions: [
+              {
+                type: "select",
+                id: "model",
+                name: "Model",
+                category: "model",
+                currentValue: "auto",
+                options: [
+                  { value: "auto", name: "auto" },
+                  {
+                    value: "synthetic-alpha",
+                    name: "Synthetic Alpha",
+                    _meta: {
+                      kiro: {
+                        hasEffort: true,
+                        effortLevels: ["low", "high"],
+                        defaultEffortLevel: "high",
+                      },
+                    },
+                  },
+                ],
+              },
               {
                 type: "select",
                 id: "mode",
@@ -216,11 +237,25 @@ describe("KiroProvider", () => {
         ]),
         [
           ["default", ["vibe", "reviewer"]],
-          ["claude-sonnet-4.5", ["vibe", "reviewer"]],
-          ["claude-haiku-4.5", ["vibe", "reviewer"]],
+          ["synthetic-alpha", ["vibe", "reviewer"]],
+          ["synthetic-beta", ["vibe", "reviewer"]],
           ["my-model", ["vibe", "reviewer"]],
         ],
       );
+      const alphaEffort = snapshot.models
+        .find((model) => model.slug === "synthetic-alpha")
+        ?.capabilities?.optionDescriptors?.find(
+          (descriptor) => descriptor.id === "reasoningEffort",
+        );
+      assert.isDefined(alphaEffort);
+      assert.equal(alphaEffort.type, "select");
+      if (alphaEffort.type === "select") {
+        assert.deepEqual(
+          alphaEffort.options.map((option) => option.id),
+          ["low", "high"],
+        );
+        assert.equal(alphaEffort.options.find((option) => option.isDefault)?.id, "high");
+      }
     }),
   );
 
